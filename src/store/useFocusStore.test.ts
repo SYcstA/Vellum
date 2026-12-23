@@ -74,6 +74,26 @@ describe("useFocusStore", () => {
     expect(logAction).not.toHaveBeenCalled();
   });
 
+  it("a quick restart also comes back paused, never finished", async () => {
+    let s = await launch();
+    s.getState().begin(task);
+    seconds(s, 24 * 60);
+    vi.advanceTimersByTime(90_000);
+    s = await launch();
+    s.getState().tick();
+    expect(s.getState().timer).toMatchObject({ phase: "focus", running: false, pausedByGap: true, remainingMs: 60_000 });
+    expect(logAction).not.toHaveBeenCalled();
+  });
+
+  it("a restart during a break goes straight to ready", async () => {
+    let s = await launch();
+    s.getState().begin(task);
+    seconds(s, 26 * 60);
+    expect(s.getState().timer.phase).toBe("break");
+    s = await launch();
+    expect(s.getState().timer).toMatchObject({ phase: "idle", running: false, task });
+  });
+
   it("stop right after waking does not count the sleep", async () => {
     const s = await launch();
     s.getState().begin(task);

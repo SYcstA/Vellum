@@ -94,7 +94,7 @@ function FocusPill() {
         {formatClock(phase === "idle" ? 0 : remainingAt(timer, now))}
       </span>
       <div className="flex-1 min-w-0">
-        <p className="text-xs font-medium text-white/90 truncate">{timer.task?.title ?? "Focus session"}</p>
+        <p className="text-xs font-medium text-white/90 truncate" title={timer.task?.title}>{timer.task?.title ?? "Focus session"}</p>
         <p className={`text-[11px] ${tone}`} role="status">{status}</p>
       </div>
       <div className="flex items-center">

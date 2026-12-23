@@ -194,6 +194,21 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Alt+F4 on the focus pill: let it close and bring the dashboard
+                // back, or nothing of Vellum would be left on screen.
+                if window.label() == "mini" {
+                    if let Some(main) = window.app_handle().get_webview_window("main") {
+                        let _ = main.unminimize();
+                        let _ = main.show();
+                        let _ = main.set_focus();
+                    }
+                    if let Some(toggle_mi) = window.app_handle().try_state::<ToggleMenuItem>() {
+                        if let Ok(toggle) = toggle_mi.0.lock() {
+                            let _ = toggle.set_text("Hide Dashboard");
+                        }
+                    }
+                    return;
+                }
                 api.prevent_close();
                 let _ = window.hide();
                 if let Some(toggle_mi) = window.app_handle().try_state::<ToggleMenuItem>() {

@@ -64,6 +64,12 @@ export function resume(state: FocusState, now: number): FocusState {
   return { ...state, running: true, lastTick: now, pausedByGap: false };
 }
 
+/** A saved session after a restart: whatever the pause was, it was not focus time. */
+export function restore(state: FocusState): FocusState {
+  if (!state.running) return state;
+  return state.phase === "focus" ? { ...state, running: false, pausedByGap: true } : idle(state.task);
+}
+
 /** End early. Under a minute of focus is not worth a log line. */
 export function stop(state: FocusState, now: number): Step {
   const minutes = Math.floor((state.durationMs - remainingAt(state, now)) / MIN);
@@ -125,4 +131,10 @@ export function parseFocus(raw: string | null): FocusState {
   } catch {
     return IDLE;
   }
+}
+
+/** The chosen task as it is now, or null once it is finished or deleted. */
+export function pendingTask(task: FocusTask | null, tasks: { id: string; text: string; completed: boolean }[]): FocusTask | null {
+  const found = tasks.find((t) => t.id === task?.id && !t.completed);
+  return found ? { id: found.id, title: found.text } : null;
 }

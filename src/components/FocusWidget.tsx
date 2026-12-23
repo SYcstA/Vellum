@@ -4,10 +4,9 @@ import { Check, Pause, Play, PictureInPicture2, SkipForward, Square } from "luci
 import { useAppStore } from "../store/useAppStore";
 import { MAX_BREAK_MIN, MAX_FOCUS_MIN, useFocusStore } from "../store/useFocusStore";
 import { useLocalToday } from "../utils/date";
-import { clampMinutes, focusToday, formatClock, formatTotal } from "../utils/focusTimer";
+import { clampMinutes, focusToday, formatClock, formatTotal, pendingTask } from "../utils/focusTimer";
 import { glassStyle } from "../utils/glass";
-import { enterMini } from "../utils/miniWindow";
-import { startSession } from "../utils/useMiniSync";
+import { shrinkToPill, startSession } from "../utils/useMiniSync";
 import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
@@ -20,7 +19,7 @@ function MinutesInput({ label, value, max, onCommit }: { label: string; value: n
     <label className="flex items-center gap-1.5 text-[11px] text-white/60">
       {label}
       <input
-        type="text" inputMode="numeric" maxLength={3} value={draft ?? String(value)}
+        type="text" inputMode="numeric" name={`focus-${label.toLowerCase()}-minutes`} autoComplete="off" maxLength={3} value={draft ?? String(value)}
         onFocus={(e) => { setDraft(String(value)); e.target.select(); }}
         onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))}
         onBlur={() => { onCommit(clampMinutes(draft ?? "", max, value)); setDraft(null); }}
@@ -50,7 +49,7 @@ function FocusWidget() {
   const isLight = widgetThemeColor === "light";
   const { phase, running } = timer;
   const pending = tasks.filter((t) => !t.completed);
-  const selected = pending.find((t) => t.id === timer.task?.id);
+  const selected = pendingTask(timer.task, tasks);
 
   const [status, tone] =
     phase === "idle" ? ["Ready", "text-white/60"]
@@ -81,7 +80,7 @@ function FocusWidget() {
         <div className="drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b border-white/8 select-none cursor-move">
           <span className={`text-[13px] font-semibold tracking-tight ${isLight ? "text-gray-800" : "text-white/90"}`}>Focus</span>
           {phase !== "idle" && (
-            <button onClick={() => void enterMini()} aria-label="Shrink to pill" title="Shrink to pill"
+            <button onClick={shrinkToPill} aria-label="Shrink to pill" title="Shrink to pill"
               className={`flex items-center text-white/50 hover:text-white/90 rounded transition-colors ${RING}`}>
               <PictureInPicture2 size={14} strokeWidth={1.75} />
             </button>
@@ -128,7 +127,7 @@ function FocusWidget() {
 
           <div className="flex gap-2 mt-2.5">
             {phase === "idle" && (
-              <button className={primary} onClick={() => startSession(selected ? { id: selected.id, title: selected.text } : null)}>
+              <button className={primary} onClick={() => startSession(selected)}>
                 <Play size={13} strokeWidth={2} />Start focus
               </button>
             )}

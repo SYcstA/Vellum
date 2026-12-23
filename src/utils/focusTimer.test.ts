@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   IDLE, advance, clampMinutes, describeFocus, focusToday, formatClock, formatTotal,
-  parseFocus, pause, remainingAt, resume, start, stop,
+  parseFocus, pause, pendingTask, remainingAt, resume, start, stop,
 } from "./focusTimer";
 
 const MIN = 60_000;
@@ -150,6 +150,16 @@ describe("focusToday", () => {
       log("2026-12-23 23:59:59", "FOCUS_COMPLETED", "Focused 25 min"),
       log("2026-12-24 12:00:00", "TASK_CREATED", 'Created task: "Focused 25 min"'),
     ], "2026-12-24")).toEqual({ sessions: 2, minutes: 75 });
+  });
+});
+
+describe("pendingTask", () => {
+  const tasks = [{ id: "t1", text: "Done", completed: true }, { id: "t7", text: "Write final report", completed: false }];
+  it("uses the current title, and drops finished, deleted or missing tasks", () => {
+    expect(pendingTask(task, tasks)).toEqual({ id: "t7", title: "Write final report" });
+    expect(pendingTask({ id: "t1", title: "Done" }, tasks)).toBeNull();
+    expect(pendingTask({ id: "t99", title: "Gone" }, tasks)).toBeNull();
+    expect(pendingTask(null, tasks)).toBeNull();
   });
 });
 

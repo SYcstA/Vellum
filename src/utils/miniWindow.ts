@@ -51,8 +51,9 @@ export function pillPosition(saved: Point | null, areas: Area[]): Point | null {
 
 let entering = false;
 
-/** Main window: swap the dashboard for the pill. */
-export async function enterMini(): Promise<void> {
+/** Main window: swap the dashboard for the pill. `wanted` is asked again once the
+ *  pill has loaded, because the session may have been stopped meanwhile. */
+export async function enterMini(wanted: () => boolean): Promise<void> {
   if (entering) return;
   entering = true;
   try {
@@ -70,7 +71,7 @@ export async function enterMini(): Promise<void> {
     const ok = await result;
     clearTimeout(timeout);
     unlisten();
-    if (!ok) { await pill.destroy().catch(() => { /* never created */ }); return; }
+    if (!ok || !wanted()) { await pill.destroy().catch(() => { /* never created */ }); return; }
     await invoke("update_tray_text", { text: "Show Dashboard" });
     await getCurrentWindow().hide();
   } catch (err) {
@@ -91,6 +92,7 @@ export async function closePill(): Promise<void> {
 /** Main window: bring the dashboard back. */
 export async function exitMini(): Promise<void> {
   const main = getCurrentWindow();
+  await main.unminimize();
   await main.show();
   await main.setFocus();
   await invoke("update_tray_text", { text: "Hide Dashboard" });

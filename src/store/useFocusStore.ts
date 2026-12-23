@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import {
-  IDLE, advance, describeFocus, parseFocus, pause, resume, start, stop,
+  IDLE, advance, describeFocus, parseFocus, pause, restore, resume, start, stop,
   type FocusEvent, type FocusState, type FocusTask, type Step,
 } from "../utils/focusTimer";
 import { notify } from "../utils/notify";
@@ -40,7 +40,7 @@ function load(): Pick<FocusStore, "timer" | "focusMin" | "breakMin" | "autoMini"
   const minutes = (v: unknown, max: number, fallback: number) =>
     typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= max ? v : fallback;
   return {
-    timer: parseFocus(JSON.stringify(saved.timer ?? null)),
+    timer: restore(parseFocus(JSON.stringify(saved.timer ?? null))),
     focusMin: minutes(saved.focusMin, MAX_FOCUS_MIN, 25),
     breakMin: minutes(saved.breakMin, MAX_BREAK_MIN, 5),
     autoMini: saved.autoMini !== false,
