@@ -15,7 +15,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Rust](https://img.shields.io/badge/Rust-1.0-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Zustand](https://img.shields.io/badge/Zustand-5-433E38?style=for-the-badge&logo=react&logoColor=white)](https://github.com/pmndrs/zustand)
-[![Version](https://img.shields.io/badge/version-0.3.0-6366f1?style=for-the-badge)](https://github.com/SYcstA/Vellum/releases)
+[![Version](https://img.shields.io/badge/version-0.4.0-6366f1?style=for-the-badge)](https://github.com/SYcstA/Vellum/releases)
 
 </div>
 
@@ -35,6 +35,18 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 *The Vellum dashboard — frameless, centered, glass.*
 
 </div>
+
+---
+
+## What's New in v0.4.0
+
+### Focus Timer
+Open **Focus** from the dock, pick a task (or none) and press **Start focus**. The default is 25 minutes of focus and a 5 minute break; both can be changed. Every task in the To-Do list also has a timer button that starts a session on it. When a session ends you get a Windows notification, the break starts by itself, and the session is written to the Activity Log. The widget shows how many sessions and minutes you finished today.
+
+If the PC sleeps or Vellum is closed during a session, the timer comes back paused. That time isn't counted.
+
+### Mini Mode
+While you focus, the dashboard shrinks to a small pill that stays on top of other apps. It shows the time and the task, and has buttons to pause and to bring the dashboard back. Drag it anywhere; it remembers its place. Turn off **Shrink to pill on start** if you prefer to keep the dashboard open.
 
 ---
 
@@ -127,7 +139,7 @@ Flip a single toggle in Settings to launch Vellum silently in the background on 
 
 ## Installation
 
-1. Head to the [**Releases page**](https://github.com/SYcstA/Vellum/releases) and grab the latest `Vellum_0.3.0_x64-setup.exe`.
+1. Head to the [**Releases page**](https://github.com/SYcstA/Vellum/releases) and grab the latest `Vellum_0.4.0_x64-setup.exe`.
 2. Run the installer (NSIS). Windows may warn you — see [Unsigned installer](#unsigned-installer-and-windows-warnings) below.
 3. Launch Vellum from the Start menu or pin it to the taskbar.
 
@@ -157,7 +169,7 @@ npm install
 npm run tauri dev
 
 # Build a production installer (.exe + NSIS bundle)
-# Output: src-tauri/target/release/bundle/nsis/Vellum_0.3.0_x64-setup.exe
+# Output: src-tauri/target/release/bundle/nsis/Vellum_0.4.0_x64-setup.exe
 npm run tauri build
 ```
 
