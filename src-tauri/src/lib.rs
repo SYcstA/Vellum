@@ -1,5 +1,6 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
@@ -97,6 +98,8 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::POSITION | StateFlags::SIZE)
+                // The focus pill remembers its own position (src/utils/miniWindow.ts).
+                .with_denylist(&["mini"])
                 .build(),
         )
         .setup(move |app| {
@@ -207,7 +210,8 @@ pub fn run() {
             set_ghost_mode,
             set_ghost_shortcut,
             launched_for_reminder,
-            set_reminder_task
+            set_reminder_task,
+            set_focus_alarm
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -309,6 +313,30 @@ fn set_ghost_shortcut(app: tauri::AppHandle, accelerator: String) -> Result<(), 
         }
     }
     Ok(())
+}
+
+/// Bumped by every `set_focus_alarm` call; an older alarm sees it changed and ends.
+static FOCUS_ALARM: AtomicU64 = AtomicU64::new(0);
+
+/// Emit "focus-alarm" once `delay_ms` has passed; `None` only cancels. The webview
+/// ticks by itself, but Chromium may slow a hidden window's timers down to once a
+/// minute, which would make the end-of-session toast late.
+#[tauri::command]
+fn set_focus_alarm(app: tauri::AppHandle, delay_ms: Option<u64>) {
+    let id = FOCUS_ALARM.fetch_add(1, Ordering::SeqCst) + 1;
+    let Some(ms) = delay_ms else { return };
+    std::thread::spawn(move || {
+        // A little late on purpose, so the webview's clock has passed the end too.
+        let wait = Duration::from_millis(ms.saturating_add(100));
+        let started = Instant::now();
+        while started.elapsed() < wait {
+            std::thread::sleep((wait - started.elapsed().min(wait)).min(Duration::from_secs(1)));
+            if FOCUS_ALARM.load(Ordering::SeqCst) != id {
+                return;
+            }
+        }
+        let _ = app.emit_to("main", "focus-alarm", ());
+    });
 }
 
 /// Did the Windows scheduled task start this process (so it should stay hidden)?

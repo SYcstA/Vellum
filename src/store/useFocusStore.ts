@@ -1,0 +1,109 @@
+import { create } from "zustand";
+import {
+  IDLE, advance, describeFocus, parseFocus, pause, resume, start, stop,
+  type FocusEvent, type FocusState, type FocusTask, type Step,
+} from "../utils/focusTimer";
+import { notify } from "../utils/notify";
+import { logAction } from "./db";
+import { useAppStore } from "./useAppStore";
+
+const KEY = "vellum_focus";
+export const MAX_FOCUS_MIN = 180;
+export const MAX_BREAK_MIN = 60;
+/** While running, the state is written this often; a crash loses at most this much. */
+const SAVE_EVERY_MS = 15_000;
+
+interface FocusStore {
+  timer: FocusState;
+  focusMin: number;
+  breakMin: number;
+  /** Shrink the dashboard to the pill when a session starts. */
+  autoMini: boolean;
+  /** False when a session was already in progress (it is left alone). */
+  begin: (task: FocusTask | null) => boolean;
+  setTask: (task: FocusTask | null) => void;
+  tick: () => void;
+  pause: () => void;
+  resume: () => void;
+  stop: () => void;
+  reset: () => void;
+  setLengths: (focusMin: number, breakMin: number) => void;
+  setAutoMini: (on: boolean) => void;
+}
+
+/* Kept out of useAppStore on purpose: that store writes its whole state to
+ * localStorage on every set(), and this one changes every second. */
+
+function load(): Pick<FocusStore, "timer" | "focusMin" | "breakMin" | "autoMini"> {
+  let saved: Record<string, unknown> = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {}; } catch { /* use defaults */ }
+  const minutes = (v: unknown, max: number, fallback: number) =>
+    typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= max ? v : fallback;
+  return {
+    timer: parseFocus(JSON.stringify(saved.timer ?? null)),
+    focusMin: minutes(saved.focusMin, MAX_FOCUS_MIN, 25),
+    breakMin: minutes(saved.breakMin, MAX_BREAK_MIN, 5),
+    autoMini: saved.autoMini !== false,
+  };
+}
+
+let savedAt = 0;
+
+/** Log and toast for a finished step. Best-effort: the timer never waits for it. */
+async function report(event: FocusEvent, breakMin: number): Promise<void> {
+  if (event.type === "focus-done") {
+    const what = event.task ? `"${event.task.title}", ` : "";
+    void notify("Focus done", `${what}${event.minutes} min. Take a ${breakMin} min break.`);
+  } else if (event.type === "break-done") {
+    void notify("Break over", "Ready for the next session.");
+  }
+  const line = describeFocus(event);
+  if (!line) return;
+  try {
+    await logAction(line.actionType, line.detail);
+    await useAppStore.getState().refreshLogs();
+  } catch (err) {
+    console.error("Focus log failed:", err);
+  }
+}
+
+export const useFocusStore = create<FocusStore>()((set, get) => {
+  const save = () => {
+    const { timer, focusMin, breakMin, autoMini } = get();
+    savedAt = Date.now();
+    try { localStorage.setItem(KEY, JSON.stringify({ timer, focusMin, breakMin, autoMini })); } catch { /* best-effort */ }
+  };
+  const apply = ({ state, event }: Step) => {
+    set({ timer: state });
+    save();
+    if (event) void report(event, get().breakMin);
+  };
+  return {
+    ...load(),
+    begin: (task) => {
+      if (get().timer.phase !== "idle") return false;
+      apply({ state: start(Date.now(), get().focusMin, task), event: null });
+      return true;
+    },
+    setTask: (task) => {
+      if (get().timer.phase === "idle") apply({ state: { ...IDLE, task }, event: null });
+    },
+    tick: () => {
+      const { timer, breakMin } = get();
+      if (!timer.running) return;
+      const now = Date.now();
+      const step = advance(timer, now, breakMin);
+      if (step.event || !step.state.running || now - savedAt >= SAVE_EVERY_MS) apply(step);
+      else set({ timer: step.state });
+    },
+    pause: () => apply(pause(get().timer, Date.now(), get().breakMin)),
+    resume: () => apply({ state: resume(get().timer, Date.now()), event: null }),
+    stop: () => {
+      get().tick(); // settle a sleep gap first, so it is not counted
+      apply(stop(get().timer, Date.now()));
+    },
+    reset: () => apply({ state: IDLE, event: null }),
+    setLengths: (focusMin, breakMin) => { set({ focusMin, breakMin }); save(); },
+    setAutoMini: (autoMini) => { set({ autoMini }); save(); },
+  };
+});
