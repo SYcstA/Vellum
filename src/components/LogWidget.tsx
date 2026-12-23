@@ -44,6 +44,8 @@ function LogWidget() {
     CATEGORY_CREATED: isLight ? "text-emerald-600" : "text-emerald-300",
     CATEGORY_RENAMED: isLight ? "text-amber-600" : "text-amber-300",
     CATEGORY_DELETED: isLight ? "text-red-600" : "text-red-300",
+    FOCUS_COMPLETED: isLight ? "text-indigo-600" : "text-indigo-300",
+    FOCUS_STOPPED: isLight ? "text-amber-600" : "text-amber-300",
     SYSTEM: textTertiary,
   };
 

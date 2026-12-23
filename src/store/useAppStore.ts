@@ -65,6 +65,7 @@ export type WidgetPositions = {
   notes?: { x: number; y: number; width: number; height: number };
   log?: { x: number; y: number; width: number; height: number };
   settings?: { x: number; y: number; width: number; height: number };
+  focus?: { x: number; y: number; width: number; height: number };
 };
 
 interface AppState {
@@ -72,6 +73,8 @@ interface AppState {
   toggleCalendar: () => void;
   toggleNotes: () => void;
   toggleLog: () => void;
+  toggleFocus: () => void;
+  openFocus: () => void;
   toggleSettings: () => void;
 
   openNotesWithHighlight: (noteId: string) => void;
@@ -87,6 +90,7 @@ interface AppState {
   isCalendarOpen: boolean;
   isNotesOpen: boolean;
   isLogOpen: boolean;
+  isFocusOpen: boolean;
   isSettingsOpen: boolean;
   activeCategoryFilter: string;
   activeDateFilter: string;
@@ -278,6 +282,7 @@ export const useAppStore = create<AppState>()(
       isCalendarOpen: false,
       isNotesOpen: false,
       isLogOpen: false,
+      isFocusOpen: false,
       isSettingsOpen: false,
       activeCategoryFilter: "",
       activeDateFilter: "",
@@ -325,6 +330,8 @@ export const useAppStore = create<AppState>()(
       toggleCalendar: () => set((s) => ({ isCalendarOpen: !s.isCalendarOpen })),
       toggleNotes: () => set((s) => ({ isNotesOpen: !s.isNotesOpen })),
       toggleLog: () => set((s) => ({ isLogOpen: !s.isLogOpen })),
+      toggleFocus: () => set((s) => ({ isFocusOpen: !s.isFocusOpen })),
+      openFocus: () => set({ isFocusOpen: true }),
       toggleSettings: () => set((s) => ({ isSettingsOpen: !s.isSettingsOpen })),
 
       openNotesWithHighlight: (noteId: string) =>
@@ -668,6 +675,7 @@ export const useAppStore = create<AppState>()(
         isCalendarOpen: state.isCalendarOpen,
         isNotesOpen: state.isNotesOpen,
         isLogOpen: state.isLogOpen,
+        isFocusOpen: state.isFocusOpen,
         isSettingsOpen: state.isSettingsOpen,
         activeCategoryFilter: state.activeCategoryFilter,
         highlightedNoteId: state.highlightedNoteId,

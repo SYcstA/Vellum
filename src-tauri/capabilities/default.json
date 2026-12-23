@@ -21,6 +21,8 @@
     "core:window:allow-start-dragging",
     "core:window:allow-set-ignore-cursor-events",
     "core:window:allow-close",
+    "core:window:allow-destroy",
+    "core:webview:allow-create-webview-window",
     "opener:default",
     "sql:default",
     "sql:allow-execute",

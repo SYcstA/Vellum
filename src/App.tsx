@@ -7,6 +7,7 @@ import ToDoWidget from "./components/ToDoWidget";
 import CalendarWidget from "./components/CalendarWidget";
 import NotesWidget from "./components/NotesWidget";
 import LogWidget from "./components/LogWidget";
+import FocusWidget from "./components/FocusWidget";
 import SettingsWidget from "./components/SettingsWidget";
 import WindowControls from "./components/WindowControls";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -16,11 +17,15 @@ import { DEFAULT_GHOST_SHORTCUT, LEGACY_GHOST_SHORTCUT } from "./utils/shortcut"
 import { initSchema, markSeeded } from "./store/db";
 import { useAppHotkeys } from "./utils/hotkeys";
 import { useDeadlineReminders } from "./utils/useDeadlineReminders";
+import { useFocusTimer } from "./utils/useFocusTimer";
+import { useMiniSync } from "./utils/useMiniSync";
 import "./App.css";
 
 function App() {
   useWindowBoundaryGuard();
   useDeadlineReminders();
+  useFocusTimer();
+  useMiniSync();
   const requestNoteAction = useAppStore((s) => s.requestNoteAction);
   const noteNewKey = useAppStore((s) => s.noteNewKey);
   const noteSearchKey = useAppStore((s) => s.noteSearchKey);
@@ -32,6 +37,7 @@ function App() {
   const isCalendarOpen = useAppStore((s) => s.isCalendarOpen);
   const isNotesOpen = useAppStore((s) => s.isNotesOpen);
   const isLogOpen = useAppStore((s) => s.isLogOpen);
+  const isFocusOpen = useAppStore((s) => s.isFocusOpen);
   const isSettingsOpen = useAppStore((s) => s.isSettingsOpen);
   const loading = useAppStore((s) => s.loading);
   const loadData = useAppStore((s) => s.loadData);
@@ -91,6 +97,7 @@ function App() {
         setWidgetPosition("notes", { x: 990, y: 40, width: 420, height: 400 });
         setWidgetPosition("log", { x: 560, y: 470, width: 380, height: 300 });
         setWidgetPosition("settings", { x: 100, y: 470, width: 320, height: 300 });
+        setWidgetPosition("focus", { x: 990, y: 470, width: 320, height: 350 });
 
         // Fall back to primaryMonitor if currentMonitor is unknown (rare:
         // hidden window pre-show on some platforms). If both are null, skip
@@ -168,6 +175,7 @@ function App() {
       {isCalendarOpen && <CalendarWidget />}
       {isNotesOpen && <NotesWidget />}
       {isLogOpen && <LogWidget />}
+      {isFocusOpen && <FocusWidget />}
       {isSettingsOpen && <SettingsWidget />}
 
       {/* Vellum brand mark — fixed top-center, decorative. pointer-events-none

@@ -2,6 +2,17 @@ import type { CSSProperties } from "react";
 
 export type WidgetTheme = "dark" | "light" | "pure-black";
 
+/** Surface of the focus pill. It floats over other apps, which a transparent
+ *  window cannot blur, so the glass is nearly solid to stay readable. */
+export function pillStyle(theme: WidgetTheme): CSSProperties {
+  const light = theme === "light";
+  return {
+    backgroundColor: light ? "rgba(250, 250, 252, 0.95)" : theme === "pure-black" ? "rgb(9, 9, 11)" : "rgba(14, 15, 18, 0.92)",
+    border: light ? "1px solid rgba(0, 0, 0, 0.14)" : "1px solid var(--glass-stroke)",
+    boxShadow: light ? "inset 0 1px 0 rgba(255, 255, 255, 0.65)" : "inset 0 1px 0 var(--glass-stroke)",
+  };
+}
+
 /**
  * System-Native Glass surface.
  *

@@ -5,6 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { useAppStore } from "../store/useAppStore";
+import { useFocusStore } from "../store/useFocusStore";
 import { glassStyle } from "../utils/glass";
 import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
 import { X, Check, Trash2 } from "lucide-react";
@@ -275,6 +276,7 @@ function SettingsWidget() {
       const safetyPath = await applyBackup(backup);
       await loadData();
       await refreshLogs();
+      useFocusStore.getState().reset(); // its task ID may now be another task
       // IDs changed: drop selections/filters that may point at rows that no longer exist.
       useAppStore.setState({ highlightedNoteId: null, activeCategoryFilter: "", activeDateFilter: "" });
       setBackupMsg({ ok: true, text: `Imported. Previous data saved to ${safetyPath}` });
@@ -288,6 +290,7 @@ function SettingsWidget() {
 
   const handleFactoryReset = async () => {
     await resetAllData();
+    useFocusStore.getState().reset();
     setShowResetConfirm(false);
     toggleSettings();
   };

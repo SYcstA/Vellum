@@ -5,7 +5,7 @@ import { useAppStore } from "../store/useAppStore";
 import { useLocalToday } from "../utils/date";
 import { glassStyle } from "../utils/glass";
 import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
-import { Check, X, Pencil, FileText, ChevronRight, GripVertical } from "lucide-react";
+import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
 import ConfirmModal from "./ConfirmModal";
@@ -13,6 +13,7 @@ import CategoryCombobox from "./CategoryCombobox";
 import DatePicker from "./DatePicker";
 import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
+import { startSession } from "../utils/useMiniSync";
 
 function ToDoWidget() {
   const tasks = useAppStore((s) => s.tasks);
@@ -28,6 +29,7 @@ function ToDoWidget() {
   const openNotesWithHighlight = useAppStore((s) => s.openNotesWithHighlight);
   const deleteTaskById = useAppStore((s) => s.deleteTaskById);
   const reorderTasks = useAppStore((s) => s.reorderTasks);
+  const openFocus = useAppStore((s) => s.openFocus);
   const activeCategoryFilter = useAppStore((s) => s.activeCategoryFilter);
   const activeDateFilter = useAppStore((s) => s.activeDateFilter);
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
@@ -217,6 +219,10 @@ function ToDoWidget() {
             )}
           </div>
         </div>
+        {/* Focus button: opens the timer; a session already running is left alone. */}
+        {!isCompleted && (
+          <button onClick={() => { openFocus(); startSession({ id: task.id, title: task.text }); }} className="mt-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-white/40 hover:text-indigo-300 px-1" title="Focus on this task" aria-label="Focus on this task"><Timer size={13} strokeWidth={1.75} /></button>
+        )}
         {/* Link notes button */}
         <button onClick={() => setLinkNotesTaskId(task.id)} className="mt-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-white/40 hover:text-sky-400 px-1" title="Link notes"><FileText size={13} strokeWidth={1.75} /></button>
         {/* Edit (pencil) button */}
