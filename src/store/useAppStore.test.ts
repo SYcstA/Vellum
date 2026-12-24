@@ -95,3 +95,16 @@ it("a factory reset tells the widgets that every ID is void", async () => {
   await s().resetAllData();
   expect(s()).toMatchObject({ tasks: [], dataEpoch: dataEpoch + 1 });
 });
+
+it.each([
+  ["finishing a task", () => s().toggleTask(1, false), "TASK_COMPLETED"],
+  ["renaming a task", () => s().editTaskTitle(1, "Renamed"), "TASK_EDITED"],
+  ["deleting a task", () => s().deleteTaskById("t1"), "TASK_DELETED"],
+  ["deleting a note", () => s().deleteNoteById("n1"), "NOTE_DELETED"],
+  ["linking a note", () => s().linkNote("n1", "t1"), "NOTE_LINKED"],
+  ["linking a note to a tag", () => s().linkNoteToTagName("n1", "Work"), "NOTE_LINKED"],
+])("%s is in the log at once", async (_what, act, type) => {
+  await s().addNote("Note", "x");
+  await act();
+  expect(s().logs[0]?.actionType).toBe(type);
+});

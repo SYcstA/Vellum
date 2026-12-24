@@ -64,7 +64,7 @@ function WidgetFrame({ name, title, minWidth, minHeight, fallback, titleClass, d
             <button aria-label="Pin" title="Always on top" aria-pressed={pinned}
               onClick={() => setPin(name, !pinned)}
               className={`${windowButton} ${pinned ? (isLight ? "!text-indigo-600" : "!text-indigo-300") : ""}`}>
-              <Pin size={14} strokeWidth={1.75} />
+              <Pin size={14} strokeWidth={1.75} fill={pinned ? "currentColor" : "none"} />
             </button>
             <button aria-label="Close" title="Close" onClick={() => close(name)} className={windowButton}>
               <X size={14} strokeWidth={2} />

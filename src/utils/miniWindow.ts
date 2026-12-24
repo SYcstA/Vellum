@@ -19,7 +19,7 @@ const MARGIN = 16;
 const SHOW_TIMEOUT_MS = 4000;
 
 /** Everything the pill draws. It must not touch the stores (they write localStorage). */
-export type MiniView = { timer: FocusState; theme: WidgetTheme };
+export type MiniView = { timer: FocusState; theme: WidgetTheme; floating: boolean };
 export type MiniCommand = "pause" | "resume" | "start" | "skip" | "expand";
 
 /** A monitor's work area in physical pixels. */

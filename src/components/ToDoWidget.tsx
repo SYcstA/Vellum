@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { motion } from "framer-motion";
 import { useAppStore } from "../store/useAppStore";
 import { localDateStr, useLocalToday } from "../utils/date";
@@ -46,11 +46,12 @@ function ToDoWidget() {
   const txtBody = tw("text-gray-900", "text-white/80");
   const txtMuted = tw("text-gray-400", "text-white/30");
 
-  const [inputTitle, setInputTitle] = useState("");
-  const [inputTag, setInputTag] = useState("");
-  const [inputDeadline, setInputDeadline] = useState("");
-  const [inputRepeat, setInputRepeat] = useState<RepeatKind | "">("");
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [draft] = useState(() => useAppStore.getState().taskDraft);
+  const [inputTitle, setInputTitle] = useState(draft?.title ?? "");
+  const [inputTag, setInputTag] = useState(draft?.tag ?? "");
+  const [inputDeadline, setInputDeadline] = useState(draft?.deadline ?? "");
+  const [inputRepeat, setInputRepeat] = useState<RepeatKind | "">(draft?.repeat ?? "");
+  const [showAddForm, setShowAddForm] = useState(draft !== null);
   const [completedExpanded, setCompletedExpanded] = useState(false);
   const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -75,9 +76,17 @@ function ToDoWidget() {
   const [fullEditDeadline, setFullEditDeadline] = useState("");
   const [fullEditReminder, setFullEditReminder] = useState("");
   const [fullEditRepeat, setFullEditRepeat] = useState<RepeatKind | "">("");
-  const [inputReminder, setInputReminder] = useState("");
+  const [inputReminder, setInputReminder] = useState(draft?.reminder ?? "");
   const [reminderError, setReminderError] = useState("");
   const reminderTime = useAppStore((s) => s.reminderTime);
+
+  const draftRef = useRef(draft);
+  draftRef.current = showAddForm ? { title: inputTitle, tag: inputTag, deadline: inputDeadline, repeat: inputRepeat, reminder: inputReminder } : null;
+  // Still open in the store: only the display mode changed, and To-Do comes back in the other one.
+  useEffect(() => () => {
+    const { isToDoOpen, setTaskDraft } = useAppStore.getState();
+    setTaskDraft(isToDoOpen ? draftRef.current : null);
+  }, []);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const parentRef = useRef<HTMLDivElement>(null);

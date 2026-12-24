@@ -17,7 +17,7 @@ const FLAGS = {
 } as const satisfies Record<Widget, keyof AppState>;
 
 /** The dock window; DockWindow.tsx fills it. */
-export const DOCK = { width: 680, height: 68 };
+export const DOCK = { width: 740, height: 68 };
 const DOCK_MARGIN = 16;
 const MIN: Record<WidgetName, [number, number]> = {
   todo: [320, 280], calendar: [300, 340], notes: [380, 280], log: [300, 200],

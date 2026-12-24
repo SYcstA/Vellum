@@ -34,7 +34,7 @@ import {
   getDb,
 } from "./db";
 import { stripHtml } from "../utils/notes";
-import { repeatKind } from "../utils/repeat";
+import { repeatKind, type RepeatKind } from "../utils/repeat";
 import { DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
 import { tidyLayout, type Rect } from "../utils/layout";
 
@@ -58,6 +58,8 @@ export type Note = {
   title: string;
   text: string;
 };
+
+export type TaskDraft = { title: string; tag: string; deadline: string; repeat: RepeatKind | ""; reminder: string };
 
 export type LogEntry = {
   id: number;
@@ -152,6 +154,9 @@ export interface AppState {
   dataEpoch: number;
   /** Click-through mode, as Rust reports it. */
   ghost: boolean;
+  /** To-Do's half-typed new task, kept while the display mode changes. */
+  taskDraft: TaskDraft | null;
+  setTaskDraft: (draft: TaskDraft | null) => void;
 
   /* Actions */
   loadData: () => Promise<void>;
@@ -199,6 +204,10 @@ export interface AppState {
   reorderNotes: (orderedIds: string[]) => Promise<void>;
   reorderTasks: (orderedPendingIds: string[]) => Promise<void>;
 }
+
+/** For actions whose optimistic change reaches the Log widget before their log line is written. */
+const showNewLog = (get: () => AppState) =>
+  get().refreshLogs().catch((err) => console.error("Refreshing the log failed:", err));
 
 /** The next occurrence appears right under the cursor; a double click must not finish it too. */
 const DOUBLE_CLICK_MS = 700;
@@ -384,7 +393,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       // Picking a date in the calendar focuses the To-Do list on that day: open
       // the widget and clear the category filter so the date view isn't empty.
       setActiveDateFilter: (date: string) =>
-        set(date ? { activeDateFilter: date, isToDoOpen: true, activeCategoryFilter: "", raised: { name: "todo" } } : { activeDateFilter: "" }),
+        set(date ? { activeDateFilter: date, isToDoOpen: true, activeCategoryFilter: "" } : { activeDateFilter: "" }),
       hideWindow: async () => {
         if (get().displayMode === "floating") { set({ widgetsHidden: true }); return; }
         try {
@@ -401,6 +410,9 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       loaded: false,
       dataEpoch: 0,
       ghost: false,
+      taskDraft: null,
+      // A copy: an object made in a widget window would keep its page in memory.
+      setTaskDraft: (draft) => set({ taskDraft: draft && { ...draft } }),
 
       loadData: async () => {
         set({ loading: true });
@@ -481,6 +493,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
             console.error("Finishing or reopening the task failed, reloading:", err);
             await get().loadData();
           }
+          await showNewLog(get);
         });
         return toggleQueue;
       },
@@ -489,6 +502,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         const prev = get().tasks;
         set((s) => ({ tasks: s.tasks.map((t) => (numericId(t.id) === taskId ? { ...t, text: newTitle } : t)) }));
         try { await updateTaskTitle(taskId, newTitle); } catch (err) { set({ tasks: prev }); }
+        await showNewLog(get);
       },
 
       editTaskFully: async (taskId, title, tags, deadlineDate, reminderDate, repeat) => {
@@ -591,6 +605,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         const numId = numericId(taskId);
         set((s) => ({ tasks: s.tasks.filter((t) => t.id !== taskId) }));
         try { await deleteTaskDb(numId); if (task) await logAction("TASK_DELETED", `Deleted task: "${task.text}" in [${task.tags.join(", ")}]`); } catch (err) { set((s) => ({ tasks: [...s.tasks, task!].filter(Boolean) })); }
+        await showNewLog(get);
       },
 
       deleteNoteById: async (noteId) => {
@@ -598,6 +613,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         const numId = numericNoteId(noteId);
         set((s) => ({ notes: s.notes.filter((n) => n.id !== noteId), noteTaskLinks: s.noteTaskLinks.filter((l) => l.noteId !== noteId), highlightedNoteId: s.highlightedNoteId === noteId ? null : s.highlightedNoteId }));
         try { await deleteNoteDb(numId); if (note) await logAction("NOTE_DELETED", `Deleted note: "${note.title}"`); } catch (err) { set((s) => ({ notes: [...s.notes, note!].filter(Boolean) })); }
+        await showNewLog(get);
       },
 
       addNote: async (title, content) => {
@@ -635,6 +651,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         const nid = numericNoteId(noteId); const tid = numericId(taskId);
         set((s) => ({ noteTaskLinks: [...s.noteTaskLinks, { noteId, taskId }] }));
         try { await linkNoteToTask(nid, tid); } catch (err) { set((s) => ({ noteTaskLinks: s.noteTaskLinks.filter((l) => !(l.noteId === noteId && l.taskId === taskId)) })); }
+        await showNewLog(get);
       },
 
       unlinkNote: async (noteId, taskId) => {
@@ -652,6 +669,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         if (newLinks.length === 0) return;
         set((s) => ({ noteTaskLinks: [...s.noteTaskLinks, ...newLinks] }));
         try { await linkNoteToTag(nid, tagName); } catch (err) { set((s) => ({ noteTaskLinks: s.noteTaskLinks.filter((l) => !newLinks.some((nl) => nl.noteId === l.noteId && nl.taskId === l.taskId)) })); }
+        await showNewLog(get);
       },
 
       renameCategoryAction: async (oldName, newName) => {

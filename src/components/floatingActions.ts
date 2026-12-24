@@ -1,9 +1,9 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useAppStore } from "../store/useAppStore";
 import { closeWidget } from "../utils/floatWindows";
-import type { WidgetName } from "../utils/layout";
+import type { WidgetName } from "../store/shared";
 
-/* What the two extra header buttons of a floating widget window do. */
+/* What the two extra buttons of a floating window do. */
 
 export function setPin(name: WidgetName, on: boolean): void {
   useAppStore.getState().setFloatPosition(name, { pin: on });

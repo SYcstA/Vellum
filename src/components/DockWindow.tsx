@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { LayoutDashboard } from "lucide-react";
+import { LayoutDashboard, Pin } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { pillStyle } from "../utils/glass";
+import { setPin } from "./floatingActions";
 import { DockButton, DockButtons } from "./MasterDock";
 import { quitApp } from "./QuitModal";
 import { dragWindow } from "./WidgetFrame";
@@ -13,6 +14,7 @@ const ANSWER = "text-xs font-medium transition-colors px-4 py-1.5 rounded-lg cur
 export default function DockWindow() {
   const theme = useAppStore((s) => s.widgetThemeColor);
   const setDisplayMode = useAppStore((s) => s.setDisplayMode);
+  const pinned = useAppStore((s) => s.floatPositions.dock?.pin ?? false);
   const ghost = useAppStore((s) => s.ghost);
   const ghostShortcut = useAppStore((s) => s.ghostShortcut);
   // The window is too small for QuitModal, so the question replaces the buttons.
@@ -33,12 +35,16 @@ export default function DockWindow() {
       ) : asking ? (
         <>
           <span className={`text-[13px] font-semibold mr-2 ${theme === "light" ? "text-gray-900" : "text-white/90"}`}>Quit?</span>
-          <button autoFocus onClick={quitApp} className={`${ANSWER} text-white bg-red-500/70 hover:bg-red-500/90`}>Yes</button>
+          <button autoFocus aria-label="Yes, quit Vellum" onClick={quitApp} className={`${ANSWER} text-white bg-red-500/70 hover:bg-red-500/90`}>Yes</button>
           <button onClick={() => setAsking(false)} className={`${ANSWER} text-white/60 hover:text-white bg-white/5 hover:bg-white/10`}>No</button>
         </>
       ) : (
         <DockButtons onQuit={() => setAsking(true)}
-          extra={<DockButton icon={LayoutDashboard} name="Dashboard" title="Back to Dashboard" onClick={() => setDisplayMode("dashboard")} />} />
+          extra={<>
+            <DockButton icon={Pin} name="Pin" title="Always on top" pressed={pinned} onClick={() => setPin("dock", !pinned)}
+              tone={pinned ? (theme === "light" ? "text-indigo-600" : "text-indigo-300") : undefined} />
+            <DockButton icon={LayoutDashboard} name="Dashboard" title="Back to Dashboard" onClick={() => setDisplayMode("dashboard")} />
+          </>} />
       )}
     </div>
   );

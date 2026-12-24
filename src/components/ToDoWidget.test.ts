@@ -19,7 +19,7 @@ const press = (el: Element, key: string, shiftKey = false) => {
 const task = (text: string) => ({ id: "t1", text, tags: ["Work"], completed: false });
 
 beforeEach(() => {
-  useAppStore.setState({ tasks: [task("Old task")], tags: ["Work"], isToDoOpen: true });
+  useAppStore.setState({ tasks: [task("Old task")], tags: ["Work"], isToDoOpen: true, taskDraft: null });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   act(() => root.render(createElement(ToDoWidget)));
@@ -35,6 +35,32 @@ it("closes a dialog about a task whose ID went to another one", () => {
   act(() => useAppStore.setState((s) => ({ tasks: [task("Imported task")], dataEpoch: s.dataEpoch + 1 })));
   expect(document.body.textContent).toContain("Imported task");
   expect(document.body.textContent).not.toContain("Old task");
+});
+
+describe("a half-typed new task", () => {
+  const title = () => q<HTMLInputElement>("[placeholder='Task title…']");
+  const type = (el: HTMLInputElement, value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const reopen = () => { act(() => root.render(null)); act(() => root.render(createElement(ToDoWidget))); };
+  beforeEach(() => {
+    click("New");
+    type(title(), "Buy milk");
+    type(q("[placeholder^='Tags']"), "Home");
+  });
+
+  it("is still there after a mode switch", () => {
+    reopen();
+    expect(title().value).toBe("Buy milk");
+    expect(q<HTMLInputElement>("[placeholder^='Tags']").value).toBe("Home");
+  });
+
+  it("goes when To-Do itself is closed", () => {
+    act(() => useAppStore.setState({ isToDoOpen: false }));
+    reopen();
+    expect(title()).toBeNull();
+  });
 });
 
 describe("category list", () => {

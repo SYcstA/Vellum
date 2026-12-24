@@ -40,6 +40,7 @@ export function useMiniSync(): void {
     const send = () => sendView({
       timer: useFocusStore.getState().timer,
       theme: useAppStore.getState().widgetThemeColor,
+      floating: isFloating(),
     });
     const run: Record<MiniCommand, () => void> = {
       pause: () => useFocusStore.getState().pause(),

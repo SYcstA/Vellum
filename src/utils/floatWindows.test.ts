@@ -246,6 +246,13 @@ describe("in floating mode", () => {
     expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "focus", place: null, focus: true });
   });
 
+  it("leaves To-Do where it is when a date is picked, not over the calendar", async () => {
+    store().setActiveDateFilter("2026-12-24");
+    await settle();
+    expect(store()).toMatchObject({ activeDateFilter: "2026-12-24", isToDoOpen: true });
+    expect(take()).toEqual([]);
+  });
+
   it("remembers where a window was put, but not where it was pulled back to", async () => {
     const { x, y, width, height } = invoke.mock.calls.find(([c, a]) => c === "show_widget" && a.name === "todo")![1].place;
     vi.useFakeTimers();

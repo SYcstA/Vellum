@@ -67,6 +67,14 @@ describe("the pill in floating mode", () => {
     expect(pill.exitMini).not.toHaveBeenCalled();
   });
 
+  it("tells the pill what its expand button brings back", () => {
+    listeners.get("mini-ready")!({ payload: null });
+    expect(pill.sendView).toHaveBeenLastCalledWith(expect.objectContaining({ floating: true }));
+    useAppStore.setState({ displayMode: "dashboard" });
+    listeners.get("mini-ready")!({ payload: null });
+    expect(pill.sendView).toHaveBeenLastCalledWith(expect.objectContaining({ floating: false }));
+  });
+
   it("expands when Focus is clicked in the dock", async () => {
     useAppStore.setState({ focusShrunk: true });
     await act(async () => store().toggleFocus());

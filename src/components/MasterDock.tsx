@@ -15,16 +15,17 @@ const dockItems = [
 
 const UTILITY = "text-white/60 hover:text-white";
 
-export function DockButton({ icon: Icon, name, title = name, tone = UTILITY, onClick }: {
-  icon: LucideIcon; name: string; title?: string; tone?: string; onClick: () => void;
+export function DockButton({ icon: Icon, name, title = name, tone = UTILITY, pressed, onClick }: {
+  icon: LucideIcon; name: string; title?: string; tone?: string; pressed?: boolean; onClick: () => void;
 }) {
   return (
     <button
       onClick={onClick}
+      aria-pressed={pressed}
       className={`flex flex-col items-center gap-1 px-3 py-1.5 ${tone} hover:bg-white/10 rounded-lg transition-all duration-150 cursor-pointer min-w-14`}
       title={title}
     >
-      <Icon size={19} strokeWidth={1.75} />
+      <Icon size={19} strokeWidth={1.75} fill={pressed ? "currentColor" : "none"} />
       <span className="text-[10px] font-medium tracking-tight">{name}</span>
     </button>
   );

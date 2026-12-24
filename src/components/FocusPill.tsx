@@ -67,7 +67,8 @@ function FocusPill() {
   }, [running]);
 
   if (!view) return null;
-  const { timer, theme } = view;
+  const { timer, theme, floating } = view;
+  const expand = floating ? "Show Focus" : "Show dashboard";
   const { phase } = timer;
   const [status, tone] =
     phase === "idle" ? ["Break over", "text-white/60"]
@@ -101,7 +102,7 @@ function FocusPill() {
         <button className={button} onClick={() => send(action.command)} aria-label={action.label} title={action.label}>
           <action.Icon size={16} strokeWidth={1.75} />
         </button>
-        <button className={button} onClick={() => send("expand")} aria-label="Show dashboard" title="Show dashboard">
+        <button className={button} onClick={() => send("expand")} aria-label={expand} title={expand}>
           <Maximize2 size={15} strokeWidth={1.75} />
         </button>
       </div>

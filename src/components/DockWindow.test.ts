@@ -9,9 +9,10 @@ import SettingsWidget from "./SettingsWidget";
 const invoke = vi.hoisted(() => vi.fn(async (_cmd: string) => null));
 vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (p: string) => p }));
 const startDragging = vi.hoisted(() => vi.fn(async () => {}));
+const setAlwaysOnTop = vi.hoisted(() => vi.fn(async (_on: boolean) => {}));
 vi.mock("@tauri-apps/api/window", async (original) => ({
   ...(await original<object>()),
-  getCurrentWindow: () => ({ startDragging }),
+  getCurrentWindow: () => ({ startDragging, setAlwaysOnTop }),
 }));
 vi.mock("@tauri-apps/plugin-window-state", () => ({ saveWindowState: vi.fn(async () => {}), StateFlags: { SIZE: 1, POSITION: 2 } }));
 vi.mock("@tauri-apps/plugin-autostart", () => ({ enable: vi.fn(), disable: vi.fn(), isEnabled: async () => false }));
@@ -44,7 +45,7 @@ describe("DockWindow", () => {
     render(MasterDock);
     expect(labels()).toEqual(["To-Do", "Calendar", "Notes", "Log", "Focus", "Sound", "Hide", "Settings", "Quit"]);
     render(DockWindow);
-    expect(labels()).toEqual(["To-Do", "Calendar", "Notes", "Log", "Focus", "Sound", "Hide", "Settings", "Dashboard", "Quit"]);
+    expect(labels()).toEqual(["To-Do", "Calendar", "Notes", "Log", "Focus", "Sound", "Hide", "Settings", "Pin", "Dashboard", "Quit"]);
     click("To-Do");
     expect(toggleToDo).toHaveBeenCalledTimes(1);
     click("Dashboard");
@@ -58,6 +59,17 @@ describe("DockWindow", () => {
     expect(startDragging).not.toHaveBeenCalled();
     down(host.firstElementChild!);
     expect(startDragging).toHaveBeenCalledTimes(1);
+  });
+
+  it("can be pinned like the widgets", () => {
+    useAppStore.setState({ floatPositions: { dock: { x: 5 } } });
+    render(DockWindow);
+    expect(button("Pin").getAttribute("aria-pressed")).toBe("false");
+    click("Pin");
+    expect(button("Pin").getAttribute("aria-pressed")).toBe("true");
+    expect(setAlwaysOnTop).toHaveBeenLastCalledWith(true);
+    expect(useAppStore.getState().floatPositions.dock).toEqual({ x: 5, pin: true });
+    expect(button("Quit").hasAttribute("aria-pressed")).toBe(false);
   });
 
   it("says that Ghost Mode is on instead of offering buttons that take no clicks", () => {
@@ -75,6 +87,7 @@ describe("DockWindow", () => {
     expect(host.textContent).toBe("Quit?YesNo");
     expect(host.querySelector(".fixed")).toBeNull();
     expect(document.activeElement).toBe(button("Yes"));
+    expect(button("Yes").getAttribute("aria-label")).toBe("Yes, quit Vellum");
     click("No");
     expect(labels()).toContain("Dashboard");
     click("Quit");
