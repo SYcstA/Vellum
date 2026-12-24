@@ -3,7 +3,8 @@ import { Rnd } from "react-rnd";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, Pause, Play, Plus, Shuffle, SkipBack, SkipForward, Volume2, X } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
-import { AMBIENT, useSoundStore } from "../store/useSoundStore";
+import { useSoundStore } from "../store/useSoundStore";
+import { AMBIENT } from "../utils/ambientSounds";
 import { glassStyle } from "../utils/glass";
 import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
 import { tidyLayout } from "../utils/layout";
@@ -196,24 +197,81 @@ function MusicPanel() {
   );
 }
 
+/** Chips that never move, and under them one row for each sound that is on. */
 function AmbientPanel() {
   const ambient = useSoundStore((s) => s.ambient);
   const setAmbient = useSoundStore((s) => s.setAmbient);
+  const setAmbientLevel = useSoundStore((s) => s.setAmbientLevel);
+  const mixer = useRef<HTMLDivElement>(null);
+  /* A click adds or removes a row, so things would shift under the pointer.
+   * Until it leaves the panel the mixer doesn't shrink (the chips can't slide),
+   * and until it moves the mixer takes no clicks (a second one can't land on
+   * another sound's row). */
+  const [floor, setFloor] = useState(0);
+  const [shield, setShield] = useState(false);
+  const still = (e: React.MouseEvent) => {
+    if (e.detail === 0) return; // from the keyboard
+    setFloor(mixer.current?.offsetHeight ?? 0);
+    setShield(true);
+  };
+  const release = () => { setFloor(0); setShield(false); };
+  const playing = AMBIENT.filter(({ id }) => ambient[id].on);
+  const turnOff = (e: React.MouseEvent<HTMLButtonElement>, id: string) => {
+    still(e);
+    // Focus moves on before its row is gone: the next row, the one above, or the chip.
+    const i = playing.findIndex((s) => s.id === id);
+    const near = playing[i + 1] ?? playing[i - 1];
+    document.getElementById(near ? `ambient-off-${near.id}` : `ambient-chip-${id}`)?.focus({ preventScroll: e.detail > 0 });
+    setAmbient(id, false);
+  };
+
   return (
-    <div className="my-auto grid grid-cols-2 gap-x-3 gap-y-1.5">
-      {AMBIENT.map(({ id, name }) => {
-        const { on, volume } = ambient[id];
-        return (
-          <div key={id} className="flex items-center gap-1.5 min-w-0">
-            <button role="switch" aria-checked={on} onClick={() => setAmbient(id, !on)}
-              className={`w-[82px] shrink-0 truncate text-[11px] font-medium px-1 py-1 rounded-lg border transition-colors cursor-pointer ${RING} ${on ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : "bg-white/5 text-white/60 border-white/10 hover:bg-white/10"}`}>
-              {name}
-            </button>
-            <Slider className={`flex-1 w-0 ${on ? "" : "invisible"}`} min={0.05} max={1} step={0.05} value={volume} disabled={!on}
-              aria-label={`${name} volume`} aria-valuetext={percent(volume)} onChange={(e) => setAmbient(id, true, Number(e.target.value))} />
-          </div>
-        );
-      })}
+    <div className="flex-1 min-h-0 flex flex-col" onPointerMove={() => setShield(false)} onPointerLeave={release}>
+      <div className="flex-1 min-h-0 overflow-y-auto -mx-1 p-1">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-1">
+          {AMBIENT.map(({ id, name }) => {
+            const { on } = ambient[id];
+            return (
+              <button key={id} id={`ambient-chip-${id}`} role="switch" aria-checked={on}
+                onClick={(e) => {
+                  still(e);
+                  setAmbient(id, !on);
+                  // The growing mixer may cover the chip that has the keyboard.
+                  const chip = e.currentTarget;
+                  if (e.detail === 0) requestAnimationFrame(() => chip.scrollIntoView({ block: "nearest" }));
+                }}
+                className={`truncate text-[11px] font-medium px-1 py-1 rounded-lg border transition-colors cursor-pointer ${RING} ${on ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : "bg-white/5 text-white/60 border-white/10 hover:bg-white/10"}`}>
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {(playing.length > 0 || floor > 0) && (
+        <div ref={mixer} role="group" aria-label="Sounds that are on" style={{ minHeight: floor || undefined }}
+          className={`shrink-0 max-h-[calc(round(down,55%,28px)+5px)] overflow-y-auto -mx-1 px-1 py-0.5 border-t border-white/10 ${shield ? "pointer-events-none" : ""}`}>
+          {playing.map(({ id, name, levels }) => {
+            const { volume, level } = ambient[id];
+            return (
+              <div key={id} className="grid grid-cols-[84px_68px_minmax(0,1fr)_20px] items-center gap-1.5 h-7">
+                <span className="truncate text-[11px] font-medium text-white/80">{name}</span>
+                {levels.length > 1 ? (
+                  <button aria-label={`${name} level: ${levels[level].name}, change`} onClick={() => setAmbientLevel(id, (level + 1) % levels.length)}
+                    className={`truncate text-[10px] font-medium py-0.5 rounded-md border border-white/10 bg-white/5 text-indigo-300 hover:bg-white/10 transition-colors cursor-pointer ${RING}`}>
+                    {levels[level].name}
+                  </button>
+                ) : <span />}
+                <Slider className="w-full" min={0.05} max={1} step={0.05} value={volume}
+                  aria-label={`${name} volume`} aria-valuetext={percent(volume)} onChange={(e) => setAmbient(id, true, Number(e.target.value))} />
+                <button id={`ambient-off-${id}`} aria-label={`Turn off ${name}`} title="Turn off" onClick={(e) => turnOff(e, id)}
+                  className={`flex items-center justify-center w-5 h-5 rounded text-white/50 hover:text-white/90 hover:bg-white/10 transition-colors cursor-pointer ${RING}`}>
+                  <X size={13} strokeWidth={1.75} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
