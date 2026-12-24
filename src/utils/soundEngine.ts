@@ -1,6 +1,6 @@
 /** The speakers: one music player and the ambient loops. No state, no rules (see useSoundStore). */
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { brownNoise, loopChannel } from "./ambient";
+import { loopChannel, noise, type NoiseKind } from "./ambient";
 
 /** What the player reports back. The last four are media keys and the Windows media controls. */
 export type MusicEvents = {
@@ -50,6 +50,7 @@ export function onMusic(e: MusicEvents): void {
 const FILES = import.meta.glob<string>("../assets/sounds/*.m4a", { eager: true, query: "?url", import: "default" });
 export const soundFile = (name: string): string => FILES[`../assets/sounds/${name}.m4a`];
 
+const NOISE = new Set<string>(["white", "pink", "brown"] satisfies NoiseKind[]);
 const LOOP_FADE_S = 2;
 /** Volume changes glide, a hard cut clicks. */
 const GLIDE_S = 0.25;
@@ -64,15 +65,23 @@ function context(): AudioContext {
     ctx = new AudioContext({ sampleRate: 32_000 });
     master = ctx.createGain();
     master.gain.value = ducked ? DUCKED : 1;
-    master.connect(ctx.destination);
+    // Several sounds together can add up past full scale; this holds the peaks instead of clipping.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -3;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.25;
+    master.connect(limiter).connect(ctx.destination);
   }
   return ctx;
 }
 
 async function loopBuffer(c: AudioContext, id: string): Promise<AudioBuffer> {
   let channels: Float32Array[];
-  if (id === "brown") {
-    channels = [brownNoise(c.sampleRate * 20)];
+  if (NOISE.has(id)) {
+    // Left and right on their own, or it sits in the middle of the head.
+    channels = [0, 1].map(() => noise(id as NoiseKind, c.sampleRate * 20));
   } else {
     const recording = await c.decodeAudioData(await (await fetch(soundFile(id))).arrayBuffer());
     channels = Array.from({ length: recording.numberOfChannels }, (_, i) => recording.getChannelData(i));

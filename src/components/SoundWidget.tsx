@@ -6,15 +6,13 @@ import { useAppStore } from "../store/useAppStore";
 import { AMBIENT, useSoundStore } from "../store/useSoundStore";
 import { glassStyle } from "../utils/glass";
 import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
+import { tidyLayout } from "../utils/layout";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
 /** Solid, or the controls underneath show through the list. */
 const MENU_BG: Record<string, string> = { dark: "#1e2030", light: "#ffffff", "pure-black": "#0c0c0e" };
 const TABS = ["Music", "Ambient"] as const;
 type Tab = (typeof TABS)[number];
-
-/** Right of Focus when the screen is wide enough, else where Settings (mostly closed) goes. */
-export const soundDefault = (screenWidth: number) => ({ x: screenWidth >= 1650 ? 1330 : 100, y: 470, width: 360, height: 300 });
 
 /** 0:00, and h:mm:ss only past an hour. */
 function clock(seconds: number): string {
@@ -221,7 +219,7 @@ function AmbientPanel() {
 }
 
 function SoundWidget() {
-  const widgetPos = useAppStore((s) => s.widgetPositions.sound) ?? soundDefault(window.innerWidth);
+  const widgetPos = useAppStore((s) => s.widgetPositions.sound) ?? tidyLayout(window.innerWidth, window.innerHeight).sound;
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);

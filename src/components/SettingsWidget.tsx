@@ -15,6 +15,7 @@ import { parseTimePart } from "../utils/timePart";
 import { exportBackup, pickBackup, applyBackup } from "../store/backupIO";
 import type { BackupV1 } from "../store/backup";
 import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
+import { tidyLayout } from "../utils/layout";
 
 /**
  * One row of the Shortcuts list: label + where it works, a click-to-rebind key
@@ -151,6 +152,10 @@ function SettingsWidget() {
     save(acc);
   };
   useWidgetBoundaryClamp("settings", widgetPos, setWidgetPos);
+
+  const handleTidy = () => {
+    for (const [name, pos] of Object.entries(tidyLayout(window.innerWidth, window.innerHeight))) setWidgetPos(name, pos);
+  };
 
   const remindersEnabled = useAppStore((s) => s.remindersEnabled);
   const setRemindersEnabled = useAppStore((s) => s.setRemindersEnabled);
@@ -341,6 +346,9 @@ function SettingsWidget() {
                   </button>
                 ))}
               </div>
+              <button onClick={handleTidy} className={`mt-1.5 w-full text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
+                Tidy up widgets
+              </button>
             </div>
             {/* Widget Opacity */}
             <div>

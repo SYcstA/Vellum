@@ -11,20 +11,32 @@ export function loopChannel(x: Float32Array, fade: number): Float32Array {
   return out;
 }
 
-/** Loudness the recordings in assets/sounds are levelled to. */
-const LEVEL = 0.05;
+export type NoiseKind = "white" | "pink" | "brown";
+/** RMS at which each sounds as loud as the recordings (-19 LUFS): the ear hears highs more easily than rumble. */
+const LEVEL: Record<NoiseKind, number> = { white: 0.056, pink: 0.081, brown: 0.096 };
 
-export function brownNoise(length: number): Float32Array {
+export function noise(kind: NoiseKind, length: number): Float32Array {
   const out = new Float32Array(length);
-  let last = 0, mean = 0;
+  let a = 0, b = 0, c = 0, mean = 0;
   for (let i = 0; i < length; i++) {
-    last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-    out[i] = last;
-    mean += last / length;
+    const white = Math.random() * 2 - 1;
+    if (kind === "white") {
+      out[i] = white;
+    } else if (kind === "pink") {
+      // Paul Kellet's filter: three slow averages add up to -3 dB per octave.
+      a = 0.99765 * a + white * 0.099046;
+      b = 0.963 * b + white * 0.2965164;
+      c = 0.57 * c + white * 1.0526913;
+      out[i] = a + b + c + white * 0.1848;
+    } else {
+      a = (a + 0.02 * white) / 1.02;
+      out[i] = a;
+    }
+    mean += out[i] / length;
   }
   let power = 0;
   for (let i = 0; i < length; i++) { out[i] -= mean; power += (out[i] * out[i]) / length; }
-  const gain = LEVEL / Math.sqrt(power);
+  const gain = LEVEL[kind] / Math.sqrt(power);
   for (let i = 0; i < length; i++) out[i] *= gain;
   return out;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brownNoise, loopChannel } from "./ambient";
+import { loopChannel, noise } from "./ambient";
 
 describe("loopChannel", () => {
   it("is shorter by the fade, and its end runs on into its start", () => {
@@ -27,12 +27,24 @@ describe("loopChannel", () => {
   });
 });
 
-describe("brownNoise", () => {
-  it("has the loudness of the recordings, never clips and does not drift", () => {
-    const x = brownNoise(64_000);
-    const mean = x.reduce((s, v) => s + v, 0) / x.length;
-    expect(Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length)).toBeCloseTo(0.05, 3);
-    expect(Math.max(...x.map(Math.abs))).toBeLessThan(0.5);
-    expect(Math.abs(mean)).toBeLessThan(0.001);
+describe("noise", () => {
+  const power = (a: Float32Array) => a.reduce((s, v) => s + v * v, 0) / a.length;
+  /** Power of the step between samples against the power itself: 2 for white, near 0 for slow rumble. */
+  const brightness = (a: Float32Array) => power(a.slice(1).map((v, i) => v - a[i])) / power(a);
+
+  it("white is even, pink is softer, brown is a rumble", () => {
+    expect(brightness(noise("white", 64_000))).toBeCloseTo(2, 1);
+    const pink = brightness(noise("pink", 64_000));
+    expect(pink).toBeGreaterThan(0.2);
+    expect(pink).toBeLessThan(0.7);
+    expect(brightness(noise("brown", 64_000))).toBeLessThan(0.05);
+  });
+
+  it.each(["white", "pink", "brown"] as const)("%s never clips, does not drift, and differs each time (for left and right)", (kind) => {
+    const x = noise(kind, 64_000), y = noise(kind, 64_000);
+    expect(x.reduce((m, v) => Math.max(m, Math.abs(v)), 0)).toBeLessThan(0.9);
+    expect(Math.abs(x.reduce((s, v) => s + v, 0) / x.length)).toBeLessThan(0.001);
+    const together = x.reduce((s, v, i) => s + v * y[i], 0) / x.length / Math.sqrt(power(x) * power(y));
+    expect(Math.abs(together)).toBeLessThan(0.3);
   });
 });

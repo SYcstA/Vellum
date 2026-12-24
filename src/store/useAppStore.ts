@@ -35,6 +35,7 @@ import {
 import { stripHtml } from "../utils/notes";
 import { repeatKind } from "../utils/repeat";
 import { DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
+import { tidyLayout } from "../utils/layout";
 
 export type Task = {
   id: string;
@@ -314,13 +315,8 @@ export const useAppStore = create<AppState>()(
       reminderTime: "09:00",
       reminderLeadDays: 0,
       reminderSoundInDnd: false,
-      widgetPositions: {
-        todo: { x: 50, y: 50, width: 420, height: 400 },
-        calendar: { x: 500, y: 50, width: 360, height: 390 },
-        notes: { x: 900, y: 50, width: 480, height: 400 },
-        log: { x: 500, y: 470, width: 380, height: 300 },
-        settings: { x: 50, y: 480, width: 320, height: 340 },
-      },
+      // Placeholder until first launch or "Tidy up widgets" sizes it to the window.
+      widgetPositions: typeof window === "undefined" ? tidyLayout(1824, 980) : tidyLayout(window.innerWidth, window.innerHeight),
       setWidgetPosition: (widget: string, pos) =>
         set((s) => ({
           widgetPositions: { ...s.widgetPositions, [widget]: pos },

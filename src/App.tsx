@@ -8,12 +8,13 @@ import CalendarWidget from "./components/CalendarWidget";
 import NotesWidget from "./components/NotesWidget";
 import LogWidget from "./components/LogWidget";
 import FocusWidget from "./components/FocusWidget";
-import SoundWidget, { soundDefault } from "./components/SoundWidget";
+import SoundWidget from "./components/SoundWidget";
 import SettingsWidget from "./components/SettingsWidget";
 import WindowControls from "./components/WindowControls";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "./store/useAppStore";
 import { useWindowBoundaryGuard } from "./utils/window";
+import { tidyLayout } from "./utils/layout";
 import { DEFAULT_GHOST_SHORTCUT, LEGACY_GHOST_SHORTCUT } from "./utils/shortcut";
 import { initSchema, markSeeded } from "./store/db";
 import { useAppHotkeys } from "./utils/hotkeys";
@@ -96,23 +97,18 @@ function App() {
       const isFirstOpen = !localStorage.getItem("vellum_first_open");
 
       if (isFirstOpen) {
-        setWidgetPosition("todo", { x: 100, y: 40, width: 420, height: 400 });
-        setWidgetPosition("calendar", { x: 560, y: 40, width: 380, height: 390 });
-        setWidgetPosition("notes", { x: 990, y: 40, width: 420, height: 400 });
-        setWidgetPosition("log", { x: 560, y: 470, width: 380, height: 300 });
-        setWidgetPosition("settings", { x: 100, y: 470, width: 320, height: 300 });
-        setWidgetPosition("focus", { x: 990, y: 470, width: 320, height: 290 });
-
         // Fall back to primaryMonitor if currentMonitor is unknown (rare:
         // hidden window pre-show on some platforms). If both are null, skip
         // resize but still flip the flag so we don't retry forever.
         const monitor = (await currentMonitor()) ?? (await primaryMonitor());
+        // Widgets are laid out for the size the window is about to get.
+        let size = { width: window.innerWidth, height: window.innerHeight };
         if (monitor) {
           const w = Math.floor(monitor.workArea.size.width * 0.95);
           const h = Math.floor(monitor.workArea.size.height * 0.95);
           await appWindow.setSize(new PhysicalSize(w, h));
           await appWindow.center();
-          setWidgetPosition("sound", soundDefault(w / monitor.scaleFactor));
+          size = { width: Math.floor(w / monitor.scaleFactor), height: Math.floor(h / monitor.scaleFactor) };
           // tauri-plugin-window-state only auto-tracks USER drag/resize events.
           // Programmatic setSize/center never reach its listener, so the 95%
           // ratio would vanish on next launch. Flush to disk explicitly.
@@ -122,6 +118,7 @@ function App() {
             console.error("saveWindowState (first launch) failed:", err);
           }
         }
+        for (const [name, pos] of Object.entries(tidyLayout(size.width, size.height))) setWidgetPosition(name, pos);
         localStorage.setItem("vellum_first_open", "false");
       } else {
         // Subsequent launches: give tauri-plugin-window-state a tick to apply

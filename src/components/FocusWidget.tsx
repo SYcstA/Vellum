@@ -9,9 +9,9 @@ import { clampMinutes, focusToday, formatClock, formatTotal } from "../utils/foc
 import { glassStyle } from "../utils/glass";
 import { shrinkToPill, startSession } from "../utils/useMiniSync";
 import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
+import { tidyLayout } from "../utils/layout";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
-const DEFAULT = { x: 990, y: 470, width: 320, height: 290 };
 
 /** Whole minutes; commits on blur or Enter, junk goes back to the old value. */
 function MinutesInput({ label, value, max, onCommit }: { label: string; value: number; max: number; onCommit: (v: number) => void }) {
@@ -35,7 +35,7 @@ function MinutesInput({ label, value, max, onCommit }: { label: string; value: n
 function FocusWidget() {
   const logs = useAppStore((s) => s.logs);
   const refreshLogs = useAppStore((s) => s.refreshLogs);
-  const widgetPos = useAppStore((s) => s.widgetPositions.focus) ?? DEFAULT;
+  const widgetPos = useAppStore((s) => s.widgetPositions.focus) ?? tidyLayout(window.innerWidth, window.innerHeight).focus;
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
