@@ -7,11 +7,12 @@ import { useSoundStore } from "../store/useSoundStore";
 import { AMBIENT } from "../utils/ambientSounds";
 import { glassStyle } from "../utils/glass";
 import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
-import { tidyLayout } from "../utils/layout";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
 /** Solid, or the controls underneath show through the list. */
 const MENU_BG: Record<string, string> = { dark: "#1e2030", light: "#ffffff", "pure-black": "#0c0c0e" };
+/** For an upgrade from v0.3: free of that version's own default places, else over Settings, which is mostly closed. */
+const upgradePlace = () => ({ x: window.innerWidth >= 1720 ? 1330 : 100, y: 470, width: 360, height: 300 });
 const TABS = ["Music", "Ambient"] as const;
 type Tab = (typeof TABS)[number];
 
@@ -203,18 +204,20 @@ function AmbientPanel() {
   const setAmbient = useSoundStore((s) => s.setAmbient);
   const setAmbientLevel = useSoundStore((s) => s.setAmbientLevel);
   const mixer = useRef<HTMLDivElement>(null);
-  /* A click adds or removes a row, so things would shift under the pointer.
-   * Until it leaves the panel the mixer doesn't shrink (the chips can't slide),
-   * and until it moves the mixer takes no clicks (a second one can't land on
-   * another sound's row). */
+  /* A click adds or removes a row, so things would shift under the mouse. Until
+   * it leaves the panel the mixer doesn't shrink (the chips can't slide), and for
+   * a moment the mixer takes no clicks (a double click can't hit another row). */
   const [floor, setFloor] = useState(0);
   const [shield, setShield] = useState(false);
+  const shieldTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(shieldTimer.current), []);
   const still = (e: React.MouseEvent) => {
-    if (e.detail === 0) return; // from the keyboard
+    if ((e.nativeEvent as PointerEvent).pointerType !== "mouse") return;
     setFloor(mixer.current?.offsetHeight ?? 0);
     setShield(true);
+    clearTimeout(shieldTimer.current);
+    shieldTimer.current = setTimeout(() => setShield(false), 500);
   };
-  const release = () => { setFloor(0); setShield(false); };
   const playing = AMBIENT.filter(({ id }) => ambient[id].on);
   const turnOff = (e: React.MouseEvent<HTMLButtonElement>, id: string) => {
     still(e);
@@ -226,7 +229,7 @@ function AmbientPanel() {
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col" onPointerMove={() => setShield(false)} onPointerLeave={release}>
+    <div className="flex-1 min-h-0 flex flex-col" onPointerLeave={() => setFloor(0)}>
       <div className="flex-1 min-h-0 overflow-y-auto -mx-1 p-1">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-1">
           {AMBIENT.map(({ id, name }) => {
@@ -253,13 +256,16 @@ function AmbientPanel() {
           {playing.map(({ id, name, levels }) => {
             const { volume, level } = ambient[id];
             return (
-              <div key={id} className="grid grid-cols-[84px_68px_minmax(0,1fr)_20px] items-center gap-1.5 h-7">
+              <div key={id} className="grid grid-cols-[84px_82px_minmax(0,1fr)_20px] items-center gap-1.5 h-7">
                 <span className="truncate text-[11px] font-medium text-white/80">{name}</span>
                 {levels.length > 1 ? (
-                  <button aria-label={`${name} level: ${levels[level].name}, change`} onClick={() => setAmbientLevel(id, (level + 1) % levels.length)}
-                    className={`truncate text-[10px] font-medium py-0.5 rounded-md border border-white/10 bg-white/5 text-indigo-300 hover:bg-white/10 transition-colors cursor-pointer ${RING}`}>
-                    {levels[level].name}
-                  </button>
+                  <span className={`relative flex items-center rounded-md border border-white/10 bg-white/5 text-indigo-300 hover:bg-white/10 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-400`}>
+                    <select aria-label={`${name} level`} value={level} onChange={(e) => setAmbientLevel(id, Number(e.target.value))}
+                      className="w-full appearance-none bg-transparent text-[10px] font-medium pl-1.5 pr-4 py-0.5 truncate outline-none cursor-pointer [&>option]:bg-zinc-900 [&>option]:text-white in-data-[theme=light]:[&>option]:bg-white in-data-[theme=light]:[&>option]:text-gray-900">
+                      {levels.map((l, i) => <option key={l.file} value={i}>{l.name}</option>)}
+                    </select>
+                    <ChevronDown size={10} strokeWidth={2} className="absolute right-1 pointer-events-none" aria-hidden="true" />
+                  </span>
                 ) : <span />}
                 <Slider className="w-full" min={0.05} max={1} step={0.05} value={volume}
                   aria-label={`${name} volume`} aria-valuetext={percent(volume)} onChange={(e) => setAmbient(id, true, Number(e.target.value))} />
@@ -277,7 +283,7 @@ function AmbientPanel() {
 }
 
 function SoundWidget() {
-  const widgetPos = useAppStore((s) => s.widgetPositions.sound) ?? tidyLayout(window.innerWidth, window.innerHeight).sound;
+  const widgetPos = useAppStore((s) => s.widgetPositions.sound) ?? upgradePlace();
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);

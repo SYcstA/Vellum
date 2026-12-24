@@ -25,7 +25,7 @@
 
 Vellum is a modern, lightweight desktop productivity application that blends seamlessly into the user's workflow. It features a frameless, translucent glassmorphism UI that defaults to a centered **95% screen ratio**, allowing the desktop wallpaper to shine through — no clunky window chrome, no jarring transitions, just your work, layered over your desktop.
 
-Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum stays under 5 MB on disk and idles at single-digit RAM. The whole thing feels less like an Electron app and more like a native OS component.
+Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum uses the WebView2 that Windows already has instead of shipping its own browser. Most of its size is the built-in ambient recordings. The whole thing feels less like an Electron app and more like a native OS component.
 
 <!-- Drop a hero shot here — recommended size: 1600×1000, .png -->
 <div align="center">

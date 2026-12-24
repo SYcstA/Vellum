@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   getCurrentWindow,
   currentMonitor,
@@ -130,13 +130,15 @@ export function useWidgetBoundaryClamp(
   pos: WidgetRect | undefined,
   setPos: SetWidgetPos,
 ): void {
+  // Where the widget is now: a drag or "Tidy up" moves it without a new effect run.
+  const latest = useRef(pos);
+  latest.current = pos;
   useEffect(() => {
-    if (!pos) return;
     const fix = () => {
-      const clamped = clampWidgetPosition(pos.x, pos.y, pos.width, pos.height);
-      if (clamped.x !== pos.x || clamped.y !== pos.y) {
-        setPos(widget, { x: clamped.x, y: clamped.y, width: pos.width, height: pos.height });
-      }
+      const now = latest.current;
+      if (!now) return;
+      const { x, y } = clampWidgetPosition(now.x, now.y, now.width, now.height);
+      if (x !== now.x || y !== now.y) setPos(widget, { ...now, x, y });
     };
     fix();
     window.addEventListener("resize", fix);
