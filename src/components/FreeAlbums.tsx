@@ -3,7 +3,8 @@ import { ChevronLeft, Download, Play, Trash2 } from "lucide-react";
 import { useAlbumStore } from "../store/useAlbumStore";
 import { useAppStore } from "../store/useAppStore";
 import { useSoundStore } from "../store/useSoundStore";
-import { albumBytes, creditLine, FREE_ALBUMS, type FreeAlbum } from "../utils/albums";
+import { albumBytes, FREE_ALBUMS, type FreeAlbum } from "../utils/albums";
+import Credits from "./Credits";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
 const SMALL = `shrink-0 flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg transition-colors cursor-pointer ${RING}`;
@@ -110,22 +111,11 @@ function FreeAlbums({ onBack }: { onBack: () => void }) {
         <button ref={back} className={`${ICON} -ml-1 text-white/70`} aria-label="Back" title="Back" onClick={onBack}>
           <ChevronLeft size={15} strokeWidth={2} />
         </button>
-        <h3 className="flex-1 min-w-0 truncate text-xs font-semibold text-white/90">Free albums</h3>
+        <h3 className="flex-1 min-w-0 truncate text-xs font-semibold text-white/90">{credits ? "Credits" : "Free albums"}</h3>
         <button className={`${SMALL} ${credits ? "bg-white/10 text-white/90" : "text-white/60 hover:bg-white/10"}`} aria-pressed={credits} onClick={() => setCredits(!credits)}>Credits</button>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1">
-        {credits ? (
-          <div className="select-text cursor-text text-[10px] leading-snug text-white/70 [overflow-wrap:anywhere]" tabIndex={0} aria-label="Credits">
-            {FREE_ALBUMS.map((a) => (
-              <section key={a.id} className="pb-2">
-                <h4 className="font-semibold text-white/90">{a.name}</h4>
-                <ul>{a.tracks.map((t) => <li key={t.file} className="pt-0.5">{creditLine(t)}</li>)}</ul>
-              </section>
-            ))}
-          </div>
-        ) : (
-          <ul>{FREE_ALBUMS.map((a) => <Row key={a.id} album={a} onPlay={onBack} />)}</ul>
-        )}
+        {credits ? <Credits /> : <ul>{FREE_ALBUMS.map((a) => <Row key={a.id} album={a} onPlay={onBack} />)}</ul>}
       </div>
     </div>
   );

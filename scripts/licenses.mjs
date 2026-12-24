@@ -68,7 +68,7 @@ writeFileSync(join(root, "THIRD-PARTY-LICENSES.txt"), `Vellum contains the softw
 Where a part offers a choice ("MIT OR Apache-2.0"), Vellum uses it under any of them.
 TinyMCE is used under the GNU General Public License ("version 2 or later"), text below.
 MPL-2.0 parts are used unchanged; their source is at the address given.
-Sounds and music are credited separately, see src/assets/sounds/CREDITS.md.
+Sounds and music are credited in the app: Music > Free albums > Credits.
 
 ${line}
 ${list("JavaScript packages", npm)}

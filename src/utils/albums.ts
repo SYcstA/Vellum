@@ -17,8 +17,6 @@ export const LICENCE_URLS: Record<AlbumTrack["licence"], string> = {
 
 export const albumBytes = (a: FreeAlbum): number => a.tracks.reduce((sum, t) => sum + t.bytes, 0);
 
-export const creditLine = (t: AlbumTrack): string => `"${t.title}" by ${t.artist}, ${t.licence}, ${t.source}`;
-
 /** The catalog entry of a downloaded song, going by the names Rust gives the folder and the file. */
 export const freeTrack = (album: string, name: string): AlbumTrack | undefined =>
   FREE_ALBUMS.find((a) => a.name === album)?.tracks.find((t, i) => {
