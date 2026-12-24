@@ -126,6 +126,8 @@ function App() {
         await new Promise((r) => setTimeout(r, 50));
       }
 
+      // Started by Windows at sign-in: stay in the tray until asked for.
+      try { if (await invoke<boolean>("launched_at_sign_in")) return; } catch { /* not in Tauri */ }
       await appWindow.show();
       await appWindow.setFocus();
     };

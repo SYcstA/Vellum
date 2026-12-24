@@ -18,6 +18,8 @@ struct GhostState(Mutex<bool>);
 /// True when this process was started by the Windows scheduled task (`--reminder`):
 /// it should stay hidden, show the deadline toast and exit.
 struct ReminderLaunch(bool);
+/// Passed by Windows when it starts Vellum at sign-in: wait in the tray.
+const AUTOSTART: &str = "--autostart";
 /// Set when the user opens Vellum normally while a hidden `--reminder` process is
 /// still alive (it holds the single-instance lock, so the launch is forwarded to
 /// it and its window is shown). The pending auto-exit must then be skipped.
@@ -51,6 +53,10 @@ pub fn run() {
         // reminder-only process must not quit it a moment later.
         if let Some(state) = app.try_state::<ReminderExitCancelled>() {
             state.0.store(true, Ordering::SeqCst);
+        }
+        // Windows signing in after a reminder already started Vellum: stay in the tray.
+        if args.iter().any(|a| a == AUTOSTART) {
+            return;
         }
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.unminimize();
@@ -93,7 +99,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec![]),
+            Some(vec![AUTOSTART]),
         ))
         // Persist size + position ONLY. Never restore MAXIMIZED/FULLSCREEN —
         // native maximize on a transparent+frameless window snaps back / crashes
@@ -131,6 +137,17 @@ pub fn run() {
             app.manage(GhostState(Mutex::new(false)));
             app.manage(ReminderLaunch(std::env::args().any(|a| a == "--reminder")));
             app.manage(ReminderExitCancelled(AtomicBool::new(false)));
+
+            // Turned on before v0.4: write the entry again, now with AUTOSTART. Not in
+            // debug builds, they would point the user's sign-in at a test copy.
+            #[cfg(not(debug_assertions))]
+            {
+                use tauri_plugin_autostart::ManagerExt;
+                let autostart = app.autolaunch();
+                if autostart.is_enabled().unwrap_or(false) {
+                    let _ = autostart.enable();
+                }
+            }
             app.manage(GhostShortcut(Mutex::new(Some(ghost_default))));
 
             // Clear any zombie registrations from hot-reloads, then register the
@@ -230,6 +247,7 @@ pub fn run() {
             set_ghost_mode,
             set_ghost_shortcut,
             launched_for_reminder,
+            launched_at_sign_in,
             set_reminder_task,
             set_focus_alarm,
             list_audio,
@@ -368,6 +386,12 @@ fn set_focus_alarm(app: tauri::AppHandle, delay_ms: Option<u64>) {
 #[tauri::command]
 fn launched_for_reminder(app: tauri::AppHandle) -> bool {
     app.try_state::<ReminderLaunch>().map(|r| r.0).unwrap_or(false)
+}
+
+/// Did Windows start this process at sign-in (so it should wait in the tray)?
+#[tauri::command]
+fn launched_at_sign_in() -> bool {
+    std::env::args().any(|a| a == AUTOSTART)
 }
 
 const REMINDER_TASK: &str = "Vellum Daily Reminder";

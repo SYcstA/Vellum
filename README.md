@@ -54,6 +54,9 @@ Open **Sound** from the dock. **Music** plays your own files: add a folder and e
 ### Repeating Tasks
 Give a task a **Repeat**: daily, weekdays, weekly, monthly or yearly. Check it off and the next one appears, with the same tags, linked notes and reminder distance. Missed ones never pile up, and unchecking takes the new one back. Yearly plus "Remind me on" works well for birthdays.
 
+### Quiet Start with Windows
+With **Launch on System Startup** on, Vellum now waits in the tray after sign-in instead of opening the dashboard.
+
 ### Reminder Sound in Do Not Disturb
 Deadline reminders now make a sound. **Settings → Deadline Reminder → Play sound in Do Not Disturb** keeps them audible while Windows is in Do Not Disturb. The pop-up itself still follows your Windows settings.
 
