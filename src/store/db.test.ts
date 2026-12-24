@@ -108,6 +108,14 @@ describe("repeating tasks", () => {
     expect((await tasks()).map((t) => [t.id, t.completed])).toEqual([["t1", false], ["t2", true], ["t3", false]]);
   });
 
+  it("an undo that fails halfway leaves the next task alone", async () => {
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    failWhen(/SET Status = 'pending'/);
+    await expect(db.toggleTaskCompletion(id, true, "2026-12-24")).rejects.toThrow("disk full");
+    failWhen(null);
+    expect((await tasks()).map((t) => [t.id, t.completed])).toEqual([["t1", false], ["t2", true], ["t3", false]]);
+  });
+
   it("deleting the finished task keeps the next one", async () => {
     await db.toggleTaskCompletion(id, false, "2026-12-24");
     await db.deleteTask(id);

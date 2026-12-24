@@ -506,7 +506,7 @@ fn is_hidden(entry: &std::fs::DirEntry) -> bool {
 /// links, so symlinks and junctions are neither.
 fn read_folder(dir: &Path) -> std::io::Result<(Vec<Track>, Vec<std::path::PathBuf>)> {
     let (mut tracks, mut folders) = (Vec::new(), Vec::new());
-    for entry in std::fs::read_dir(dir)?.flatten() {
+    for entry in std::fs::read_dir(dir)?.map_while(Result::ok) {
         let Ok(kind) = entry.file_type() else {
             continue;
         };

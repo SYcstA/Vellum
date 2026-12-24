@@ -47,7 +47,7 @@ interface SoundStore extends Saved {
   ambientOpen: boolean;
   refresh: () => Promise<void>;
   addFolder: (folder: string) => Promise<void>;
-  removeFolder: (folder: string) => void;
+  removeFolder: (folder: string) => Promise<void>;
   selectAlbum: (path: string) => void;
   selectTrack: (path: string) => void;
   play: () => void;
@@ -62,6 +62,10 @@ interface SoundStore extends Saved {
   /** Called when a focus session starts, pauses, resumes or ends. */
   setFocusing: (focusing: boolean) => void;
 }
+
+/** Whether `path` is `folder` or lies in it. */
+const inside = (folder: string, path: string | null) =>
+  path !== null && (path === folder || path.startsWith(folder.replace(/\\?$/, "\\")));
 
 function load(): Saved {
   let s: Record<string, any> = {};
@@ -111,7 +115,7 @@ export const useSoundStore = create<SoundStore>()((set, get) => {
     if (loaded !== trackPath) {
       loaded = trackPath;
       set({ position: 0, length: 0 });
-      if (index() >= 0) engine.music.load(trackPath!);
+      if (index() >= 0) engine.music.load(trackPath!, album()!.tracks[index()].name);
     }
     if (playing && musicOpen && index() >= 0) {
       engine.music.play();
@@ -132,7 +136,7 @@ export const useSoundStore = create<SoundStore>()((set, get) => {
     const { albums, albumPath, trackPath, missing } = get();
     const chosen = albums.find((a) => a.path === albumPath);
     // A missing folder may come back, so its album stays chosen.
-    if (!chosen && (albums.length > 0 || missing.length === 0)) {
+    if (!chosen && !missing.some((folder) => inside(folder, albumPath))) {
       set({ albumPath: albums[0]?.path ?? null, trackPath: albums[0]?.tracks[0].path ?? null });
     } else if (chosen && !chosen.tracks.some((t) => t.path === trackPath)) {
       set({ trackPath: chosen.tracks[0].path });
@@ -143,6 +147,10 @@ export const useSoundStore = create<SoundStore>()((set, get) => {
   };
 
   engine.onMusic({
+    play: () => get().play(),
+    pause: () => get().pause(),
+    next: () => get().next(),
+    prev: () => get().prev(),
     started: () => { failures = 0; if (get().error) set({ error: "" }); },
     ended: () => step(nextIndex),
     failed: () => {
@@ -165,12 +173,15 @@ export const useSoundStore = create<SoundStore>()((set, get) => {
     musicOpen: false, ambientOpen: false,
 
     refresh: async () => {
-      const albums: Album[] = [], missing: string[] = [];
-      for (const folder of get().folders) {
-        try { albums.push(...(await invoke<Album[]>("list_audio", { folder }))); }
+      const { folders } = get();
+      const albums = new Map<string, Album>(), missing: string[] = []; // by path: folders can overlap
+      for (const folder of folders) {
+        try { for (const a of await invoke<Album[]>("list_audio", { folder })) albums.set(a.path, a); }
         catch { missing.push(folder); }
       }
-      set({ albums, missing });
+      // The list changed during a slow scan; whoever changed it scans again.
+      if (get().folders !== folders) return;
+      set({ albums: [...albums.values()], missing });
       settle();
     },
     addFolder: async (folder) => {
@@ -184,14 +195,12 @@ export const useSoundStore = create<SoundStore>()((set, get) => {
         set({ error: String(err) });
       }
     },
-    removeFolder: (folder) => {
-      const inside = (path: string) => path === folder || path.startsWith(folder.replace(/\\?$/, "\\"));
-      set((s) => ({
-        folders: s.folders.filter((f) => f !== folder),
-        missing: s.missing.filter((f) => f !== folder),
-        albums: s.albums.filter((a) => !inside(a.path)),
-      }));
-      settle();
+    removeFolder: async (folder) => {
+      const folders = get().folders.filter((f) => f !== folder);
+      const { albumPath } = get();
+      if (inside(folder, albumPath) && !folders.some((f) => inside(f, albumPath))) apply({ playing: false });
+      set({ folders });
+      await get().refresh();
     },
     selectAlbum: (path) => {
       failures = 0;

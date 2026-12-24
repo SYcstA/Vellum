@@ -483,8 +483,9 @@ export async function toggleTaskCompletion(
   const name = `task: "${row.Title}" in [${row.Category_Name}]`;
 
   if (currentlyCompleted) {
-    const removed = await removeUntouchedNext(d, taskId, row);
+    // This order too leaves nothing lost when it stops halfway.
     await d.execute("UPDATE Tasks SET Status = 'pending', Completion_Date = NULL WHERE ID = ?1", [taskId]);
+    const removed = await removeUntouchedNext(d, taskId, row);
     await logAction("TASK_REOPENED", `Reopened ${name}`);
     return { added: undefined, removedId: removed === undefined ? undefined : `t${removed}` };
   }

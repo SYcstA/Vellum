@@ -2,8 +2,11 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { brownNoise, loopChannel } from "./ambient";
 
-/** What the player reports back. */
-export type MusicEvents = { started: () => void; ended: () => void; failed: () => void; time: (seconds: number, length: number) => void };
+/** What the player reports back. The last four are media keys and the Windows media controls. */
+export type MusicEvents = {
+  started: () => void; ended: () => void; failed: () => void; time: (seconds: number, length: number) => void;
+  play: () => void; pause: () => void; next: () => void; prev: () => void;
+};
 
 /** Music and ambient drop to this while a chime rings. */
 const DUCKED = 0.25;
@@ -20,7 +23,10 @@ const loudness = (v: number) => v * v;
 const applyVolume = () => { audio.volume = loudness(volume) * (ducked ? DUCKED : 1); };
 
 export const music = {
-  load: (path: string) => { audio.src = convertFileSrc(path); },
+  load: (path: string, title: string) => {
+    audio.src = convertFileSrc(path);
+    if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title });
+  },
   // A broken file reports through "error"; the promise only repeats that.
   play: () => { if (audio.paused) audio.play().catch(() => {}); },
   pause: () => audio.pause(),
@@ -33,6 +39,10 @@ export function onMusic(e: MusicEvents): void {
   audio.onended = e.ended;
   audio.onerror = e.failed;
   audio.ontimeupdate = audio.onloadedmetadata = () => e.time(audio.currentTime, Number.isFinite(audio.duration) ? audio.duration : 0);
+  // Without these the keys act on the element behind the store's back.
+  for (const [key, action] of [["play", e.play], ["pause", e.pause], ["nexttrack", e.next], ["previoustrack", e.prev]] as const) {
+    navigator.mediaSession?.setActionHandler(key, action);
+  }
 }
 
 /* ─── Ambient ─── */

@@ -69,8 +69,60 @@ describe("albums", () => {
     disk = {};
     const s = await launch();
     expect(s.getState()).toMatchObject({ folders: ["C:\\m"], albums: [], missing: ["C:\\m"], albumPath: "C:\\m\\Jazz" });
-    s.getState().removeFolder("C:\\m");
+    await s.getState().removeFolder("C:\\m");
     expect(s.getState()).toMatchObject({ folders: [], missing: [], albumPath: null, trackPath: null });
+  });
+
+  it("removing the folder that plays stops the music, and a new one doesn't start it again", async () => {
+    const s = await withMusic();
+    disk["N"] = [{ name: "N", path: "N", tracks: [T("n")] }];
+    s.getState().play();
+    await s.getState().removeFolder("C:\\m");
+    expect(musicOn()).toBe(false);
+    await s.getState().addFolder("N");
+    expect([s.getState().playing, musicOn()]).toEqual([false, false]);
+  });
+
+  it("removing another folder leaves the music alone", async () => {
+    const s = await withMusic();
+    disk["N"] = [{ name: "N", path: "N", tracks: [T("n")] }];
+    await s.getState().addFolder("N");
+    s.getState().play();
+    await s.getState().removeFolder("N");
+    expect(musicOn()).toBe(true);
+  });
+
+  it("lists an album once when folders overlap, and keeps it while one of them is left", async () => {
+    const s = await withMusic();
+    disk[jazz.path] = [jazz];
+    await s.getState().addFolder(jazz.path);
+    expect(s.getState().albums.map((a) => a.name)).toEqual(["Jazz", "Lo-Fi"]);
+    await s.getState().removeFolder("C:\\m");
+    expect(s.getState().albums.map((a) => a.name)).toEqual(["Jazz"]);
+  });
+
+  it("remembers an album on a missing drive even when there is other music", async () => {
+    let s = await withMusic();
+    disk["N"] = [{ name: "N", path: "N", tracks: [T("n")] }];
+    await s.getState().addFolder("N");
+    s.getState().selectAlbum(lofi.path);
+    const m = disk["C:\\m"];
+    delete disk["C:\\m"];
+    s = await launch();
+    expect(s.getState().albumPath).toBe(lofi.path);
+    disk["C:\\m"] = m;
+    await s.getState().refresh();
+    expect(s.getState()).toMatchObject({ albumPath: lofi.path, trackPath: "C:\\m\\x.mp3", missing: [] });
+  });
+
+  it("a folder removed during a scan stays removed", async () => {
+    const s = await withMusic();
+    disk["N"] = [{ name: "N", path: "N", tracks: [T("n")] }];
+    await s.getState().addFolder("N");
+    const scan = s.getState().refresh();
+    await Promise.all([s.getState().removeFolder("C:\\m"), scan]);
+    expect(s.getState().albums.map((a) => a.name)).toEqual(["N"]);
+    expect(s.getState().folders).toEqual(["N"]);
   });
 
   it("choosing another album keeps playing, from its first track", async () => {
@@ -158,6 +210,19 @@ it("a broken file does nothing while paused, and is skipped on Play", async () =
   expect(lastLoaded()).toBe("C:\\m\\b.mp3"); // tried again
   on.failed();
   expect(s.getState().trackPath).toBe("C:\\m\\c.mp3");
+});
+
+it("media keys go through the player, so it never disagrees with the speakers", async () => {
+  const s = await withMusic();
+  on.play();
+  expect([s.getState().playing, musicOn()]).toEqual([true, true]);
+  on.next();
+  expect(s.getState().trackPath).toBe("C:\\m\\b.mp3");
+  on.prev();
+  expect(s.getState().trackPath).toBe("C:\\m\\a.mp3");
+  on.pause();
+  s.getState().setAmbient("rain", true);
+  expect([s.getState().playing, musicOn()]).toEqual([false, false]);
 });
 
 describe("only while focusing", () => {

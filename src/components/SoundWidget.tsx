@@ -105,7 +105,7 @@ function AlbumPicker() {
           <div key={folder} className="flex items-center gap-2 px-3 py-1">
             <span className="flex-1 min-w-0 truncate text-xs text-white/60" title={folder}>{folderName(folder)}</span>
             {missing.includes(folder) && <span className="text-[10px] text-amber-300 shrink-0">Folder not found</span>}
-            <button onClick={() => { removeFolder(folder); close(); }} aria-label={`Remove folder ${folderName(folder)}`} title="Remove folder"
+            <button onClick={() => { void removeFolder(folder); close(); }} aria-label={`Remove folder ${folderName(folder)}`} title="Remove folder"
               className={`shrink-0 p-0.5 rounded text-white/50 hover:text-red-300 hover:bg-white/10 cursor-pointer ${RING}`}>
               <X size={13} strokeWidth={1.75} />
             </button>
@@ -229,6 +229,8 @@ function SoundWidget() {
   const setOnlyFocus = useSoundStore((s) => s.setOnlyFocus);
   const [tab, setTab] = useState<Tab>("Music");
   useWidgetBoundaryClamp("sound", widgetPos, setWidgetPos);
+  // A drive that was missing at start may be back.
+  useEffect(() => { if (useSoundStore.getState().missing.length > 0) void useSoundStore.getState().refresh(); }, []);
 
   const isLight = widgetThemeColor === "light";
   const save = (x: number, y: number, width: number, height: number) => {
