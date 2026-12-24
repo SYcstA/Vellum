@@ -1,4 +1,5 @@
 /** JSON backup format for Vellum. Pure: no Tauri / DB access here. */
+import { isRepeat } from "../utils/repeat";
 
 export type BackupV1 = {
   app: "vellum";
@@ -14,6 +15,8 @@ export type BackupV1 = {
     Reminder_Date: string | null;
     Status: string;
     Position: number | null;
+    Repeat: string | null;
+    Repeat_From: number | null;
   }[];
   taskTags: { Task_ID: number; Tag_ID: number }[];
   notes: { ID: number; Title: string; Content: string; Position: number | null }[];
@@ -44,7 +47,7 @@ export function serializeBackup(t: BackupTables, now: Date = new Date()): string
   return JSON.stringify(out, null, 2);
 }
 
-type Kind = "int" | "str" | "intOrNull" | "strOrNull" | "optStrOrNull";
+type Kind = "int" | "str" | "intOrNull" | "strOrNull" | "optStrOrNull" | "optIntOrNull";
 type Shape = Record<string, Kind>;
 
 const SHAPES: Record<keyof BackupTables, Shape> = {
@@ -52,6 +55,7 @@ const SHAPES: Record<keyof BackupTables, Shape> = {
   tasks: {
     ID: "int", Category_ID: "int", Title: "str", Deadline_Date: "strOrNull",
     Completion_Date: "strOrNull", Reminder_Date: "optStrOrNull", Status: "str", Position: "intOrNull",
+    Repeat: "optStrOrNull", Repeat_From: "optIntOrNull",
   },
   taskTags: { Task_ID: "int", Tag_ID: "int" },
   notes: { ID: "int", Title: "str", Content: "str", Position: "intOrNull" },
@@ -69,6 +73,7 @@ function kindOk(v: unknown, k: Kind): boolean {
     case "intOrNull": return v === null || Number.isInteger(v);
     case "strOrNull": return v === null || typeof v === "string";
     case "optStrOrNull": return v === undefined || v === null || typeof v === "string";
+    case "optIntOrNull": return v === undefined || v === null || Number.isInteger(v);
   }
 }
 
@@ -112,8 +117,12 @@ export function parseBackup(json: string): BackupV1 {
   }
 
   const b = o as unknown as BackupV1;
-  // Backups written before reminder dates existed simply lack the field.
-  for (const t of b.tasks) t.Reminder_Date ??= null;
+  // Backups written before these fields existed simply lack them.
+  for (const t of b.tasks) {
+    t.Reminder_Date ??= null;
+    t.Repeat ??= null;
+    t.Repeat_From ??= null;
+  }
 
   const idSet = (table: "categories" | "tasks" | "notes") => {
     const ids = new Set<number>();
@@ -136,6 +145,9 @@ export function parseBackup(json: string): BackupV1 {
       const v = t[col];
       if (v !== null && !isoDay.test(v)) fail(`tasks[${i}].${col} "${v}" must look like YYYY-MM-DD.`);
     }
+    if (t.Repeat !== null && !isRepeat(t.Repeat)) fail(`tasks[${i}].Repeat "${t.Repeat}" is not a known repeat.`);
+    // Only a hint for undo, so a broken one is dropped instead of refusing the file.
+    if (t.Repeat_From !== null && (t.Repeat_From >= t.ID || !tasks.has(t.Repeat_From))) t.Repeat_From = null;
   });
 
   const names = new Set<string>();

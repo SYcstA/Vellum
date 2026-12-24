@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { all, exec, failWhen, freshSqlite } from "./testSqlite";
+
+vi.mock("@tauri-apps/plugin-sql", async () => (await import("./testSqlite")).pluginSql);
+
+/** v0.3 tables, before the repeat columns. */
+const V03_TASKS = `CREATE TABLE Tasks (ID INTEGER PRIMARY KEY AUTOINCREMENT, Category_ID INTEGER NOT NULL, Title TEXT NOT NULL,
+  Deadline_Date TEXT, Completion_Date TEXT, Status TEXT NOT NULL DEFAULT 'pending', Position INTEGER, Reminder_Date TEXT,
+  FOREIGN KEY (Category_ID) REFERENCES Categories(ID) ON DELETE CASCADE)`;
+
+let db: typeof import("./db");
+beforeEach(async () => {
+  freshSqlite();
+  db = await import("./db");
+});
+
+const tasks = async () => (await db.fetchTasks()).map(({ id, text, tags, completed, deadlineDate, reminderDate, repeat, repeatFrom }) =>
+  ({ id, text, tags, completed, deadlineDate, reminderDate, repeat, repeatFrom }));
+
+describe("upgrade from v0.3", () => {
+  it("keeps every task and adds empty repeat columns, twice in a row", async () => {
+    exec("CREATE TABLE Categories (ID INTEGER PRIMARY KEY AUTOINCREMENT, Name TEXT NOT NULL UNIQUE)");
+    exec(V03_TASKS);
+    exec("INSERT INTO Categories VALUES (3,'Work'); INSERT INTO Tasks VALUES (8,3,'Report','2026-12-21',NULL,'pending',4,'2026-12-20')");
+    await db.initSchema();
+    await db.initSchema();
+    expect(all("SELECT * FROM Tasks")).toEqual([{
+      ID: 8, Category_ID: 3, Title: "Report", Deadline_Date: "2026-12-21", Completion_Date: null, Status: "pending",
+      Position: 4, Reminder_Date: "2026-12-20", Repeat: null, Repeat_From: null,
+    }]);
+  });
+});
+
+describe("repeating tasks", () => {
+  let id: number;
+  beforeEach(async () => {
+    await db.initSchema();
+    await db.createTask("Other", ["Work"], "2026-12-30");
+    id = (await db.createTask("Weekly report", ["Work", "Office"], "2026-12-21", "2026-12-19", "weekly")).taskId;
+    const { noteId } = await db.createNote("Template", "<p>x</p>");
+    await db.linkNoteToTask(noteId, id);
+  });
+  const next = { id: "t3", text: "Weekly report", tags: ["Work", "Office"], completed: false, deadlineDate: "2026-12-28", reminderDate: "2026-12-26", repeat: "weekly", repeatFrom: "t2" };
+
+  it("finishing one adds the next, with its tags, note links and place", async () => {
+    exec("UPDATE Tasks SET Position = 7 WHERE ID = 2");
+    expect(await db.toggleTaskCompletion(id, false, "2026-12-24")).toEqual({ added: next, removedId: undefined });
+    const list = await tasks();
+    expect(list).toHaveLength(3);
+    expect(list.find((t) => t.id === "t3")).toEqual(next);
+    expect(list.find((t) => t.id === "t2")).toMatchObject({ completed: true, deadlineDate: "2026-12-21" });
+    expect(all("SELECT Completion_Date, Position FROM Tasks WHERE ID IN (2,3)")).toEqual([{ Completion_Date: "2026-12-24", Position: 7 }, { Completion_Date: null, Position: 7 }]);
+    expect(all("SELECT Task_ID FROM Note_Task_Tags ORDER BY Task_ID")).toEqual([{ Task_ID: 2 }, { Task_ID: 3 }]);
+  });
+
+  it("a task never dragged gives its place too", async () => {
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    expect(all("SELECT Position FROM Tasks WHERE ID = 3")).toEqual([{ Position: 2 }]);
+  });
+
+  it("finishing it again never adds a second one", async () => {
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    expect(await db.toggleTaskCompletion(id, false, "2026-12-24")).toEqual({ added: undefined, removedId: undefined });
+    expect(await tasks()).toHaveLength(3);
+  });
+
+  it("a plain task adds nothing", async () => {
+    expect(await db.toggleTaskCompletion(1, false, "2026-12-24")).toEqual({ added: undefined, removedId: undefined });
+    expect(await tasks()).toHaveLength(2);
+  });
+
+  it("undo removes the untouched next task, also days later", async () => {
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    exec("UPDATE Tasks SET Position = 0 WHERE ID = 3"); // dragging is not an edit
+    expect(await db.toggleTaskCompletion(id, true, "2027-01-02")).toEqual({ added: undefined, removedId: "t3" });
+    expect((await tasks()).map((t) => [t.id, t.completed])).toEqual([["t1", false], ["t2", false]]);
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    expect(await tasks()).toHaveLength(3);
+  });
+
+  it("undo works from the day it was finished, not from today", async () => {
+    await db.toggleTaskCompletion(id, false, "2031-03-04");
+    expect((await tasks()).find((t) => t.id === "t3")!.deadlineDate).toBe("2031-03-10");
+    expect((await db.toggleTaskCompletion(id, true, "2031-03-20")).removedId).toBe("t3");
+  });
+
+  it.each([
+    ["renamed", "UPDATE Tasks SET Title = 'Monthly report' WHERE ID = 3"],
+    ["moved", "UPDATE Tasks SET Deadline_Date = '2026-12-29' WHERE ID = 3"],
+    ["given another reminder", "UPDATE Tasks SET Reminder_Date = NULL WHERE ID = 3"],
+    ["no longer repeating", "UPDATE Tasks SET Repeat = NULL WHERE ID = 3"],
+    ["finished", "UPDATE Tasks SET Status = 'completed' WHERE ID = 3"],
+    ["retagged", "DELETE FROM Task_Tags WHERE Task_ID = 3 AND Tag_ID = 2"],
+    ["unlinked from its note", "DELETE FROM Note_Task_Tags WHERE Task_ID = 3"],
+  ])("undo keeps a next task that was %s", async (_what, sql) => {
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    exec(sql);
+    expect((await db.toggleTaskCompletion(id, true, "2026-12-24")).removedId).toBeUndefined();
+    expect(await tasks()).toHaveLength(3);
+  });
+
+  it("a failure before the task is marked done leaves no gap: trying again works", async () => {
+    failWhen(/SET Status = 'completed'/);
+    await expect(db.toggleTaskCompletion(id, false, "2026-12-24")).rejects.toThrow("disk full");
+    failWhen(null);
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    expect((await tasks()).map((t) => [t.id, t.completed])).toEqual([["t1", false], ["t2", true], ["t3", false]]);
+  });
+
+  it("deleting the finished task keeps the next one", async () => {
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    await db.deleteTask(id);
+    expect((await tasks()).find((t) => t.id === "t3")).toEqual({ ...next, repeatFrom: undefined });
+  });
+
+  it("edit saves and clears the repeat", async () => {
+    await db.updateTaskFull(id, "Pay rent", ["Home"], "2027-01-31", undefined, "monthly:31");
+    expect((await tasks()).find((t) => t.id === "t2")).toMatchObject({ text: "Pay rent", repeat: "monthly:31" });
+    await db.updateTaskFull(id, "Pay rent", ["Home"], "2027-01-31");
+    expect((await tasks()).find((t) => t.id === "t2")!.repeat).toBeUndefined();
+  });
+
+  it("backup and restore keep the repeat and the link between the two", async () => {
+    const { serializeBackup, parseBackup } = await import("./backup");
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    const before = await tasks();
+    await db.replaceAllTables(parseBackup(serializeBackup(await db.dumpTables())));
+    expect(await tasks()).toEqual(before);
+    expect(before[2].repeatFrom).toBe("t2");
+  });
+});

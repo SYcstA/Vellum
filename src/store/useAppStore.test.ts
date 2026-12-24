@@ -1,0 +1,91 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { all, failWhen, freshSqlite } from "./testSqlite";
+import { initSchema } from "./db";
+import { useAppStore } from "./useAppStore";
+
+vi.mock("@tauri-apps/plugin-sql", async () => (await import("./testSqlite")).pluginSql);
+
+const s = () => useAppStore.getState();
+const rows = () => s().tasks.map((t) => [t.id, t.completed, t.deadlineDate]);
+const saved = () => all("SELECT ID, Status, Deadline_Date FROM Tasks ORDER BY ID").map((r) => [`t${r.ID}`, r.Status === "completed", r.Deadline_Date ?? undefined]);
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-24T10:00:00"));
+  freshSqlite();
+  await initSchema();
+  useAppStore.setState({ tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [] });
+  await s().addTask("First", ["Work"]);
+  await s().addTask("Weekly report", ["Work"], "2026-12-21", undefined, "weekly");
+  await s().addTask("Last", ["Work"]);
+});
+
+describe("finishing a repeating task", () => {
+  it("shows the next one in the same place", async () => {
+    await s().toggleTask(2, false);
+    expect(rows()).toEqual([["t1", false, undefined], ["t4", false, "2026-12-28"], ["t2", true, "2026-12-21"], ["t3", false, undefined]]);
+    expect(s().tasks[1]).toMatchObject({ text: "Weekly report", repeat: "weekly", repeatFrom: "t2" });
+  });
+
+  it("a double click does not finish the next one too", async () => {
+    await s().toggleTask(2, false);
+    vi.advanceTimersByTime(300);
+    await s().toggleTask(4, false);
+    expect(rows()[1]).toEqual(["t4", false, "2026-12-28"]);
+    expect(saved()).toHaveLength(4);
+    vi.advanceTimersByTime(700);
+    await s().toggleTask(4, false);
+    expect(rows().slice(1, 3)).toEqual([["t5", false, "2027-01-04"], ["t4", true, "2026-12-28"]]);
+  });
+
+  it("finish and undo right after each other leave what was there", async () => {
+    const before = rows();
+    await Promise.all([s().toggleTask(2, false), s().toggleTask(2, true)]);
+    expect(rows()).toEqual(before);
+    expect(saved()).toEqual(before);
+  });
+
+  it("uses one day for both dates, even across midnight", async () => {
+    vi.setSystemTime(new Date("2026-12-27T23:59:59.900"));
+    const done = s().toggleTask(2, false);
+    vi.setSystemTime(new Date("2026-12-28T00:00:00.100"));
+    await done;
+    expect(all("SELECT Completion_Date FROM Tasks WHERE ID = 2")).toEqual([{ Completion_Date: "2026-12-27" }]);
+    expect(rows()[1]).toEqual(["t4", false, "2026-12-28"]);
+  });
+
+  it("carries the note links over, and drops them on undo", async () => {
+    await s().addNote("Template", "<p>x</p>");
+    await s().linkNote("n1", "t2");
+    await s().toggleTask(2, false);
+    expect(s().noteTaskLinks).toEqual([{ noteId: "n1", taskId: "t2" }, { noteId: "n1", taskId: "t4" }]);
+    await s().toggleTask(2, true);
+    expect(s().noteTaskLinks).toEqual([{ noteId: "n1", taskId: "t2" }]);
+  });
+
+  it("a failed save shows what is really stored", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    failWhen(/SET Status = 'completed'/);
+    await s().toggleTask(2, false);
+    failWhen(null);
+    expect(new Set(rows().map(String))).toEqual(new Set(saved().map(String)));
+    expect(rows().find((r) => r[0] === "t2")).toEqual(["t2", false, "2026-12-21"]);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+});
+
+describe("editing the repeat", () => {
+  it("saves it and says so in the log", async () => {
+    await s().editTaskFully(3, "Last", ["Work"], "2027-01-31", undefined, "monthly:31");
+    expect(s().tasks[2]).toMatchObject({ deadlineDate: "2027-01-31", repeat: "monthly:31" });
+    expect(s().logs[0].detail).toBe('Updated task: "Last" · deadline none → 2027-01-31 · repeat none → monthly');
+  });
+});
+
+it("remembers the Sound widget and the reminder sound choice", () => {
+  expect([s().isSoundOpen, s().reminderSoundInDnd]).toEqual([false, false]);
+  s().toggleSound();
+  s().setReminderSoundInDnd(true);
+  expect(JSON.parse(localStorage.getItem("productivity-app-storage")!).state).toMatchObject({ isSoundOpen: true, reminderSoundInDnd: true });
+});

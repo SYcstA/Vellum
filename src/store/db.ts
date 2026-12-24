@@ -2,6 +2,7 @@ import Database from "@tauri-apps/plugin-sql";
 import type { Task, Note, LogEntry } from "./useAppStore";
 import type { BackupTables } from "./backup";
 import { dbUrl } from "./dbName";
+import { nextDue, shiftReminder } from "../utils/repeat";
 import { lateItemLabel } from "../utils/taskTiming";
 
 let db: Database | null = null;
@@ -126,6 +127,15 @@ export async function initSchema(): Promise<void> {
     // Column already exists — ignore
   }
 
+  // v0.4: repeating tasks. Repeat_From points at the occurrence this one follows.
+  for (const column of ["Repeat TEXT", "Repeat_From INTEGER REFERENCES Tasks(ID) ON DELETE SET NULL"]) {
+    try {
+      await d.execute(`ALTER TABLE Tasks ADD COLUMN ${column}`);
+    } catch {
+      // Column already exists — ignore
+    }
+  }
+
   // Phase 2: indexes for the new read paths (calendar sync, bidirectional links,
   // category cascade, and reverse-chronological log reads).
   await d.execute("CREATE INDEX IF NOT EXISTS idx_ntt_task ON Note_Task_Tags(Task_ID)");
@@ -160,9 +170,11 @@ export async function fetchTasks(): Promise<Task[]> {
       Completion_Date: string | null;
       Deadline_Date: string | null;
       Reminder_Date: string | null;
+      Repeat: string | null;
+      Repeat_From: number | null;
     }[]
   >(
-    `SELECT Tasks.ID, Tasks.Title, Tasks.Status, Tasks.Completion_Date, Tasks.Deadline_Date, Tasks.Reminder_Date,
+    `SELECT Tasks.ID, Tasks.Title, Tasks.Status, Tasks.Completion_Date, Tasks.Deadline_Date, Tasks.Reminder_Date, Tasks.Repeat, Tasks.Repeat_From,
             PC.Name AS Primary_Name,
             (SELECT group_concat(C.Name, char(31))
                FROM Task_Tags TT JOIN Categories C ON TT.Tag_ID = C.ID
@@ -185,6 +197,8 @@ export async function fetchTasks(): Promise<Task[]> {
       completionDate: r.Completion_Date || undefined,
       deadlineDate: r.Deadline_Date || undefined,
       reminderDate: r.Reminder_Date || undefined,
+      repeat: r.Repeat || undefined,
+      repeatFrom: r.Repeat_From === null ? undefined : `t${r.Repeat_From}`,
     };
   });
 }
@@ -272,7 +286,8 @@ export async function createTask(
   title: string,
   tags: string[],
   deadlineDate?: string,
-  reminderDate?: string
+  reminderDate?: string,
+  repeat?: string
 ): Promise<{ taskId: number; catId: number; catName: string }> {
   const d = await getDb();
   const cleanTags = Array.from(new Set(tags.map((t) => t.trim()).filter(Boolean)));
@@ -281,8 +296,8 @@ export async function createTask(
   const primaryId = await getOrCreateCategoryId(d, cleanTags[0]);
 
   await d.execute(
-    "INSERT INTO Tasks (Category_ID, Title, Status, Deadline_Date, Reminder_Date) VALUES (?1, ?2, 'pending', ?3, ?4)",
-    [primaryId, title, deadlineDate || null, reminderDate || null]
+    "INSERT INTO Tasks (Category_ID, Title, Status, Deadline_Date, Reminder_Date, Repeat) VALUES (?1, ?2, 'pending', ?3, ?4, ?5)",
+    [primaryId, title, deadlineDate || null, reminderDate || null, repeat || null]
   );
 
   const lastRows = await d.select<{ ID: number }[]>(
@@ -353,7 +368,8 @@ export async function updateTaskFull(
   title: string,
   tags: string[],
   deadlineDate?: string,
-  reminderDate?: string
+  reminderDate?: string,
+  repeat?: string
 ): Promise<void> {
   const d = await getDb();
   const cleanTags = Array.from(new Set(tags.map((t) => t.trim()).filter(Boolean)));
@@ -362,8 +378,8 @@ export async function updateTaskFull(
   const primaryId = await getOrCreateCategoryId(d, cleanTags[0]);
 
   await d.execute(
-    "UPDATE Tasks SET Title = ?1, Category_ID = ?2, Deadline_Date = ?3, Reminder_Date = ?4 WHERE ID = ?5",
-    [title, primaryId, deadlineDate || null, reminderDate || null, taskId]
+    "UPDATE Tasks SET Title = ?1, Category_ID = ?2, Deadline_Date = ?3, Reminder_Date = ?4, Repeat = ?6 WHERE ID = ?5",
+    [title, primaryId, deadlineDate || null, reminderDate || null, taskId, repeat || null]
   );
 
   // Replace the tag set.
@@ -399,43 +415,86 @@ export async function updateNoteContent(
   ]);
 }
 
-/** Toggle task completion */
+/** The repeating task's row as undo and "add the next one" need it. */
+type RepeatRow = { Title: string; Deadline_Date: string | null; Reminder_Date: string | null; Completion_Date: string | null; Repeat: string | null };
+
+/**
+ * Add the next occurrence of a repeating task; undefined when there is nothing
+ * to add. The guard sits inside the INSERT, so one task never gets two.
+ */
+async function addNextOccurrence(d: Database, taskId: number, row: RepeatRow, today: string): Promise<Task | undefined> {
+  if (!row.Repeat || !row.Deadline_Date) return undefined;
+  const due = nextDue(row.Repeat, row.Deadline_Date, today);
+  const reminder = shiftReminder(row.Reminder_Date ?? undefined, row.Deadline_Date, due);
+  const result = await d.execute(
+    `INSERT INTO Tasks (Category_ID, Title, Status, Deadline_Date, Reminder_Date, Position, Repeat, Repeat_From)
+     SELECT Category_ID, Title, 'pending', ?2, ?3, COALESCE(Position, ID), Repeat, ID FROM Tasks
+      WHERE ID = ?1 AND NOT EXISTS (SELECT 1 FROM Tasks WHERE Repeat_From = ?1)`,
+    [taskId, due, reminder ?? null]
+  );
+  if (result.rowsAffected !== 1) return undefined;
+  const newId = result.lastInsertId as number;
+  await d.execute("INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) SELECT ?2, Tag_ID FROM Task_Tags WHERE Task_ID = ?1", [taskId, newId]);
+  await d.execute("INSERT OR IGNORE INTO Note_Task_Tags (Note_ID, Task_ID) SELECT Note_ID, ?2 FROM Note_Task_Tags WHERE Task_ID = ?1", [taskId, newId]);
+  return (await fetchTasks()).find((t) => t.id === `t${newId}`);
+}
+
+/**
+ * Undo of the above: delete the next occurrence unless the user has changed it.
+ * Position doesn't count as a change, every drag rewrites it. Returns its ID.
+ */
+async function removeUntouchedNext(d: Database, taskId: number, row: RepeatRow): Promise<number | undefined> {
+  if (!row.Repeat || !row.Deadline_Date || !row.Completion_Date) return undefined;
+  const due = nextDue(row.Repeat, row.Deadline_Date, row.Completion_Date);
+  const reminder = shiftReminder(row.Reminder_Date ?? undefined, row.Deadline_Date, due);
+  const found = await d.select<{ ID: number }[]>(
+    `SELECT ID FROM Tasks WHERE Repeat_From = ?1 AND Status = 'pending'
+        AND Title = ?2 AND Repeat = ?3 AND Deadline_Date = ?4 AND Reminder_Date IS ?5`,
+    [taskId, row.Title, row.Repeat, due, reminder ?? null]
+  );
+  if (found.length === 0) return undefined;
+  const nextId = found[0].ID;
+  for (const [table, column] of [["Task_Tags", "Tag_ID"], ["Note_Task_Tags", "Note_ID"]]) {
+    const ids = async (id: number) =>
+      (await d.select<{ v: number }[]>(`SELECT ${column} AS v FROM ${table} WHERE Task_ID = ?1 ORDER BY v`, [id])).map((r) => r.v).join();
+    if ((await ids(taskId)) !== (await ids(nextId))) return undefined;
+  }
+  await d.execute("DELETE FROM Tasks WHERE ID = ?1", [nextId]);
+  return nextId;
+}
+
+/**
+ * Finish or reopen a task on local day `today`. Finishing a repeating task adds
+ * the next one (`added`); reopening takes an untouched one back (`removedId`).
+ */
 export async function toggleTaskCompletion(
   taskId: number,
-  currentlyCompleted: boolean
-): Promise<void> {
+  currentlyCompleted: boolean,
+  today: string
+): Promise<{ added?: Task; removedId?: string }> {
   const d = await getDb();
+  const rows = await d.select<(RepeatRow & { Category_Name: string })[]>(
+    `SELECT Tasks.Title, Tasks.Deadline_Date, Tasks.Reminder_Date, Tasks.Completion_Date, Tasks.Repeat, Categories.Name AS Category_Name
+       FROM Tasks JOIN Categories ON Tasks.Category_ID = Categories.ID WHERE Tasks.ID = ?1`,
+    [taskId]
+  );
+  if (rows.length === 0) return {};
+  const row = rows[0];
+  const name = `task: "${row.Title}" in [${row.Category_Name}]`;
 
   if (currentlyCompleted) {
-    await d.execute(
-      "UPDATE Tasks SET Status = 'pending', Completion_Date = NULL WHERE ID = ?1",
-      [taskId]
-    );
-    const rows = await d.select<{ Title: string }[]>(
-      "SELECT Title FROM Tasks WHERE ID = ?1",
-      [taskId]
-    );
-    if (rows.length > 0) {
-      const catRows = await d.select<{ Name: string }[]>(
-        `SELECT Categories.Name FROM Tasks JOIN Categories ON Tasks.Category_ID = Categories.ID WHERE Tasks.ID = ?1`,
-        [taskId]
-      );
-      const cat = catRows.length > 0 ? catRows[0].Name : "";
-      await logAction("TASK_REOPENED", `Reopened task: "${rows[0].Title}" in [${cat}]`);
-    }
-  } else {
-    await d.execute(
-      "UPDATE Tasks SET Status = 'completed', Completion_Date = date('now','localtime') WHERE ID = ?1",
-      [taskId]
-    );
-    const rows = await d.select<{ Title: string; Category_Name: string }[]>(
-      `SELECT Tasks.Title, Categories.Name as Category_Name FROM Tasks JOIN Categories ON Tasks.Category_ID = Categories.ID WHERE Tasks.ID = ?1`,
-      [taskId]
-    );
-    if (rows.length > 0) {
-      await logAction("TASK_COMPLETED", `Completed task: "${rows[0].Title}" in [${rows[0].Category_Name}]`);
-    }
+    const removed = await removeUntouchedNext(d, taskId, row);
+    await d.execute("UPDATE Tasks SET Status = 'pending', Completion_Date = NULL WHERE ID = ?1", [taskId]);
+    await logAction("TASK_REOPENED", `Reopened ${name}`);
+    return { added: undefined, removedId: removed === undefined ? undefined : `t${removed}` };
   }
+
+  // Next one first: if Vellum dies in between, finishing again completes the
+  // job, while the other order would silently end the repeat.
+  const added = await addNextOccurrence(d, taskId, row, today);
+  await d.execute("UPDATE Tasks SET Status = 'completed', Completion_Date = ?2 WHERE ID = ?1", [taskId, today]);
+  await logAction("TASK_COMPLETED", `Completed ${name}${added ? ` · next ${added.deadlineDate}` : ""}`);
+  return { added, removedId: undefined };
 }
 
 /** Link a note to a task */
@@ -629,7 +688,7 @@ export async function dumpTables(): Promise<BackupTables> {
   const [categories, tasks, taskTags, notes, noteTaskTags, logs] = await Promise.all([
     d.select<BackupTables["categories"]>("SELECT ID, Name FROM Categories ORDER BY ID"),
     d.select<BackupTables["tasks"]>(
-      "SELECT ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position FROM Tasks ORDER BY ID"
+      "SELECT ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position, Repeat, Repeat_From FROM Tasks ORDER BY ID"
     ),
     d.select<BackupTables["taskTags"]>("SELECT Task_ID, Tag_ID FROM Task_Tags ORDER BY Task_ID, Tag_ID"),
     d.select<BackupTables["notes"]>("SELECT ID, Title, Content, Position FROM Notes ORDER BY ID"),
@@ -662,10 +721,11 @@ export async function replaceAllTables(b: BackupTables): Promise<void> {
   for (const c of b.categories) {
     await d.execute("INSERT INTO Categories (ID, Name) VALUES (?1, ?2)", [c.ID, c.Name]);
   }
-  for (const t of b.tasks) {
+  // By ID, so a task exists before the one that follows it points at it.
+  for (const t of [...b.tasks].sort((x, y) => x.ID - y.ID)) {
     await d.execute(
-      "INSERT INTO Tasks (ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-      [t.ID, t.Category_ID, t.Title, t.Deadline_Date, t.Completion_Date, t.Reminder_Date, t.Status, t.Position]
+      "INSERT INTO Tasks (ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position, Repeat, Repeat_From) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+      [t.ID, t.Category_ID, t.Title, t.Deadline_Date, t.Completion_Date, t.Reminder_Date, t.Status, t.Position, t.Repeat, t.Repeat_From]
     );
   }
   for (const r of b.taskTags) {

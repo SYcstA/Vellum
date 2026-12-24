@@ -9,11 +9,11 @@ const sample = () => ({
   tasks: [
     {
       ID: 7, Category_ID: 1, Title: "Write report", Deadline_Date: "2026-11-05",
-      Completion_Date: null, Reminder_Date: "2026-11-04", Status: "pending", Position: 7,
+      Completion_Date: null, Reminder_Date: "2026-11-04", Status: "pending", Position: 7, Repeat: "monthly:31", Repeat_From: null,
     },
     {
       ID: 9, Category_ID: 4, Title: "Laundry", Deadline_Date: null,
-      Completion_Date: "2026-11-01", Reminder_Date: null, Status: "completed", Position: null,
+      Completion_Date: "2026-11-01", Reminder_Date: null, Status: "completed", Position: null, Repeat: null, Repeat_From: 7,
     },
   ],
   taskTags: [
@@ -106,6 +106,21 @@ describe("parseBackup rejects bad input", () => {
 
   it("rejects a Reminder_Date that is not YYYY-MM-DD", () => {
     expect(() => parseBackup(tampered((o) => { o.tasks[0].Reminder_Date = "next week"; }))).toThrow(/Reminder_Date/);
+  });
+
+  it("reads a v0.3 backup, which has no repeat fields, as not repeating", () => {
+    const parsed = parseBackup(tampered((o) => { for (const t of o.tasks) { delete t.Repeat; delete t.Repeat_From; } }));
+    expect(parsed.tasks.map((t) => [t.Repeat, t.Repeat_From])).toEqual([[null, null], [null, null]]);
+  });
+
+  it("rejects an unknown Repeat", () => {
+    expect(() => parseBackup(tampered((o) => { o.tasks[0].Repeat = "hourly"; }))).toThrow(/tasks\[0\].Repeat/);
+    expect(() => parseBackup(tampered((o) => { o.tasks[0].Repeat_From = "7"; }))).toThrow(/tasks\[0\].Repeat_From/);
+  });
+
+  it.each([[8], [9], [12]])("drops a Repeat_From that is no earlier task (%i)", (from) => {
+    const parsed = parseBackup(tampered((o) => { o.tasks[1].Repeat_From = from; }));
+    expect(parsed.tasks[1].Repeat_From).toBeNull();
   });
 
   it("rejects a deadline that is not YYYY-MM-DD", () => {
