@@ -12,9 +12,15 @@ Credit is not required; thank you anyway.
 | rain-car-2 | Rain inside Car - Loopable | thinkingfish | https://freesound.org/s/695569/ |
 | rain-car-3 | Rain from inside car | jankooiker | https://freesound.org/s/237941/ |
 | rain-tent-1 | rain in tent | venaportae | https://freesound.org/s/174874/ |
-| thunder-1 | Thunderstorm 1 | Sandermotions | https://freesound.org/s/278867/ |
+| thunder-1 | Thunder, dry distant rolling | TRP | https://freesound.org/s/577317/ |
+| thunder-2 | 230405 Thunder DRY rolling distant low rumbles | TRP | https://freesound.org/s/717845/ |
+| thunder-3 | 230823 Thunder, dry distant rolling | TRP | https://freesound.org/s/717890/ |
+| thunder-4 | Lightning | johnnydekk | https://freesound.org/s/625354/ |
 | waves-1 | Ocean waves crushing on the chilean shore | felix.blume | https://freesound.org/s/155641/ |
-| seagulls-1 | Seagulls screeching on the beach | felix.blume | https://freesound.org/s/155747/ |
+| seagulls-1 | Seagulls in a quiet street | etienne.leplumey | https://freesound.org/s/450529/ |
+| seagulls-2 | Seagulls clean wildtrack | Soojay | https://freesound.org/s/462462/ |
+| seagulls-3 | Seagull Show | GirlWithSoundRecorder | https://freesound.org/s/493253/ |
+| seagulls-4 | Seagulls screaming in Istanbul | felix.blume | https://freesound.org/s/167374/ |
 | stream-1 | small stream forest | Yuval | https://freesound.org/s/197023/ |
 | stream-2 | Saliouse river murmur 1 | bruno.auzet | https://freesound.org/s/730154/ |
 | stream-3 | Creek - Forest - Nature - Loop | IchBinChrist | https://freesound.org/s/384276/ |
@@ -29,6 +35,10 @@ Credit is not required; thank you anyway.
 | cafe-2 | Quiet cafe, chatter, milk frothing machine | Anya_Media | https://freesound.org/s/437461/ |
 | cafe-3 | Cafe Ambience Day 2 | lunchmoney | https://freesound.org/s/380201/ |
 | train-1 | Travel by Train - Around Interlaken | Erbsland-Music | https://freesound.org/s/628663/ |
+| train-2 | Inside the carriage of a steam train #2 | richwise | https://freesound.org/s/721970/ |
+| train-3 | Steam Train Interior | allh | https://freesound.org/s/133099/ |
+| train-4 | Diesel Pullman car; interior | craigsmith | https://freesound.org/s/675301/ |
+| train-5 | Riding Train interior recording | gecop | https://freesound.org/s/525058/ |
 | ac-1 | Air Conditioner Fan Hum | LilMati | https://freesound.org/s/515859/ |
 | ac-2 | Air Conditioner A/C Vent Hum - Room Tone | Sauron974 | https://freesound.org/s/273627/ |
 | typing-1 | Computer Keyboard - typing sounds | yottasounds | https://freesound.org/s/380135/ |
