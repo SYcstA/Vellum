@@ -299,6 +299,7 @@ fn open_widget(
     let window = WebviewWindowBuilder::new(app, format!("w-{name}"), blank)
         .window_features(features)
         .title(widget_title(name))
+        // No `show` of this window ever takes the keyboard then, only `set_focus` does.
         .focused(false)
         .decorations(false)
         .transparent(true)
@@ -409,13 +410,10 @@ fn show_widget(app: tauri::AppHandle, name: String, place: Option<Place>, focus:
     }
     // Win+D or Win+M may have minimized it, and it has no taskbar button.
     let _ = window.unminimize();
-    // Showing a window activates it, except while it can't be focused.
-    let _ = window.set_focusable(false);
     let _ = window.show();
     // Switching "always on top" is what brings it to the front without activating it.
     let _ = window.set_always_on_top(!pin);
     let _ = window.set_always_on_top(pin);
-    let _ = window.set_focusable(true);
     if focus {
         let _ = window.set_focus();
     }
