@@ -139,10 +139,11 @@ describe("the dashboard window", () => {
         expect(os.zoom).toBeCloseTo(s === 0.5 ? 0.5 * 816 / 1032 < 0.6 ? 0.5 : 0 : s * 816 / 1032);
         if (s === 1) { expect(css()[0]).toBeCloseTo(1824, -0.5); expect(css()[1]).toBeCloseTo(980, -0.5); }
         await to({ x: 2000 });
+        expect(store().dashboardPlace).toMatchObject({ monitor: "B", home: { width: 1920, height: 1032 } });
         await to({ x: rect.x, y: rect.y });
         expect(os).toMatchObject({ rect, zoom });
+        expect(store().dashboardPlace).toMatchObject({ width: 1824, height: 980, monitor: "A", home: { width: 1920, height: 1032 } });
       }
-      expect(store().dashboardPlace).toMatchObject({ width: 1824, height: 980, monitor: "A" });
     });
     it("only keeps the size with the setting off, and fits when it is turned on there", async () => {
       store().setFitToScreen(false);
