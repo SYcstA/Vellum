@@ -1,30 +1,14 @@
 import { useEffect, useState } from "react";
 import { emitTo, listen } from "@tauri-apps/api/event";
-import { PhysicalPosition, availableMonitors, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Maximize2, Pause, Play, SkipForward } from "lucide-react";
 import { formatClock, remainingAt } from "../utils/focusTimer";
 import { pillStyle } from "../utils/glass";
-import { pillPosition, type Area, type MiniCommand, type MiniView, type Point } from "../utils/miniWindow";
+import type { MiniCommand, MiniView } from "../utils/miniWindow";
 
-const POS_KEY = "vellum_mini_pos";
-
-function savedPosition(): Point | null {
-  try { return JSON.parse(localStorage.getItem(POS_KEY) ?? "null"); } catch { return null; }
-}
-
-/** Place the pill, show it, and tell the dashboard it may hide. */
-async function placeAndShow(): Promise<void> {
-  const primary = await primaryMonitor();
-  const all = await availableMonitors();
-  const ordered = primary ? [primary, ...all.filter((m) => m.name !== primary.name)] : all;
-  const areas: Area[] = ordered.map((m) => ({
-    x: m.workArea.position.x, y: m.workArea.position.y,
-    width: m.workArea.size.width, height: m.workArea.size.height, scale: m.scaleFactor,
-  }));
-  const at = pillPosition(savedPosition(), areas);
-  const pill = getCurrentWindow();
-  if (at) await pill.setPosition(new PhysicalPosition(at.x, at.y));
-  await pill.show();
+/** Show the pill, and tell the dashboard it may hide. */
+async function show(): Promise<void> {
+  await getCurrentWindow().show();
   await emitTo("main", "mini-shown");
 }
 
@@ -48,7 +32,7 @@ function FocusPill() {
     const unMoved = getCurrentWindow().onMoved(({ payload }) => {
       clearTimeout(debounce);
       debounce = setTimeout(() => {
-        try { localStorage.setItem(POS_KEY, JSON.stringify({ x: payload.x, y: payload.y })); } catch { /* best-effort */ }
+        emitTo("main", "mini-moved", { x: payload.x, y: payload.y }).catch((err) => console.error("Saving the pill's place failed:", err));
       }, 300);
     });
     return () => { clearTimeout(debounce); void unView.then((un) => un()); void unMoved.then((un) => un()); };
@@ -56,7 +40,7 @@ function FocusPill() {
 
   const ready = view !== null;
   useEffect(() => {
-    if (ready) placeAndShow().catch((err) => console.error("Showing the pill failed:", err));
+    if (ready) show().catch((err) => console.error("Showing the pill failed:", err));
   }, [ready]);
 
   const running = view?.timer.running ?? false;

@@ -9,8 +9,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: async (name: string, cb: (e: { payload: unknown }) => void) => { listeners.set(name, cb); return () => listeners.delete(name); },
   emitTo: async () => {},
 }));
-vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ onFocusChanged: async () => () => {} }) }));
-const pill = vi.hoisted(() => ({ enterMini: vi.fn(), exitMini: vi.fn(async () => {}), destroyPill: vi.fn(async () => {}), closePill: vi.fn(async () => {}), sendView: vi.fn() }));
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({ onFocusChanged: async () => () => {} }), availableMonitors: async () => [], currentMonitor: async () => null, primaryMonitor: async () => null,
+}));
+const pill = vi.hoisted(() => ({ enterMini: vi.fn(), exitMini: vi.fn(async () => {}), destroyPill: vi.fn(async () => {}), closePill: vi.fn(async () => {}), sendView: vi.fn(), fitPill: vi.fn(async () => {}) }));
 vi.mock("./miniWindow", async (original) => ({ ...(await original<object>()), ...pill }));
 const shown = vi.hoisted(() => ({ focus: true }));
 vi.mock("./floatWindows", () => ({ isWidgetShown: () => shown.focus }));
@@ -20,6 +22,8 @@ import { useFocusStore } from "../store/useFocusStore";
 import { shrinkToPill, startSession, useMiniSync } from "./useMiniSync";
 
 const store = () => useAppStore.getState();
+const tick = () => new Promise((r) => setTimeout(r));
+const ready = () => { listeners.get("mini-ready")!({ payload: null }); return tick(); };
 const root = createRoot(document.createElement("div"));
 /** enterMini, stopped at the moment the pill has been asked for. */
 let answer: (ok: boolean) => Promise<void>;
@@ -74,11 +78,26 @@ describe("the pill in floating mode", () => {
     expect(pill.sendView.mock.calls).toEqual([[expect.objectContaining({ theme: "light" })]]);
   });
 
-  it("tells the pill what its expand button brings back", () => {
-    listeners.get("mini-ready")!({ payload: null });
+  it("places the pill before it is drawn, after a move, and with a new size", async () => {
+    const order: string[] = [];
+    pill.fitPill.mockImplementation(async () => { order.push("place"); });
+    pill.sendView.mockImplementation(() => { order.push("view"); });
+    await ready();
+    expect(order).toEqual(["place", "view"]);
+    listeners.get("mini-moved")!({ payload: { x: 5, y: 6 } });
+    await tick();
+    expect(pill.fitPill).toHaveBeenLastCalledWith([], { size: 1, fit: false }, undefined, { x: 5, y: 6 });
+    store().setUiSize(1.5);
+    await tick();
+    expect(pill.fitPill).toHaveBeenLastCalledWith([], { size: 1.5, fit: false }, undefined, undefined);
+    store().setUiSize(1);
+  });
+
+  it("tells the pill what its expand button brings back", async () => {
+    await ready();
     expect(pill.sendView).toHaveBeenLastCalledWith(expect.objectContaining({ floating: true }));
     useAppStore.setState({ displayMode: "dashboard" });
-    listeners.get("mini-ready")!({ payload: null });
+    await ready();
     expect(pill.sendView).toHaveBeenLastCalledWith(expect.objectContaining({ floating: false }));
   });
 

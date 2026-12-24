@@ -38,7 +38,8 @@ const openWidget = vi.hoisted(() => vi.fn((name: string): unknown => {
 vi.mock("../store/shared", async (original) => ({ ...(await original<object>()), openWidget }));
 
 import { useAppStore } from "../store/useAppStore";
-import { DOCK, closeWidget, floatPlacement, floatRecord, startDisplayMode, syncWindows, wantedWindows, widgetReady, type Screen } from "./floatWindows";
+import { DOCK, closeWidget, floatPlacement, floatRecord, startDisplayMode, syncWindows, wantedWindows, widgetReady } from "./floatWindows";
+import type { Screen } from "./zoom";
 
 const screen = (name: string, x: number, y: number, width: number, height: number, scale = 1): Screen => ({ name, x, y, width, height, scale });
 const laptop = screen("A", 0, 0, 1920, 1032);
@@ -47,33 +48,40 @@ const right = screen("B", 1920, 40, 2560, 1400, 1.5);
 describe("floatPlacement (logical, saved from the work area's corner) → physical", () => {
   const saved = { x: 100, y: 50, width: 400, height: 300 };
   it("puts a window back on the monitor it was on, in that monitor's scale", () => {
-    expect(floatPlacement("todo", { ...saved, monitor: "A" }, [laptop, right])).toEqual({ x: 100, y: 50, width: 400, height: 300 });
-    expect(floatPlacement("todo", { ...saved, monitor: "B" }, [laptop, right])).toEqual({ x: 2070, y: 115, width: 600, height: 450 });
+    expect(floatPlacement("todo", { ...saved, monitor: "A" }, [laptop, right])).toMatchObject({ x: 100, y: 50, width: 400, height: 300 });
+    expect(floatPlacement("todo", { ...saved, monitor: "B" }, [laptop, right])).toMatchObject({ x: 2070, y: 115, width: 600, height: 450 });
   });
   it("keeps the same logical spot and size when the scale changed", () => {
-    expect(floatPlacement("todo", { ...saved, monitor: "A" }, [{ ...laptop, scale: 1.25 }])).toEqual({ x: 125, y: 63, width: 500, height: 375 });
+    expect(floatPlacement("todo", { ...saved, monitor: "A" }, [{ ...laptop, scale: 1.25 }])).toMatchObject({ x: 125, y: 63, width: 500, height: 375 });
   });
   it("moves to the first monitor when its own is gone, wholly on screen", () => {
-    expect(floatPlacement("todo", { x: 1500, y: 900, width: 500, height: 400, monitor: "B" }, [laptop])).toEqual({ x: 1420, y: 632, width: 500, height: 400 });
+    expect(floatPlacement("todo", { x: 1500, y: 900, width: 500, height: 400, monitor: "B" }, [laptop])).toMatchObject({ x: 1420, y: 632, width: 500, height: 400 });
   });
   it("pulls a window that hangs over an edge back in", () => {
     expect(floatPlacement("todo", { ...saved, x: -90, y: -5, monitor: "A" }, [laptop])).toMatchObject({ x: 0, y: 0 });
   });
   it("keeps the size between the widget's minimum and the screen", () => {
     expect(floatPlacement("calendar", { ...saved, width: 10, height: 10, monitor: "A" }, [laptop])).toMatchObject({ width: 300, height: 340 });
-    expect(floatPlacement("calendar", { ...saved, width: 9000, height: 9000, monitor: "A" }, [laptop])).toEqual({ x: 0, y: 0, width: 1920, height: 1032 });
-    expect(floatPlacement("calendar", { ...saved, monitor: "A" }, [screen("A", 0, 0, 280, 300)])).toEqual({ x: 0, y: 0, width: 280, height: 300 });
+    expect(floatPlacement("calendar", { ...saved, width: 9000, height: 9000, monitor: "A" }, [laptop])).toMatchObject({ x: 0, y: 0, width: 1920, height: 1032 });
+    expect(floatPlacement("calendar", { ...saved, monitor: "A" }, [screen("A", 0, 0, 280, 300)])).toMatchObject({ x: 0, y: 0, width: 280, height: 300 });
   });
   it.each([undefined, { pin: true }, { x: NaN, y: 1, width: 400, height: 300 }])("starts at a tidy, centred place without a usable one (%j)", (junk) => {
     const all = (["todo", "calendar", "notes", "log", "focus", "sound"] as const).map((n) => floatPlacement(n, junk, [laptop])!);
     const left = Math.min(...all.map((r) => r.x)), end = Math.max(...all.map((r) => r.x + r.width));
     expect(Math.abs(left - (1920 - end))).toBeLessThanOrEqual(1);
     const dock = floatPlacement("dock", junk, [laptop])!;
-    expect(dock).toEqual({ x: (1920 - DOCK.width) / 2, y: 1032 - DOCK.height - 16, ...DOCK });
+    expect(dock).toMatchObject({ x: (1920 - DOCK.width) / 2, y: 1032 - DOCK.height - 16, ...DOCK });
     for (const r of all) expect(r.y + r.height).toBeLessThanOrEqual(dock.y);
   });
   it("gives the dock its own size, whatever was saved", () => {
-    expect(floatPlacement("dock", { x: 5, y: 5, width: 50, height: 900, monitor: "A" }, [laptop])).toEqual({ x: 5, y: 5, ...DOCK });
+    expect(floatPlacement("dock", { x: 5, y: 5, width: 50, height: 900, monitor: "A" }, [laptop])).toMatchObject({ x: 5, y: 5, ...DOCK });
+  });
+  it("lays out tidily for the size, and for the monitor the dashboard was made for", () => {
+    const big = floatPlacement("dock", undefined, [laptop], { size: 2, fit: false })!;
+    expect(big).toEqual({ x: (1920 - 2 * DOCK.width) / 2, y: 1032 - 2 * (DOCK.height + 16), width: 2 * DOCK.width, height: 2 * DOCK.height, zoom: 2 });
+    const small = floatPlacement("dock", undefined, [screen("S", 0, 0, 1536, 816)], { size: 1, fit: true }, { width: 1920, height: 1032 })!;
+    expect(small.zoom).toBeCloseTo(816 / 1032);
+    expect(Math.abs(small.x - (1536 - small.x - small.width))).toBeLessThanOrEqual(1);
   });
   it("survives having no screen info", () => {
     expect(floatPlacement("todo", undefined, [])).toBeNull();
@@ -85,7 +93,7 @@ describe("floatRecord (physical → logical)", () => {
     const rect = { x: s.x + 201, y: s.y + 77, width: 633, height: 511 };
     const saved = floatRecord(rect, [laptop, right, s])!;
     expect(saved.monitor).toBe(s.name);
-    expect(floatPlacement("todo", saved, [laptop, right, s])).toEqual(rect);
+    expect(floatPlacement("todo", saved, [laptop, right, s])).toMatchObject(rect);
   });
   it("counts a window on the monitor that shows most of it", () => {
     expect(floatRecord({ x: 1700, y: 100, width: 400, height: 300 }, [laptop, right])).toMatchObject({ monitor: "A", x: 1700, y: 100 });
@@ -96,6 +104,7 @@ describe("floatRecord (physical → logical)", () => {
   });
 });
 
+const HOME = { width: 1920, height: 1032 };
 const store = () => useAppStore.getState();
 const emit = (name: string, payload?: unknown) => { for (const cb of [...(native.listeners.get(name) ?? [])]) cb({ payload }); };
 /** Everything the controller started has run; `ready` are the windows whose page has loaded since. */
@@ -121,7 +130,7 @@ beforeEach(async () => {
   Object.assign(native, { reminder: false, signIn: false, mainVisible: false, monitors: [monitor(laptop)] });
   useAppStore.setState({
     isToDoOpen: true, isCalendarOpen: false, isNotesOpen: false, isLogOpen: false, isFocusOpen: false, isSoundOpen: false, isSettingsOpen: false,
-    floatPositions: {}, focusShrunk: false, widgetsHidden: false,
+    floatPositions: {}, dashboardPlace: null, uiSize: 1, focusShrunk: false, widgetsHidden: false,
   });
   vi.clearAllMocks();
   take();
@@ -264,7 +273,7 @@ describe("in floating mode", () => {
     emit("widget-moved", ["todo", 10, 20, 500, 400]);
     expect(store().floatPositions.todo).toBeUndefined();
     await vi.advanceTimersByTimeAsync(400);
-    expect(store().floatPositions.todo).toEqual({ monitor: "A", x: 10, y: 20, width: 500, height: 400 });
+    expect(store().floatPositions.todo).toEqual({ monitor: "A", x: 10, y: 20, width: 500, height: 400, home: HOME });
     // The first place again, now by hand.
     emit("widget-moved", ["todo", x, y, width, height]);
     await vi.advanceTimersByTimeAsync(400);
@@ -277,10 +286,10 @@ describe("in floating mode", () => {
     emit("widget-moved", ["todo", 10, 20, 500, 400]);
     store().toggleToDo();
     await settle();
-    expect(store().floatPositions.todo).toEqual({ monitor: "A", x: 10, y: 20, width: 500, height: 400, pin: true });
+    expect(store().floatPositions.todo).toEqual({ monitor: "A", x: 10, y: 20, width: 500, height: 400, home: HOME, pin: true });
     store().toggleToDo();
     await settle("todo");
-    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, min: [320, 280], pin: true }, focus: true });
+    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, zoom: 1, min: [320, 280], pin: true }, focus: true });
   });
 
   it("hides everything from the dock and brings it back from the tray", async () => {
@@ -324,16 +333,48 @@ describe("in floating mode", () => {
     native.monitors = [monitor(right)];
     await move(2220);
     expect(store().floatPositions.todo).toMatchObject({ monitor: "B", x: 200 });
-    store().setFloatPosition("todo", saved!);
+    useAppStore.setState({ floatPositions: { todo: saved } });
 
     native.monitors = [monitor(laptop)];
     invoke.mockClear();
     await move(300);
     expect(store().floatPositions.todo).toEqual(saved);
-    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, min: [320, 280], pin: false }, focus: false });
+    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, zoom: 1, min: [320, 280], pin: false }, focus: false });
     await move(300);
     expect(store().floatPositions.todo).toMatchObject({ monitor: "A", x: 300 });
     vi.useRealTimers();
+  });
+
+  it("resizes the open windows with the size, not raising any, and back to the same pixels", async () => {
+    useAppStore.setState({ floatPositions: { todo: { monitor: "A", x: 10, y: 700, width: 500, height: 300 } }, isToDoOpen: false });
+    await settle();
+    useAppStore.setState({ isToDoOpen: true });
+    await settle("todo");
+    take();
+    const placed = () => invoke.mock.calls.filter(([c, a]) => c === "place_widget" && a.name === "todo").map(([, a]) => a.place);
+    store().setUiSize(2);
+    await settle();
+    expect(take()).toEqual(["place_widget dock", "place_widget todo"]);
+    expect(placed().pop()).toEqual({ x: 10, y: 432, width: 1000, height: 600, zoom: 2, min: [640, 560], pin: false });
+    // Windows reports our own move; it is not the user's.
+    vi.useFakeTimers();
+    emit("widget-moved", ["todo", 10, 432, 1000, 600]);
+    await vi.advanceTimersByTimeAsync(400);
+    vi.useRealTimers();
+    store().setUiSize(1);
+    await settle();
+    expect(placed().pop()).toEqual({ x: 10, y: 700, width: 500, height: 300, zoom: 1, min: [320, 280], pin: false });
+  });
+
+  it("gives hidden windows a new size when they are shown again", async () => {
+    useAppStore.setState({ widgetsHidden: true });
+    await settle(); take();
+    store().setUiSize(0.5);
+    await settle();
+    expect(take()).toEqual([]);
+    emit("floating", "show");
+    await settle();
+    expect(invoke).toHaveBeenCalledWith("show_widget", expect.objectContaining({ name: "dock", place: expect.objectContaining({ zoom: 0.5, width: DOCK.width / 2 }) }));
   });
 
   it("knows when Ghost Mode is on", () => {

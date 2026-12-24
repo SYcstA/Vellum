@@ -1,100 +1,144 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useReducer } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
-  getCurrentWindow,
-  currentMonitor,
-  PhysicalPosition,
-  PhysicalSize,
+  availableMonitors, currentMonitor, getCurrentWindow, PhysicalPosition, PhysicalSize, primaryMonitor,
 } from "@tauri-apps/api/window";
+import { useAppStore, type AppState } from "../store/useAppStore";
+import type { Rect } from "./layout";
+import { areaOf, fromScreen, toScreen, zoomOn, type Look, type Place, type Placed, type Screen } from "./zoom";
 
-let _preMaximizeRect: { x: number; y: number; width: number; height: number } | null = null;
+/** All screens, the one the dashboard is on first, else the primary one. */
+export async function getScreens(dashboardFirst = true): Promise<Screen[]> {
+  const [current, primary, all] = await Promise.all([currentMonitor(), primaryMonitor(), availableMonitors()]);
+  const rank = (name: string | null) => (dashboardFirst && name === current?.name ? 0 : name === primary?.name ? 1 : 2);
+  return all.sort((a, b) => rank(a.name) - rank(b.name)).map((m) => ({
+    name: m.name, scale: m.scaleFactor,
+    x: m.workArea.position.x, y: m.workArea.position.y, width: m.workArea.size.width, height: m.workArea.size.height,
+  }));
+}
+
+export const lookNow = (): Look => ({ size: useAppStore.getState().uiSize, fit: false });
+export const lookChanged = (s: AppState, prev: AppState): boolean => s.uiSize !== prev.uiSize;
+
+const MAXIMIZED_KEY = "is_fake_maximized";
+let maximized = false;
+/** The screen and size a maximized window was last made to fill. */
+let filled = "";
+let last: Placed | undefined;
+let zoom = 1;
 
 export function isFakeMaximized(): boolean {
-  return _preMaximizeRect !== null;
+  return maximized;
 }
 
-export async function fakeMaximize(): Promise<void> {
-  try {
-    const w = getCurrentWindow();
-    const monitor = await currentMonitor();
-    if (!monitor) return;
+async function find(): Promise<{ rect: Rect; s: Screen } | null> {
+  const w = getCurrentWindow();
+  const [at, size, minimized, screens] = await Promise.all([w.outerPosition(), w.innerSize(), w.isMinimized(), getScreens()]);
+  if (minimized || screens.length === 0) return null;
+  return { rect: { x: at.x, y: at.y, width: size.width, height: size.height }, s: screens[0] };
+}
 
-    const pos = await w.outerPosition();
-    const size = await w.outerSize();
-    _preMaximizeRect = { x: pos.x, y: pos.y, width: size.width, height: size.height };
-
-    const a = monitor.workArea;
-    await w.setPosition(new PhysicalPosition(a.position.x, a.position.y));
-    await w.setSize(new PhysicalSize(a.size.width, a.size.height));
-    localStorage.setItem("is_fake_maximized", "true");
-  } catch (err) {
-    console.error("fakeMaximize failed:", err);
+async function put(now: Rect, next: Rect & { zoom: number }): Promise<void> {
+  if (next.zoom !== zoom) {
+    await getCurrentWebview().setZoom(next.zoom);
+    zoom = next.zoom;
   }
+  if ((["x", "y", "width", "height"] as const).every((k) => now[k] === next[k])) return;
+  const w = getCurrentWindow();
+  const size = new PhysicalSize(next.width, next.height);
+  // Twice, as in lib.rs: a screen with another scale resizes the window by itself.
+  await w.setSize(size);
+  await w.setPosition(new PhysicalPosition(next.x, next.y));
+  await w.setSize(size);
 }
 
-export async function restoreWindow(): Promise<void> {
-  try {
-    if (!_preMaximizeRect) {
-      // Still record the user's intent so next launch doesn't auto-maximize.
-      localStorage.setItem("is_fake_maximized", "false");
-      return;
-    }
-    const w = getCurrentWindow();
-    const r = _preMaximizeRect;
-    await w.setPosition(new PhysicalPosition(r.x, r.y));
-    await w.setSize(new PhysicalSize(r.width, r.height));
-    _preMaximizeRect = null;
-    localStorage.setItem("is_fake_maximized", "false");
-  } catch (err) {
-    console.error("restoreWindow failed:", err);
+async function place(p: Place, now: Rect, s: Screen): Promise<void> {
+  const next = toScreen(p, s, lookNow());
+  last = { rect: { x: next.x, y: next.y, width: next.width, height: next.height }, scale: s.scale, place: p };
+  if (p !== useAppStore.getState().dashboardPlace) useAppStore.setState({ dashboardPlace: p });
+  await put(now, next);
+}
+
+/** Keeps a maximized window on its screen, and fills it anew when that or the size changed. */
+async function fill(now: Rect, s: Screen): Promise<void> {
+  const look = lookNow(), area = areaOf(s);
+  const key = JSON.stringify([s, look]);
+  const { width, height } = key === filled ? now : s;
+  filled = key;
+  await put(now, {
+    x: Math.max(s.x, Math.min(now.x, s.x + s.width - width)), y: Math.max(s.y, Math.min(now.y, s.y + s.height - height)), width, height,
+    zoom: zoomOn(area, useAppStore.getState().dashboardPlace?.home ?? area, { width: 0, height: 0 }, look),
+  });
+}
+
+async function settle(): Promise<void> {
+  const at = await find();
+  if (!at) return;
+  if (maximized) return fill(at.rect, at.s);
+  const saved = useAppStore.getState().dashboardPlace;
+  if (!last && saved) {
+    // Started again. Closed while maximized, it is still that big and stays so.
+    if (localStorage.getItem(MAXIMIZED_KEY) !== "true") return place(saved, at.rect, at.s);
+    localStorage.setItem(MAXIMIZED_KEY, "false");
+    last = { rect: { x: 0, y: 0, width: 0, height: 0 }, scale: 1, place: saved };
   }
+  await place(fromScreen(at.rect, at.s, lookNow(), last), at.rect, at.s);
 }
 
-/**
- * Keep the window fully within the current monitor's work area.
- * If ANY edge of the window's outer rect falls outside the monitor's
- * workArea, clamp the position so the entire window is visible.
- */
-export async function sanitizeWindowPosition(): Promise<void> {
-  try {
-    const w = getCurrentWindow();
-    const monitor = await currentMonitor();
-    if (!monitor) return;
+let queue = Promise.resolve();
+const next = (what: string, run: () => Promise<void>): Promise<void> =>
+  (queue = queue.then(run).catch((err) => console.error(`${what} failed:`, err)));
 
-    const [pos, size] = await Promise.all([
-      w.outerPosition(),
-      w.outerSize(),
-    ]);
+/** Give the dashboard its zoom and size, wholly on the screen it is on now. */
+export const placeDashboard = (): Promise<void> => next("Placing the dashboard", settle);
 
-    const a = monitor.workArea;
-    const clampedX = Math.max(a.position.x, Math.min(pos.x, a.position.x + a.size.width - size.width));
-    const clampedY = Math.max(a.position.y, Math.min(pos.y, a.position.y + a.size.height - size.height));
+/** The dashboard is new here: forget where it was made for. */
+export const settleDashboard = (): Promise<void> => next("Placing the dashboard", async () => {
+  last = undefined;
+  useAppStore.setState({ dashboardPlace: null });
+  await settle();
+});
 
-    if (clampedX !== pos.x || clampedY !== pos.y) {
-      await w.setPosition(new PhysicalPosition(clampedX, clampedY));
-    }
-  } catch (err) {
-    console.error("sanitizeWindowPosition failed:", err);
-  }
-}
+export const fakeMaximize = (): Promise<void> => next("fakeMaximize", async () => {
+  await settle();
+  maximized = true;
+  filled = "";
+  await settle();
+  localStorage.setItem(MAXIMIZED_KEY, "true");
+});
 
-/** Installs move/resize listeners that keep the window strictly bounded. */
+export const restoreWindow = (): Promise<void> => next("restoreWindow", async () => {
+  // Also records the user's intent, so the next launch doesn't take it for maximized.
+  localStorage.setItem(MAXIMIZED_KEY, "false");
+  const saved = useAppStore.getState().dashboardPlace;
+  if (!maximized || !saved) return;
+  const at = await find();
+  if (!at) return;
+  maximized = false;
+  const { monitor: _, ...rest } = saved;
+  await place({ ...rest, ...(at.s.name !== null && { monitor: at.s.name }) }, at.rect, at.s);
+});
+
+const SETTLE_MS = 600;
+
+/** Keeps the dashboard at its size and strictly on its screen, however it is moved. */
 export function useWindowBoundaryGuard(): void {
   useEffect(() => {
-    let debounce: ReturnType<typeof setTimeout> | null = null;
+    let debounce: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
-      if (debounce) clearTimeout(debounce);
-      debounce = setTimeout(() => void sanitizeWindowPosition(), 600);
+      clearTimeout(debounce);
+      debounce = setTimeout(() => void placeDashboard(), SETTLE_MS);
     };
     const w = getCurrentWindow();
-    const unMoved = w.onMoved(schedule);
-    const unResized = w.onResized(schedule);
-    // No initial-pass sanitize: it raced with tauri-plugin-window-state's restore
-    // and could clamp against a half-restored geometry. App.tsx's initApp() is
-    // the single source of truth for startup positioning.
+    const unlisteners = [w.onMoved(schedule), w.onResized(schedule)];
+    const unsubscribe = useAppStore.subscribe((s, prev) => {
+      if (lookChanged(s, prev)) void placeDashboard();
+    });
+    // No initial pass: App.tsx's initApp() is the single source of truth for startup positioning.
     return () => {
-      if (debounce) clearTimeout(debounce);
-      void unMoved.then((f) => f());
-      void unResized.then((f) => f());
+      clearTimeout(debounce);
+      unsubscribe();
+      unlisteners.forEach((u) => void u.then((un) => un()));
     };
   }, []);
 }
@@ -116,35 +160,15 @@ export function clampWidgetPosition(
   };
 }
 
-type WidgetRect = { x: number; y: number; width: number; height: number };
-type SetWidgetPos = (widget: string, pos: WidgetRect) => void;
-
 /**
- * Snap a widget back into the viewport on mount and on viewport resize. Guards
- * against (a) stale persisted coords that now land off-screen, and (b) the
- * fakeMaximize → restore cycle shrinking the viewport beneath the widget.
- * Mount-only on cold start; live drag/resize clamps happen in onDragStop/onResizeStop.
+ * Where a widget is drawn: its saved place, pulled into the viewport. The place itself
+ * stays, so it is back there once the window is big enough again.
  */
-export function useWidgetBoundaryClamp(
-  widget: string,
-  pos: WidgetRect | undefined,
-  setPos: SetWidgetPos,
-): void {
-  // Where the widget is now: a drag or "Tidy up" moves it without a new effect run.
-  const latest = useRef(pos);
-  latest.current = pos;
+export function useInView(pos: Rect): Rect {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const fix = () => {
-      const now = latest.current;
-      if (!now) return;
-      const { x, y } = clampWidgetPosition(now.x, now.y, now.width, now.height);
-      if (x !== now.x || y !== now.y) setPos(widget, { ...now, x, y });
-    };
-    fix();
-    window.addEventListener("resize", fix);
-    return () => window.removeEventListener("resize", fix);
-    // Depend ONLY on size (and identity) — x/y change on every drag, which would
-    // re-fire setPos and cause redundant store writes. Live drag is already
-    // clamped in onDragStop, so omitting x/y here is safe.
-  }, [widget, pos?.width, pos?.height, setPos]);
+    window.addEventListener("resize", redraw);
+    return () => window.removeEventListener("resize", redraw);
+  }, []);
+  return { ...pos, ...clampWidgetPosition(pos.x, pos.y, pos.width, pos.height) };
 }

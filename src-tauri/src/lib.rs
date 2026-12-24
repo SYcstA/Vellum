@@ -269,6 +269,7 @@ pub fn run() {
             set_ghost_shortcut,
             set_floating,
             show_widget,
+            place_widget,
             hide_widgets,
             close_widgets,
             launched_for_reminder,
@@ -414,7 +415,27 @@ struct Place {
     width: u32,
     height: u32,
     min: (f64, f64),
+    zoom: f64,
     pin: bool,
+}
+
+fn put(window: &tauri::WebviewWindow, p: &Place) {
+    let _ = window.set_zoom(p.zoom);
+    let _ = window.set_min_size(Some(LogicalSize::new(p.min.0, p.min.1)));
+    let size = PhysicalSize::new(p.width, p.height);
+    // Before the move, so the window is wholly on its new screen; and after it, as a
+    // screen with another scale resizes the window by itself.
+    let _ = window.set_size(size);
+    let _ = window.set_position(PhysicalPosition::new(p.x, p.y));
+    let _ = window.set_size(size);
+}
+
+/// Move, resize and zoom a widget window and leave it in front of or behind the others.
+#[tauri::command]
+fn place_widget(app: tauri::AppHandle, name: String, place: Place) {
+    if let Some(window) = app.get_webview_window(&format!("w-{name}")) {
+        put(&window, &place);
+    }
 }
 
 /// Show a widget window in front, at `place` if given. Only with `focus` does it get the keyboard.
@@ -425,13 +446,7 @@ fn show_widget(app: tauri::AppHandle, name: String, place: Option<Place>, focus:
     };
     let mut pin = window.is_always_on_top().unwrap_or(false);
     if let Some(p) = place {
-        let _ = window.set_min_size(Some(LogicalSize::new(p.min.0, p.min.1)));
-        let size = PhysicalSize::new(p.width, p.height);
-        // Before the move, so the window is wholly on its new screen; and after it, as a
-        // screen with another scale resizes the window by itself.
-        let _ = window.set_size(size);
-        let _ = window.set_position(PhysicalPosition::new(p.x, p.y));
-        let _ = window.set_size(size);
+        put(&window, &p);
         pin = p.pin;
     }
     // Win+D or Win+M may have minimized it, and it has no taskbar button.

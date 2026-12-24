@@ -1,16 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { WidgetTheme } from "./glass";
 import type { FocusState } from "./focusTimer";
+import type { Rect } from "./layout";
+import { areaOf, zoomOn, type Extent, type Look, type Screen } from "./zoom";
 
 /* Mini mode: the dashboard hides and a small always-on-top window ("mini")
  * shows the timer. It is a second window, not a shrunken main window, so the
  * dashboard's saved size and widget positions are never touched.
  *
- * Handshake: pill mounts -> "mini-ready" -> main sends "mini-view" -> pill places
- * and shows itself -> "mini-shown" -> main hides. If the pill never shows, the
+ * Handshake: pill mounts -> "mini-ready" -> main places it and sends "mini-view" -> pill
+ * shows itself -> "mini-shown" -> main hides. If the pill never shows, the
  * dashboard simply stays. */
 
 export const MINI = "mini";
@@ -47,6 +49,43 @@ export function pillPosition(saved: Point | null, areas: Area[]): Point | null {
     x: Math.round(a.x + a.width - (PILL.width + MARGIN) * a.scale),
     y: Math.round(a.y + a.height - (PILL.height + MARGIN) * a.scale),
   };
+}
+
+/** The pill's place and zoom. `home`: the work area the dashboard was made for. */
+export function pillRect(saved: Point | null, screens: Screen[], look: Look, home?: Extent): (Rect & { zoom: number }) | null {
+  const zoomed = screens.map((s) => {
+    const zoom = zoomOn(areaOf(s), home ?? areaOf(s), PILL, look);
+    return { ...s, zoom, scale: s.scale * zoom };
+  });
+  const at = pillPosition(saved, zoomed);
+  if (!at) return null;
+  const on = zoomed.find((s) => at.x >= s.x && at.x < s.x + s.width && at.y >= s.y && at.y < s.y + s.height)!;
+  return { ...at, width: Math.round(PILL.width * on.scale), height: Math.round(PILL.height * on.scale), zoom: on.zoom };
+}
+
+const POS_KEY = "vellum_mini_pos";
+
+function savedPosition(): Point | null {
+  try { return JSON.parse(localStorage.getItem(POS_KEY) ?? "null"); } catch { return null; }
+}
+
+/** Where we put it. Not saved: it may only be pulled in there. */
+let put: ReturnType<typeof pillRect> = null;
+
+/** Main window: give the pill its place, size and zoom. `at`: where the user dropped it. */
+export async function fitPill(screens: Screen[], look: Look, home?: Extent, at?: Point): Promise<void> {
+  if (at && at.x === put?.x && at.y === put.y) return;
+  if (at) { try { localStorage.setItem(POS_KEY, JSON.stringify(at)); } catch { /* best-effort */ } }
+  const pill = await WebviewWindow.getByLabel(MINI);
+  const to = pillRect(at ?? savedPosition(), screens, look, home);
+  if (!pill || !to || (at && to.zoom === put?.zoom)) return;
+  put = to;
+  await pill.setZoom(to.zoom);
+  const size = new PhysicalSize(to.width, to.height);
+  // Twice, as in lib.rs: a screen with another scale resizes the window by itself.
+  await pill.setSize(size);
+  await pill.setPosition(new PhysicalPosition(to.x, to.y));
+  await pill.setSize(size);
 }
 
 let entering = false;

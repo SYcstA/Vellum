@@ -60,10 +60,17 @@ describe("WidgetFrame in the Dashboard", () => {
     expect(startDragging).not.toHaveBeenCalled();
   });
 
-  it("pulls a saved position that is off screen back inside", () => {
+  it("shows a widget whose place is off screen inside, and keeps the place", () => {
+    useAppStore.getState().setWidgetPosition("todo", { ...OFF_SCREEN, x: window.innerWidth - 420, y: window.innerHeight - 400 });
+    render("/");
+    const { transform } = q(".react-draggable").style;
+    act(() => root.unmount());
+    root = createRoot(host);
     useAppStore.getState().setWidgetPosition("todo", OFF_SCREEN);
     render("/");
-    expect(saved()).toEqual({ x: window.innerWidth - 420, y: window.innerHeight - 400, width: 420, height: 400 });
+    expect(q(".react-draggable").style.transform).toBe(transform);
+    for (const type of ["mousedown", "mouseup"]) act(() => { header().dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 9, clientY: 9 })); });
+    expect(saved()).toEqual(OFF_SCREEN);
   });
 });
 
@@ -140,5 +147,16 @@ describe("Settings widget", () => {
     await show("/?w=settings");
     expect(buttons().filter((b) => b === "Close")).toHaveLength(1);
     expect(buttons()).not.toContain("Tidy up widgets");
+  });
+
+  it.each(["/", "/?w=settings"])("offers the sizes in both modes (%s)", async (url) => {
+    useAppStore.setState({ uiSize: 1 });
+    await show(url);
+    const sizes = () => [...q("[aria-label=Size]").querySelectorAll("button")];
+    expect(sizes().map((b) => b.textContent)).toEqual(["0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"]);
+    expect(sizes().filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent)).toEqual(["1x"]);
+    click(sizes()[4]);
+    expect(useAppStore.getState().uiSize).toBe(1.5);
+    expect(sizes()[4].getAttribute("aria-pressed")).toBe("true");
   });
 });

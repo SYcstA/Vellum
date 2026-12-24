@@ -36,7 +36,8 @@ import {
 import { stripHtml } from "../utils/notes";
 import { repeatKind, type RepeatKind } from "../utils/repeat";
 import { DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
-import { tidyLayout, type Rect } from "../utils/layout";
+import { tidyLayout } from "../utils/layout";
+import type { Place } from "../utils/zoom";
 
 export type Task = {
   id: string;
@@ -78,8 +79,8 @@ export type WidgetPositions = {
   sound?: { x: number; y: number; width: number; height: number };
 };
 
-/** Logical pixels from the corner of that monitor's work area; no place yet if it was only pinned. */
-export type FloatPosition = Partial<Rect> & { monitor?: string; pin?: boolean };
+/** No place yet if it was only pinned. */
+export type FloatPosition = Partial<Place> & { pin?: boolean };
 export type FloatPositions = Partial<Record<WidgetName, FloatPosition>>;
 
 export interface AppState {
@@ -114,6 +115,10 @@ export interface AppState {
   /** "floating": every widget is a window of its own (see utils/floatWindows.ts). */
   displayMode: "dashboard" | "floating";
   floatPositions: FloatPositions;
+  /** Where the Dashboard window is, but not while it is maximized. */
+  dashboardPlace: Place | null;
+  /** "Size": 1 is 100%. */
+  uiSize: number;
   widgetThemeColor: "dark" | "light" | "pure-black";
   widgetOpacity: number;
   wallpaperPath: string | null;
@@ -172,6 +177,7 @@ export interface AppState {
   setWidgetPosition: (widget: string, pos: { x: number; y: number; width: number; height: number }) => void;
   setDisplayMode: (mode: "dashboard" | "floating") => void;
   setFloatPosition: (widget: WidgetName, pos: FloatPosition) => void;
+  setUiSize: (size: number) => void;
   setHighlightedNoteId: (noteId: string | null) => void;
   setWidgetThemeColor: (color: "dark" | "light" | "pure-black") => void;
   setWidgetOpacity: (opacity: number) => void;
@@ -352,6 +358,9 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         })),
       displayMode: "dashboard" as const,
       floatPositions: {},
+      dashboardPlace: null,
+      uiSize: 1,
+      setUiSize: (size) => set({ uiSize: size }),
       setDisplayMode: (mode) => { if (mode !== get().displayMode) set({ displayMode: mode, widgetsHidden: false, focusShrunk: false }); },
       setFloatPosition: (widget, pos) =>
         set((s) => ({ floatPositions: { ...s.floatPositions, [widget]: { ...s.floatPositions[widget], ...pos } } })),
@@ -777,6 +786,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         widgetPositions: state.widgetPositions,
         displayMode: state.displayMode,
         floatPositions: state.floatPositions,
+        dashboardPlace: state.dashboardPlace,
+        uiSize: state.uiSize,
         widgetThemeColor: state.widgetThemeColor,
         widgetOpacity: state.widgetOpacity,
         wallpaperPath: state.wallpaperPath,

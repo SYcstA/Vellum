@@ -15,7 +15,7 @@ import { quitApp } from "./components/QuitModal";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useAppStore } from "./store/useAppStore";
-import { useWindowBoundaryGuard } from "./utils/window";
+import { placeDashboard, settleDashboard, useWindowBoundaryGuard } from "./utils/window";
 import { tidyLayout } from "./utils/layout";
 import { DEFAULT_GHOST_SHORTCUT, LEGACY_GHOST_SHORTCUT } from "./utils/shortcut";
 import { initSchema, markSeeded } from "./store/db";
@@ -104,14 +104,11 @@ function App() {
         // hidden window pre-show on some platforms). If both are null, skip
         // resize but still flip the flag so we don't retry forever.
         const monitor = (await currentMonitor()) ?? (await primaryMonitor());
-        // Widgets are laid out for the size the window is about to get.
-        let size = { width: window.innerWidth, height: window.innerHeight };
         if (monitor) {
           const w = Math.floor(monitor.workArea.size.width * 0.95);
           const h = Math.floor(monitor.workArea.size.height * 0.95);
           await appWindow.setSize(new PhysicalSize(w, h));
           await appWindow.center();
-          size = { width: Math.floor(w / monitor.scaleFactor), height: Math.floor(h / monitor.scaleFactor) };
           // tauri-plugin-window-state only auto-tracks USER drag/resize events.
           // Programmatic setSize/center never reach its listener, so the 95%
           // ratio would vanish on next launch. Flush to disk explicitly.
@@ -121,12 +118,15 @@ function App() {
             console.error("saveWindowState (first launch) failed:", err);
           }
         }
-        for (const [name, pos] of Object.entries(tidyLayout(size.width, size.height))) setWidgetPosition(name, pos);
+        await settleDashboard();
+        const { width, height } = useAppStore.getState().dashboardPlace ?? { width: window.innerWidth, height: window.innerHeight };
+        for (const [name, pos] of Object.entries(tidyLayout(Math.floor(width), Math.floor(height)))) setWidgetPosition(name, pos);
         localStorage.setItem("vellum_first_open", "false");
       } else {
         // Subsequent launches: give tauri-plugin-window-state a tick to apply
         // the restored POSITION+SIZE before show() to avoid a default-size flash.
         await new Promise((r) => setTimeout(r, 50));
+        await placeDashboard();
       }
 
       // Floating mode: the widget windows show instead (see utils/floatWindows.ts).

@@ -13,6 +13,7 @@ import { exportBackup, pickBackup, importBackup } from "../store/backupIO";
 import type { BackupV1 } from "../store/backup";
 import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
 import { tidyLayout } from "../utils/layout";
+import { SIZES } from "../utils/zoom";
 import WidgetFrame, { isFloating } from "./WidgetFrame";
 
 /**
@@ -124,6 +125,8 @@ function SettingsWidget() {
   const toggleSettings = useAppStore((s) => s.toggleSettings);
   const displayMode = useAppStore((s) => s.displayMode);
   const setDisplayMode = useAppStore((s) => s.setDisplayMode);
+  const uiSize = useAppStore((s) => s.uiSize);
+  const setUiSize = useAppStore((s) => s.setUiSize);
   const resetAllData = useAppStore((s) => s.resetAllData);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const setWidgetThemeColor = useAppStore((s) => s.setWidgetThemeColor);
@@ -315,6 +318,18 @@ function SettingsWidget() {
                   <button key={mode} aria-pressed={displayMode === mode} onClick={() => setDisplayMode(mode)}
                     className={`${choice(displayMode === mode)} outline-none focus-visible:ring-2 focus-visible:ring-indigo-400`}>
                     {mode === "dashboard" ? "Dashboard" : "Floating"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {/* Size */}
+            <div>
+              <p className={`text-xs ${textSecondary} mb-2`}>Size</p>
+              <div className="flex gap-1" role="group" aria-label="Size">
+                {SIZES.map((size) => (
+                  <button key={size} aria-pressed={uiSize === size} onClick={() => setUiSize(size)}
+                    className={`${choice(uiSize === size)} !px-0 outline-none focus-visible:ring-2 focus-visible:ring-indigo-400`}>
+                    {size}x
                   </button>
                 ))}
               </div>
