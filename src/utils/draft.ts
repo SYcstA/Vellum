@@ -1,3 +1,8 @@
+import { fromMain } from "../store/shared";
+
+/** Saves what is typed but not stored yet, of every window. Quitting waits for them. */
+export const unsaved = fromMain("unsaved", () => new Set<() => unknown>());
+
 /** Autosave for the unsaved "New Note" form, so a crash or closed widget loses nothing. */
 const KEY = "vellum_note_draft";
 

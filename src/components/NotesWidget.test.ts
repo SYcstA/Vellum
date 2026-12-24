@@ -2,10 +2,15 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAppStore } from "../store/useAppStore";
+import { loadDraft } from "../utils/draft";
 import NotesWidget from "./NotesWidget";
+import { quitApp } from "./QuitModal";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const type = vi.hoisted(() => ({ body: (_html: string) => {} }));
+const invoke = vi.hoisted(() => vi.fn(async (_cmd: string) => null));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/plugin-window-state", () => ({ saveWindowState: vi.fn(async () => {}), StateFlags: {} }));
 vi.mock("./RichTextEditor", () => ({ default: ({ onChange }: { onChange: (html: string) => void }) => { type.body = onChange; return "editor"; } }));
 vi.mock("./WidgetFrame", () => ({ default: ({ children }: { children: unknown }) => children }));
 
@@ -66,4 +71,28 @@ it("drops the text of a deleted note", async () => {
   await act(async () => useAppStore.setState({ notes: [{ id: "n2", title: "Two", text: "b" }], highlightedNoteId: null }));
   vi.advanceTimersByTime(600);
   expect(saveNoteContent).not.toHaveBeenCalled();
+});
+
+it.each([[0, "typed"], [600, "being saved"]])("quits only after the text is stored: %i ms after the last key it is %s", async (ms) => {
+  let stored = () => {};
+  saveNoteContent.mockImplementationOnce(() => new Promise<void>((resolve) => { stored = resolve; }));
+  act(() => type.body("<p>x</p>"));
+  vi.advanceTimersByTime(ms);
+  const quit = quitApp();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(saveNoteContent.mock.calls).toEqual([[1, "<p>x</p>"]]);
+  expect(invoke).not.toHaveBeenCalled();
+  stored();
+  await quit;
+  expect(invoke.mock.calls).toEqual([["kill_app"]]);
+});
+
+it("keeps the draft of a new note typed right before quitting", async () => {
+  localStorage.clear();
+  act(() => useAppStore.setState({ pendingNoteAction: "new" }));
+  const text = host.querySelector("textarea")!;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(text, "draft");
+  act(() => { text.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => quitApp());
+  expect(loadDraft()).toEqual({ title: "", content: "draft" });
 });

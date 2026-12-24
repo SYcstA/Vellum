@@ -207,14 +207,14 @@ pub fn run() {
                                     apply_ghost_mode(app, !ghost_on(app));
                                 }
                                 "quit" => {
-                                    // Drop the menu-item mutex guard BEFORE the
-                                    // blocking save + exit so a panic in save
-                                    // can't poison the mutex.
-                                    drop(toggle);
-                                    let _ = app.save_window_state(
-                                        StateFlags::POSITION | StateFlags::SIZE,
-                                    );
-                                    std::process::exit(0);
+                                    // The page stores what is still being typed, then
+                                    // calls kill_app. Quit without it if it can't.
+                                    let _ = app.emit_to("main", "quit", ());
+                                    let app = app.clone();
+                                    std::thread::spawn(move || {
+                                        std::thread::sleep(std::time::Duration::from_secs(2));
+                                        kill_app(app);
+                                    });
                                 }
                                 _ => {}
                             }

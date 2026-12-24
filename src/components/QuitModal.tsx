@@ -4,10 +4,12 @@ import { saveWindowState, StateFlags } from "@tauri-apps/plugin-window-state";
 import { useAppStore } from "../store/useAppStore";
 import { glassStyle } from "../utils/glass";
 import { fromMain } from "../store/shared";
+import { unsaved } from "../utils/draft";
 
 /** Runs in the main window, also when a floating dock asks: only there may window state be saved. */
 export const quitApp = fromMain("quitApp", () => async () => {
   try {
+    await Promise.allSettled([...unsaved].map(async (save) => save()));
     // Flush window-state BEFORE process exit. kill_app is a hard std::process::exit(0)
     // that bypasses the plugin's normal CloseRequested save hook, so without this
     // explicit save the next launch wouldn't remember the last size/position.

@@ -7,7 +7,7 @@ import ConfirmModal from "./ConfirmModal";
 const RichTextEditor = lazy(() => import("./RichTextEditor"));
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
-import { loadDraft, saveDraft, clearDraft } from "../utils/draft";
+import { loadDraft, saveDraft, clearDraft, unsaved } from "../utils/draft";
 import WidgetFrame from "./WidgetFrame";
 
 function NotesWidget() {
@@ -49,6 +49,8 @@ function NotesWidget() {
   const [epoch] = useState(() => useAppStore.getState().dataEpoch);
   /** Typed, but not saved yet. */
   const pendingRef = useRef<{ noteId: string; html: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+
+  const savingRef = useRef<Promise<void>>(undefined);
 
   const highlightRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -93,19 +95,18 @@ function NotesWidget() {
 
   const savePending = () => {
     const pending = pendingRef.current;
-    if (!pending) return;
+    if (!pending) return savingRef.current;
     clearTimeout(pending.timer);
     pendingRef.current = null;
     const { notes, dataEpoch } = useAppStore.getState();
-    if (dataEpoch === epoch && notes.some((n) => n.id === pending.noteId)) saveNoteContent(numericNoteId(pending.noteId), pending.html);
+    if (dataEpoch === epoch && notes.some((n) => n.id === pending.noteId)) savingRef.current = saveNoteContent(numericNoteId(pending.noteId), pending.html);
+    return savingRef.current;
   };
 
   useEffect(() => {
     savePending();
     if (selectedNote) setContentValue(noteContentToHtml(selectedNote.text));
   }, [selectedNote?.id]);
-
-  useEffect(() => savePending, []);
 
   const linkedTagsForNote = (noteId: string): string[] => {
     const taskIds = noteTaskLinks.filter((l) => l.noteId === noteId).map((l) => l.taskId);
@@ -172,13 +173,18 @@ function NotesWidget() {
     clearNoteAction();
   }, [pendingNoteAction]);
 
-  // The debounce below is cancelled when the widget closes; flush once on unmount
-  // so the last keystrokes survive. (After Save/Discard addingNote is false: no-op.)
+  // Both debounces (note, draft) are cut short when the widget closes or the app quits;
+  // save then, so the last keystrokes survive. (After Save/Discard addingNote is false: no-op.)
   const draftRef = useRef({ adding: addingNote, title: newNoteTitle, content: newNoteContent });
   draftRef.current = { adding: addingNote, title: newNoteTitle, content: newNoteContent };
-  useEffect(() => () => {
-    const d = draftRef.current;
-    if (d.adding) saveDraft({ title: d.title, content: d.content });
+  useEffect(() => {
+    const save = () => {
+      const d = draftRef.current;
+      if (d.adding) saveDraft({ title: d.title, content: d.content });
+      return savePending();
+    };
+    unsaved.add(save);
+    return () => { unsaved.delete(save); void save(); };
   }, []);
 
   // Debounced autosave while the New Note form is open.

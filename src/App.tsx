@@ -11,7 +11,9 @@ import FocusWidget from "./components/FocusWidget";
 import SoundWidget from "./components/SoundWidget";
 import SettingsWidget from "./components/SettingsWidget";
 import WindowControls from "./components/WindowControls";
+import { quitApp } from "./components/QuitModal";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useAppStore } from "./store/useAppStore";
 import { useWindowBoundaryGuard } from "./utils/window";
 import { tidyLayout } from "./utils/layout";
@@ -55,6 +57,11 @@ function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = widgetThemeColor === "light" ? "light" : "dark";
   }, [widgetThemeColor]);
+
+  useEffect(() => {
+    const unlisten = listen("quit", quitApp); // from the tray menu
+    return () => { void unlisten.then((un) => un()); };
+  }, []);
 
   useEffect(() => {
     async function boot() {
