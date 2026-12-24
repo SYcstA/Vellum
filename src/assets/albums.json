@@ -535,15 +535,6 @@
         "source": "https://archive.org/details/mt022"
       },
       {
-        "title": "Contemplation",
-        "artist": "Softspace",
-        "file": "deep-focus-contemplation.m4a",
-        "bytes": 3533595,
-        "sha256": "3d91b0948125db30b1329f8de6fa7b6c63ace36a61242bf2f4ae7613e3606bf9",
-        "licence": "CC BY 2.5",
-        "source": "https://archive.org/details/mt007"
-      },
-      {
         "title": "Cylinder Nine",
         "artist": "Chris Zabriskie",
         "file": "deep-focus-cylinder-nine.m4a",
@@ -553,15 +544,6 @@
         "source": "https://archive.org/details/Cylinders-15736"
       },
       {
-        "title": "Observatory One",
-        "artist": "Softspace",
-        "file": "deep-focus-observatory-one.m4a",
-        "bytes": 8281285,
-        "sha256": "aebdc1402fd12f405f15cb3a768831fae5a12624c3a0e9142a708503979a93b8",
-        "licence": "CC BY 2.5",
-        "source": "https://archive.org/details/mt007"
-      },
-      {
         "title": "Cylinder Five",
         "artist": "Chris Zabriskie",
         "file": "deep-focus-cylinder-five.m4a",
@@ -569,15 +551,6 @@
         "sha256": "2b05ddda4ef1c1f11a6b97d95127d48e2ebdabfe6426442001e9f3e912c7cc24",
         "licence": "CC BY 4.0",
         "source": "https://archive.org/details/Cylinders-15736"
-      },
-      {
-        "title": "Wisps of Whorls",
-        "artist": "Kevin MacLeod",
-        "file": "deep-focus-wisps-of-whorls.m4a",
-        "bytes": 13844228,
-        "sha256": "0acee5f1a4396465f13aa69d34cf2b22f46566d12d91cf60ee0dffbb617465b0",
-        "licence": "CC BY 4.0",
-        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200082"
       }
     ]
   },
@@ -666,15 +639,6 @@
         "sha256": "acfa418c5b4ffe8eaf75384b3ad31c3b9cbe1602fd0b9bb8c2d469b4cb5dfc8d",
         "licence": "CC0",
         "source": "https://archive.org/details/bach-well-tempered-clavier-book-1"
-      },
-      {
-        "title": "Three Gnossiennes",
-        "artist": "Rafi Simcha (piano); composer Erik Satie",
-        "file": "quiet-piano-three-gnossiennes-single-file.m4a",
-        "bytes": 9926059,
-        "sha256": "36400ae5abd694d366c201758833778be2f0c63c054a9a20f7d486700b7f7d2a",
-        "licence": "CC BY 3.0",
-        "source": "https://archive.org/details/ThreeGnossiennesErikSatie"
       }
     ]
   },
@@ -962,15 +926,6 @@
         "file": "piano-goldberg-variations-variation-13.m4a",
         "bytes": 4116232,
         "sha256": "4257faa98cb14541c7ed4bbd531a91dbcd8524483e459ba199c84c42d96e7a1a",
-        "licence": "CC0",
-        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
-      },
-      {
-        "title": "Goldberg Variations: Variation 25",
-        "artist": "Kimiko Ishizaka; composer J.S. Bach",
-        "file": "piano-goldberg-variations-variation-25.m4a",
-        "bytes": 9030271,
-        "sha256": "bec80672fbeb28cea89c513d2bebfba80588ef90ea3fa702cc5fc40de123df4f",
         "licence": "CC0",
         "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
       },

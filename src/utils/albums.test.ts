@@ -38,7 +38,7 @@ describe("FREE_ALBUMS", () => {
 
   it("names the composer of classical pieces and keeps notes out of titles", () => {
     const classical = tracks.filter((t) => /Goldberg|Nocturne|Prelude|Gnossienne|Gymnopedie|Clair de lune/.test(t.title));
-    expect(classical).toHaveLength(17);
+    expect(classical).toHaveLength(15);
     expect(classical.filter((t) => !/; composer (J\.S\. Bach|Frédéric Chopin|Erik Satie|Claude Debussy)$/.test(t.artist))).toEqual([]);
     expect(FREE_ALBUMS.find((a) => a.id === "piano")?.artist).toBe("Kimiko Ishizaka, Musopen");
     expect(tracks.filter((t) => t.title.includes("single file"))).toEqual([]);

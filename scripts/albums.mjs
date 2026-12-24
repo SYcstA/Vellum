@@ -6,7 +6,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Songs to leave out, by file name without ".m4a". */
-const SKIP = [];
+const SKIP = ["deep-focus-contemplation"]; // has dialogue
+const MAX_SECONDS = 7 * 60;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const work = join(root, "..", "Vellum-work");
@@ -36,7 +37,7 @@ for (const s of songs) {
   once(files, file, "file name");
   once(titles, `${s.album}/${s.title.replace(/[<>:"/\\|?*]/g, "_")}`, "title");
   if (!unused.delete(file)) fail(`No file for: ${file}`);
-  if (skip.delete(name)) continue;
+  if (skip.delete(name) || !(s.sec <= MAX_SECONDS)) continue;
   // A note in brackets ("composition public domain", where two pages differ) is not part of the licence.
   const licence = /^(CC0(?: 1\.0)?|CC BY (?:2\.5|3\.0|4\.0))(?: \(.*\))?$/.exec(s.licence)?.[1].replace("CC0 1.0", "CC0") ?? fail(`Unknown licence of ${file}: ${s.licence}`);
   if (!s.title || !s.artist || !/^https:\/\/\S+$/.test(s.source)) fail(`Title, artist or source missing: ${file}`);
