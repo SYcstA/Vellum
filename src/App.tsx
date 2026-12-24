@@ -94,10 +94,17 @@ function App() {
   // the persisted POSITION+SIZE, so no resizing here.
   useEffect(() => {
     const initApp = async () => {
-      // Started by the scheduled reminder task: stay hidden, the hook shows the toast.
-      try { if (await invoke<boolean>("launched_for_reminder")) return; } catch { /* not in Tauri */ }
       const appWindow = getCurrentWindow();
       const isFirstOpen = !localStorage.getItem("vellum_first_open");
+      if (!isFirstOpen) {
+        // Subsequent launches: give tauri-plugin-window-state a tick to apply
+        // the restored POSITION+SIZE before show() to avoid a default-size flash.
+        await new Promise((r) => setTimeout(r, 50));
+        await placeDashboard();
+      }
+      // Started by the scheduled reminder task: stay hidden, the hook shows the toast.
+      // A second launch shows this window as it is, so it has its place by now.
+      try { if (await invoke<boolean>("launched_for_reminder")) return; } catch { /* not in Tauri */ }
 
       if (isFirstOpen) {
         // Fall back to primaryMonitor if currentMonitor is unknown (rare:
@@ -122,11 +129,6 @@ function App() {
         const { width, height } = useAppStore.getState().dashboardPlace ?? { width: window.innerWidth, height: window.innerHeight };
         for (const [name, pos] of Object.entries(tidyLayout(Math.floor(width), Math.floor(height)))) setWidgetPosition(name, pos);
         localStorage.setItem("vellum_first_open", "false");
-      } else {
-        // Subsequent launches: give tauri-plugin-window-state a tick to apply
-        // the restored POSITION+SIZE before show() to avoid a default-size flash.
-        await new Promise((r) => setTimeout(r, 50));
-        await placeDashboard();
       }
 
       // Floating mode: the widget windows show instead (see utils/floatWindows.ts).
