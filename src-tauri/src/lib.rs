@@ -12,6 +12,8 @@ use tauri::{
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
+mod albums;
+
 struct ToggleMenuItem(Mutex<MenuItem<Wry>>);
 struct GhostMenuItem(Mutex<MenuItem<Wry>>);
 struct GhostState(Mutex<bool>);
@@ -21,6 +23,8 @@ struct Floating(AtomicBool);
 /// True when this process was started by the Windows scheduled task (`--reminder`):
 /// it should stay hidden, show the deadline toast and exit.
 struct ReminderLaunch(bool);
+/// Passed by Windows when it starts Vellum at sign-in: wait in the tray.
+const AUTOSTART: &str = "--autostart";
 /// Set when the user opens Vellum normally while a hidden `--reminder` process is
 /// still alive (it holds the single-instance lock, so the launch is forwarded to
 /// it and its window is shown). The pending auto-exit must then be skipped.
@@ -54,6 +58,10 @@ pub fn run() {
         // reminder-only process must not quit it a moment later.
         if let Some(state) = app.try_state::<ReminderExitCancelled>() {
             state.0.store(true, Ordering::SeqCst);
+        }
+        // Windows signing in after a reminder already started Vellum: stay in the tray.
+        if args.iter().any(|a| a == AUTOSTART) {
+            return;
         }
         if ask_floating(app, "show") {
             return;
@@ -95,7 +103,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec![]),
+            Some(vec![AUTOSTART]),
         ))
         // Persist size + position ONLY. Never restore MAXIMIZED/FULLSCREEN —
         // native maximize on a transparent+frameless window snaps back / crashes
@@ -135,12 +143,25 @@ pub fn run() {
                 MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&toggle_item, &ghost_item, &quit_item])?;
 
+            albums::remove_leftovers(app.handle());
+
             app.manage(ToggleMenuItem(Mutex::new(toggle_item.clone())));
             app.manage(GhostMenuItem(Mutex::new(ghost_item.clone())));
             app.manage(GhostState(Mutex::new(false)));
             app.manage(Floating(AtomicBool::new(false)));
             app.manage(ReminderLaunch(std::env::args().any(|a| a == "--reminder")));
             app.manage(ReminderExitCancelled(AtomicBool::new(false)));
+
+            // Turned on before v0.4: write the entry again, now with AUTOSTART. Not in
+            // debug builds, they would point the user's sign-in at a test copy.
+            #[cfg(not(debug_assertions))]
+            {
+                use tauri_plugin_autostart::ManagerExt;
+                let autostart = app.autolaunch();
+                if autostart.is_enabled().unwrap_or(false) {
+                    let _ = autostart.enable();
+                }
+            }
             app.manage(GhostShortcut(Mutex::new(Some(ghost_default))));
 
             // Clear any zombie registrations from hot-reloads, then register the
@@ -251,9 +272,14 @@ pub fn run() {
             hide_widgets,
             close_widgets,
             launched_for_reminder,
+            launched_at_sign_in,
             set_reminder_task,
             set_focus_alarm,
-            list_audio
+            list_audio,
+            albums::download_album,
+            albums::cancel_download,
+            albums::delete_album,
+            albums::album_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -591,6 +617,12 @@ fn launched_for_reminder(app: tauri::AppHandle) -> bool {
     app.try_state::<ReminderLaunch>().map(|r| r.0).unwrap_or(false)
 }
 
+/// Did Windows start this process at sign-in (so it should wait in the tray)?
+#[tauri::command]
+fn launched_at_sign_in() -> bool {
+    std::env::args().any(|a| a == AUTOSTART)
+}
+
 const REMINDER_TASK: &str = "Vellum Daily Reminder";
 
 /// "HH:mm" with a valid 24-hour clock value; guards everything written into the task XML.
@@ -806,10 +838,10 @@ mod tests {
     use std::path::PathBuf;
 
     /// A folder of its own per test, removed again on drop.
-    struct TempDir(PathBuf);
+    pub(crate) struct TempDir(pub(crate) PathBuf);
 
     impl TempDir {
-        fn new(tag: &str) -> Self {
+        pub(crate) fn new(tag: &str) -> Self {
             let nanos = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
             let dir =
                 std::env::temp_dir().join(format!("vellum-{tag}-{}-{nanos}", std::process::id()));

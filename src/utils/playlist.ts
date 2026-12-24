@@ -1,18 +1,23 @@
-export function shuffleOrder(length: number, current: number, random: () => number = Math.random): number[] {
-  const playing = current >= 0 && current < length;
-  const rest = Array.from({ length }, (_, i) => i).filter((i) => i !== current);
-  for (let i = rest.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [rest[i], rest[j]] = [rest[j], rest[i]];
-  }
-  return playing ? [current, ...rest] : rest;
+/** The song of `queue` after (`by` 1) or before (-1) `now`, wrapping around. `now` itself may have left the queue. */
+export function neighbour(order: string[], queue: Set<string>, now: string, by: 1 | -1): string | undefined {
+  const live = order.filter((p) => p === now || queue.has(p));
+  const at = live.indexOf(now);
+  return live[((at < 0 && by < 0 ? 0 : at) + by + live.length) % live.length];
 }
 
-export function nextIndex(order: number[], current: number): number {
-  return order[(order.indexOf(current) + 1) % order.length] ?? -1;
-}
-
-export function prevIndex(order: number[], current: number): number {
-  const at = order.indexOf(current);
-  return order[(at > 0 ? at : order.length) - 1] ?? -1;
+/**
+ * Shuffle draws its songs one at a time, so the queue may change midway. `heard`
+ * is the round so far; it comes back with a new song added on the side `by`
+ * points to, unless there is a heard one to go to. Once all are heard it stays
+ * as it is, and the next round repeats it.
+ */
+export function draw(heard: string[], queue: Set<string>, now: string, by: 1 | -1, random: () => number = Math.random): string[] {
+  if (!heard.includes(now)) heard = [now];
+  const live = heard.filter((p) => p === now || queue.has(p));
+  if (live[by > 0 ? live.length - 1 : 0] !== now) return heard;
+  const had = new Set(heard);
+  const rest = [...queue].filter((p) => !had.has(p));
+  if (rest.length === 0) return heard;
+  const pick = rest[Math.floor(random() * rest.length)];
+  return by > 0 ? [...heard, pick] : [pick, ...heard];
 }

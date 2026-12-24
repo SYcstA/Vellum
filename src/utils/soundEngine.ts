@@ -47,13 +47,15 @@ export function onMusic(e: MusicEvents): void {
 
 /* ─── Ambient ─── */
 
-const FILES = import.meta.glob<string>("../assets/sounds/*.m4a", { eager: true, query: "?url", import: "default" });
-export const soundFile = (name: string): string => FILES[`../assets/sounds/${name}.m4a`];
+const FILES = import.meta.glob<string>("../assets/sounds/*.{ogg,m4a}", { eager: true, query: "?url", import: "default" });
+export const soundFile = (name: string): string => FILES[`../assets/sounds/${name}.ogg`] ?? FILES[`../assets/sounds/${name}.m4a`];
 
 const NOISE = new Set<string>(["white", "pink", "brown"] satisfies NoiseKind[]);
 const LOOP_FADE_S = 2;
 /** Volume changes glide, a hard cut clicks. */
 const GLIDE_S = 0.25;
+/** Long enough to cover the loading of another level. */
+const FADE_OUT_S = 1;
 type Loop = { level: number; gain: GainNode; source?: AudioBufferSourceNode };
 const loops = new Map<string, Loop>();
 let ctx: AudioContext | undefined;
@@ -77,13 +79,16 @@ function context(): AudioContext {
   return ctx;
 }
 
-async function loopBuffer(c: AudioContext, id: string): Promise<AudioBuffer> {
+/** null when `wanted` says no after the file is in: decoding is the heavy part. */
+async function loopBuffer(c: AudioContext, id: string, wanted: () => boolean): Promise<AudioBuffer | null> {
   let channels: Float32Array[];
   if (NOISE.has(id)) {
     // Left and right on their own, or it sits in the middle of the head.
     channels = [0, 1].map(() => noise(id as NoiseKind, c.sampleRate * 20));
   } else {
-    const recording = await c.decodeAudioData(await (await fetch(soundFile(id))).arrayBuffer());
+    const file = await (await fetch(soundFile(id))).arrayBuffer();
+    if (!wanted()) return null;
+    const recording = await c.decodeAudioData(file);
     channels = Array.from({ length: recording.numberOfChannels }, (_, i) => recording.getChannelData(i));
   }
   channels = channels.map((x) => loopChannel(x, LOOP_FADE_S * c.sampleRate));
@@ -99,10 +104,10 @@ export function setAmbient(id: string, level: number): void {
   const c = context();
   if (level === 0) {
     loops.delete(id);
-    loop!.gain.gain.setTargetAtTime(0, c.currentTime, GLIDE_S / 3);
-    loop!.source?.stop(c.currentTime + GLIDE_S * 2);
+    loop!.gain.gain.setTargetAtTime(0, c.currentTime, FADE_OUT_S / 4);
+    loop!.source?.stop(c.currentTime + FADE_OUT_S);
     // An idle context keeps the sound card, and so the laptop, awake.
-    setTimeout(() => { if (loops.size === 0) void c.suspend(); }, GLIDE_S * 3000);
+    setTimeout(() => { if (loops.size === 0) void c.suspend(); }, FADE_OUT_S * 1500);
     return;
   }
   void c.resume();
@@ -115,8 +120,9 @@ export function setAmbient(id: string, level: number): void {
   started.gain.gain.value = 0;
   started.gain.connect(master);
   loops.set(id, started);
-  loopBuffer(c, id).then((buffer) => {
-    if (loops.get(id) !== started) return; // turned off while loading
+  const wanted = () => loops.get(id) === started; // not turned off while loading
+  loopBuffer(c, id, wanted).then((buffer) => {
+    if (!buffer || !wanted()) return;
     const source = c.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
@@ -125,7 +131,7 @@ export function setAmbient(id: string, level: number): void {
     started.source = source;
     started.gain.gain.setTargetAtTime(loudness(started.level), c.currentTime, GLIDE_S / 3);
   }).catch((err) => {
-    if (loops.get(id) === started) loops.delete(id);
+    if (wanted()) loops.delete(id);
     console.error(`Ambient sound "${id}" failed:`, err);
   });
 }

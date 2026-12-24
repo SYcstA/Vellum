@@ -1,31 +1,29 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { nextIndex, prevIndex, shuffleOrder } from "../utils/playlist";
+import { AMBIENT } from "../utils/ambientSounds";
+import { draw, neighbour } from "../utils/playlist";
 import * as engine from "../utils/soundEngine";
 import { shared } from "./shared";
 
 const KEY = "vellum_sound";
 const DEFAULT_VOLUME = 0.6;
+/** Stands in for a path in `checked`. */
+export const FAVORITES = "favorites";
+const NOTHING = "No checked songs to play";
 
 export type Track = { name: string; path: string };
 export type Album = { name: string; path: string; tracks: Track[] };
-export const AMBIENT = [
-  { id: "rain", name: "Rain" },
-  { id: "storm", name: "Storm" },
-  { id: "waves", name: "Waves" },
-  { id: "wind", name: "Wind" },
-  { id: "fire", name: "Fireplace" },
-  { id: "cafe", name: "Cafe" },
-  { id: "birds", name: "Birds" },
-  { id: "night", name: "Night" },
-  { id: "brown", name: "Brown noise" },
-] as const;
-export type AmbientId = (typeof AMBIENT)[number]["id"];
-type Ambient = Record<AmbientId, { on: boolean; volume: number }>;
+/** By sound id; `level` is an index into its levels. */
+type Ambient = Record<string, { on: boolean; volume: number; level: number }>;
 
 interface Saved {
   folders: string[];
-  albumPath: string | null;
+  /** Paths of the checked albums, and FAVORITES. */
+  checked: string[];
+  /** Paths of the unchecked songs. */
+  skipped: string[];
+  /** Paths of the favorite songs. */
+  starred: string[];
   trackPath: string | null;
   volume: number;
   shuffle: boolean;
@@ -49,7 +47,11 @@ interface SoundStore extends Saved {
   refresh: () => Promise<void>;
   addFolder: (folder: string) => Promise<void>;
   removeFolder: (folder: string) => Promise<void>;
-  selectAlbum: (path: string) => void;
+  toggleAlbum: (path: string) => void;
+  toggleSong: (path: string) => void;
+  toggleStar: (path: string) => void;
+  /** Plays this album and no other. */
+  playAlbum: (path: string) => void;
   selectTrack: (path: string) => void;
   play: () => void;
   pause: () => void;
@@ -59,7 +61,8 @@ interface SoundStore extends Saved {
   setVolume: (volume: number) => void;
   setShuffle: (on: boolean) => void;
   setOnlyFocus: (on: boolean) => void;
-  setAmbient: (id: AmbientId, on: boolean, volume?: number) => void;
+  setAmbient: (id: string, on: boolean, volume?: number) => void;
+  setAmbientLevel: (id: string, level: number) => void;
   /** Called when a focus session starts, pauses, resumes or ends. */
   setFocusing: (focusing: boolean) => void;
 }
@@ -68,83 +71,117 @@ interface SoundStore extends Saved {
 const inside = (folder: string, path: string | null) =>
   path !== null && (path === folder || path.startsWith(folder.replace(/\\?$/, "\\")));
 
+const unique = (tracks: Track[]) => [...new Map(tracks.map((t) => [t.path, t])).values()];
+/* These three build new arrays: call them in render, not as a store selector. */
+/** The albums as listed, Favorites first (without tracks when there are none). */
+export const albumList = ({ albums, starred }: Pick<SoundStore, "albums" | "starred">): Album[] =>
+  [{ name: "Favorites", path: FAVORITES, tracks: unique(albums.flatMap((a) => a.tracks)).filter((t) => starred.includes(t.path)) }, ...albums];
+/** The songs of the checked albums, each once, unchecked songs included. */
+export const songList = (s: Pick<SoundStore, "albums" | "starred" | "checked">): Track[] =>
+  unique(albumList(s).filter((a) => s.checked.includes(a.path)).flatMap((a) => a.tracks));
+/** The song in the player; it may have left the list. */
+export const currentSong = ({ albums, trackPath }: Pick<SoundStore, "albums" | "trackPath">): Track | undefined =>
+  albums.flatMap((a) => a.tracks).find((t) => t.path === trackPath);
+
 function load(): Saved {
   let s: Record<string, any> = {};
   try { s = JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {}; } catch { /* use defaults */ }
   const volume = (v: unknown) => (typeof v === "number" && v >= 0 && v <= 1 ? v : DEFAULT_VOLUME);
-  const path = (v: unknown) => (typeof v === "string" ? v : null);
+  const paths = (v: unknown): string[] => (Array.isArray(v) ? v.filter((p) => typeof p === "string") : []);
   // Vellum never makes a sound just because it was opened. With "Only while
   // focusing" the choice is kept, it waits for the next session.
   const onlyFocus = s.onlyFocus === true;
   return {
-    folders: Array.isArray(s.folders) ? s.folders.filter((f: unknown) => typeof f === "string") : [],
-    albumPath: path(s.albumPath),
-    trackPath: path(s.trackPath),
+    folders: paths(s.folders),
+    checked: paths(s.checked ?? [s.albumPath]), // there used to be one chosen album
+    skipped: paths(s.skipped),
+    starred: paths(s.starred),
+    trackPath: typeof s.trackPath === "string" ? s.trackPath : null,
     volume: volume(s.volume),
     shuffle: s.shuffle === true,
     onlyFocus,
     playing: onlyFocus && s.playing === true,
-    ambient: Object.fromEntries(AMBIENT.map(({ id }) => {
+    ambient: Object.fromEntries(AMBIENT.map(({ id, levels, usual }) => {
       const a = s.ambient?.[id];
-      return [id, { on: onlyFocus && a?.on === true, volume: volume(a?.volume) }];
-    })) as Ambient,
+      return [id, { on: onlyFocus && a?.on === true, volume: volume(a?.volume), level: levels[a?.level] && Number.isInteger(a.level) ? a.level : usual }];
+    })),
   };
 }
 
 export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()((set, get) => {
-  let order: number[] = [];
-  /** Broken files in a row; a whole album of them stops the player. */
-  let failures = 0;
+  /** Every song in list order; with shuffle, the round so far. */
+  let order: string[] = [];
+  /** Songs that failed since one last played; a whole queue of them stops the player. */
+  const broken = new Set<string>();
   let loaded: string | null = null;
   let focusing = false;
+  let scanned = false;
 
   const save = () => {
-    const { folders, albumPath, trackPath, volume, shuffle, onlyFocus, ambient, playing } = get();
-    const saved: Saved = { folders, albumPath, trackPath, volume, shuffle, onlyFocus, ambient, playing };
+    const { folders, checked, skipped, starred, trackPath, volume, shuffle, onlyFocus, ambient, playing } = get();
+    const saved: Saved = { folders, checked, skipped, starred, trackPath, volume, shuffle, onlyFocus, ambient, playing };
     try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* best-effort */ }
   };
-  const album = () => get().albums.find((a) => a.path === get().albumPath);
-  const index = () => album()?.tracks.findIndex((t) => t.path === get().trackPath) ?? -1;
+  const queue = () => new Set(songList(get()).map((t) => t.path).filter((p) => !get().skipped.includes(p)));
   const reorder = () => {
-    const n = album()?.tracks.length ?? 0;
-    order = get().shuffle ? shuffleOrder(n, index()) : Array.from({ length: n }, (_, i) => i);
+    const { shuffle, checked } = get();
+    const listed = albumList(get()).filter((a) => a.path !== FAVORITES || checked.includes(FAVORITES));
+    order = shuffle ? [] : unique(listed.flatMap((a) => a.tracks)).map((t) => t.path);
   };
   /** Bring the speakers in line with the state. */
   const sync = () => {
     const { playing, musicOpen, ambientOpen, ambient, trackPath } = get();
+    const song = currentSong(get());
     // The file is always the shown one, also while paused: its length and Seek must be right.
     if (loaded !== trackPath) {
       loaded = trackPath;
       set({ position: 0, length: 0 });
-      if (index() >= 0) engine.music.load(trackPath!, album()!.tracks[index()].name);
+      if (song) engine.music.load(song.path, song.name);
     }
-    if (playing && musicOpen && index() >= 0) {
+    if (playing && musicOpen && song) {
       engine.music.play();
     } else {
       engine.music.pause();
     }
-    for (const { id } of AMBIENT) engine.setAmbient(id, ambientOpen && ambient[id].on ? ambient[id].volume : 0);
+    for (const { id, levels } of AMBIENT) {
+      const { on, volume, level } = ambient[id];
+      levels.forEach(({ file }, i) => engine.setAmbient(file, ambientOpen && on && i === level ? volume : 0));
+    }
   };
   const apply = (change: Partial<SoundStore>) => { set(change); save(); sync(); };
-  const step = (pick: typeof nextIndex) => {
-    const track = album()?.tracks[pick(order, index())];
-    if (!track) return;
-    loaded = null; // also restarts an album of one track
-    apply({ trackPath: track.path });
+  /** The song to go to from the current one, null when no song is checked. */
+  const following = (by: 1 | -1) => {
+    const now = get().trackPath ?? "", songs = queue();
+    if (songs.size === 0) return null;
+    if (get().shuffle) order = draw(order, songs, now, by);
+    else if (songs.has(now)) reorder(); // a song that left the queue goes on from its old place
+    return neighbour(order, songs, now, by) ?? null;
   };
-  /** Point at something that exists, keeping the current choice when it does. */
+  /** Follow a change of the lists, and never cut a song that has begun. */
   const settle = () => {
-    const { albums, albumPath, trackPath, missing } = get();
-    const chosen = albums.find((a) => a.path === albumPath);
-    // A missing folder may come back, so its album stays chosen.
-    if (!chosen && !missing.some((folder) => inside(folder, albumPath))) {
-      set({ albumPath: albums[0]?.path ?? null, trackPath: albums[0]?.tracks[0].path ?? null });
-    } else if (chosen && !chosen.tracks.some((t) => t.path === trackPath)) {
-      set({ trackPath: chosen.tracks[0].path });
+    const { checked, missing, trackPath, playing, musicOpen, position } = get();
+    if (missing.length === 0 && albumList(get())[0].tracks.length === 0) set({ checked: checked.filter((p) => p !== FAVORITES) });
+    const begun = currentSong(get()) && (position > 0 || (playing && musicOpen));
+    if (!begun && !queue().has(trackPath ?? "")) {
+      const next = following(1);
+      if (next) set({ trackPath: next });
+      else if (!missing.some((folder) => inside(folder, trackPath))) set({ trackPath: null, playing: false });
     }
-    reorder();
     save();
     sync();
+  };
+  const step = (by: 1 | -1) => {
+    const next = following(by);
+    loaded = null; // also restarts a queue of one song
+    if (next) return apply({ trackPath: next });
+    set({ playing: false, position: 0, length: 0, error: NOTHING });
+    settle();
+  };
+  const start = (trackPath: string | null) => { broken.clear(); set({ trackPath }); reorder(); get().play(); };
+  const toggle = (list: "checked" | "skipped" | "starred") => (path: string) => {
+    const paths = get()[list];
+    set({ [list]: paths.includes(path) ? paths.filter((p) => p !== path) : [...paths, path], error: "" });
+    settle();
   };
 
   engine.onMusic({
@@ -152,19 +189,21 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
     pause: () => get().pause(),
     next: () => get().next(),
     prev: () => get().prev(),
-    started: () => { failures = 0; if (get().error) set({ error: "" }); },
-    ended: () => step(nextIndex),
+    started: () => { broken.clear(); if (get().error) set({ error: "" }); },
+    ended: () => step(1),
     failed: () => {
       loaded = null; // so that Play tries it again
       if (!get().playing) return;
-      if (++failures >= (album()?.tracks.length ?? 0)) {
-        failures = 0;
+      broken.add(get().trackPath!);
+      if ([...queue()].every((p) => broken.has(p))) {
+        broken.clear();
         apply({ playing: false, error: "None of these files can be played" });
       } else {
-        step(nextIndex);
+        step(1);
       }
     },
-    time: (position, length) => set({ position, length }),
+    // Pausing reports once more, also when the song has just left the player.
+    time: (position, length) => { if (currentSong(get())) set({ position, length }); },
   });
   engine.music.setVolume(load().volume);
 
@@ -182,15 +221,20 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
       }
       // The list changed during a slow scan; whoever changed it scans again.
       if (get().folders !== folders) return;
-      set({ albums: [...albums.values()], missing });
+      scanned = true;
+      // A missing folder may come back, so its albums stay checked.
+      const checked = get().checked.filter((p) => p === FAVORITES || albums.has(p) || missing.some((folder) => inside(folder, p)));
+      set({ albums: [...albums.values()], missing, checked });
+      if (!get().shuffle) reorder();
       settle();
     },
     addFolder: async (folder) => {
-      if (get().folders.includes(folder)) return;
       try {
         const found = await invoke<Album[]>("list_audio", { folder });
         if (found.length === 0) { set({ error: "No audio files in this folder" }); return; }
-        set({ folders: [...get().folders, folder], error: "" });
+        const { folders, checked } = get();
+        // One that is listed already may have been missing: only a new scan finds it again.
+        set({ folders: folders.includes(folder) ? folders : [...folders, folder], checked: checked.length ? checked : [found[0].path], error: "" });
         await get().refresh();
       } catch (err) {
         set({ error: String(err) });
@@ -198,31 +242,30 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
     },
     removeFolder: async (folder) => {
       const folders = get().folders.filter((f) => f !== folder);
-      const { albumPath } = get();
-      if (inside(folder, albumPath) && !folders.some((f) => inside(f, albumPath))) apply({ playing: false });
+      const { trackPath } = get();
+      if (inside(folder, trackPath) && !folders.some((f) => inside(f, trackPath))) apply({ playing: false });
       set({ folders });
       await get().refresh();
     },
-    selectAlbum: (path) => {
-      failures = 0;
-      set({ albumPath: path, trackPath: get().albums.find((a) => a.path === path)?.tracks[0].path ?? null, error: "" });
-      reorder();
-      apply({});
-    },
-    selectTrack: (path) => { failures = 0; set({ trackPath: path }); reorder(); get().play(); },
-    play: () => apply({ playing: true, musicOpen: true, error: "" }),
+    toggleAlbum: toggle("checked"),
+    toggleSong: toggle("skipped"),
+    toggleStar: toggle("starred"),
+    playAlbum: (path) => { set({ checked: [path] }); start([...queue()][0] ?? null); },
+    selectTrack: start,
+    play: () => apply(currentSong(get()) || !scanned ? { playing: true, musicOpen: true, error: "" } : { playing: false, error: NOTHING }),
     pause: () => apply({ playing: false }),
-    next: () => step(nextIndex),
-    prev: () => step(prevIndex),
+    next: () => step(1),
+    prev: () => step(-1),
     seek: (seconds) => { set({ position: seconds }); engine.music.seek(seconds); },
     setVolume: (volume) => { set({ volume }); save(); engine.music.setVolume(volume); },
     setShuffle: (shuffle) => { set({ shuffle }); reorder(); save(); },
     setOnlyFocus: (onlyFocus) => apply({ onlyFocus, musicOpen: !onlyFocus || focusing, ambientOpen: !onlyFocus || focusing }),
     setAmbient: (id, on, volume) =>
       apply({
-        ambient: { ...get().ambient, [id]: { on, volume: volume ?? get().ambient[id].volume } },
+        ambient: { ...get().ambient, [id]: { ...get().ambient[id], on, ...(volume !== undefined && { volume }) } },
         ...(on && !get().ambient[id].on ? { ambientOpen: true } : {}),
       }),
+    setAmbientLevel: (id, level) => apply({ ambient: { ...get().ambient, [id]: { ...get().ambient[id], level } } }),
     setFocusing: (now) => {
       if (now === focusing) return;
       focusing = now;

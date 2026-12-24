@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AMBIENT } from "../utils/ambientSounds";
 import type { MusicEvents } from "../utils/soundEngine";
 
 const T = (name: string) => ({ name, path: `C:\\m\\${name}.mp3` });
@@ -25,9 +26,9 @@ vi.mock("../utils/soundEngine", () => engine);
 /** Fresh module = fresh app start. */
 async function launch() {
   vi.resetModules();
-  const store = (await import("./useSoundStore")).useSoundStore;
+  const { useSoundStore: store, albumList, songList } = await import("./useSoundStore");
   await store.getState().refresh();
-  return store;
+  return { getState: store.getState, list: () => albumList(store.getState()), songs: () => songList(store.getState()).map((t) => t.name) };
 }
 async function withMusic() {
   const s = await launch();
@@ -38,7 +39,8 @@ async function withMusic() {
 const last = <T,>(list: T[]): T | undefined => list[list.length - 1];
 const musicOn = () => (last(engine.music.play.mock.invocationCallOrder) ?? 0) > (last(engine.music.pause.mock.invocationCallOrder) ?? 0);
 const lastLoaded = () => last(engine.music.load.mock.calls)?.[0];
-const ambientOn = (id: string) => (last(engine.setAmbient.mock.calls.filter((c) => c[0] === id))?.[1] ?? 0) > 0;
+const fileOn = (file: string) => (last(engine.setAmbient.mock.calls.filter((c) => c[0] === file))?.[1] ?? 0) > 0;
+const ambientOn = (id: string) => AMBIENT.find((a) => a.id === id)!.levels.some((l) => fileOn(l.file));
 
 beforeEach(() => {
   localStorage.clear();
@@ -50,7 +52,7 @@ describe("albums", () => {
   it("a folder becomes its albums; the first is chosen but silent", async () => {
     const s = await withMusic();
     expect(s.getState().albums.map((a) => a.name)).toEqual(["Jazz", "Lo-Fi"]);
-    expect(s.getState()).toMatchObject({ albumPath: "C:\\m\\Jazz", trackPath: "C:\\m\\a.mp3" });
+    expect(s.getState()).toMatchObject({ checked: ["C:\\m\\Jazz"], trackPath: "C:\\m\\a.mp3" });
     expect(musicOn()).toBe(false);
   });
 
@@ -68,9 +70,9 @@ describe("albums", () => {
     await withMusic();
     disk = {};
     const s = await launch();
-    expect(s.getState()).toMatchObject({ folders: ["C:\\m"], albums: [], missing: ["C:\\m"], albumPath: "C:\\m\\Jazz" });
+    expect(s.getState()).toMatchObject({ folders: ["C:\\m"], albums: [], missing: ["C:\\m"], checked: ["C:\\m\\Jazz"] });
     await s.getState().removeFolder("C:\\m");
-    expect(s.getState()).toMatchObject({ folders: [], missing: [], albumPath: null, trackPath: null });
+    expect(s.getState()).toMatchObject({ folders: [], missing: [], checked: [], trackPath: null });
   });
 
   it("removing the folder that plays stops the music, and a new one doesn't start it again", async () => {
@@ -105,14 +107,14 @@ describe("albums", () => {
     let s = await withMusic();
     disk["N"] = [{ name: "N", path: "N", tracks: [T("n")] }];
     await s.getState().addFolder("N");
-    s.getState().selectAlbum(lofi.path);
+    s.getState().playAlbum(lofi.path);
     const m = disk["C:\\m"];
     delete disk["C:\\m"];
     s = await launch();
-    expect(s.getState().albumPath).toBe(lofi.path);
+    expect(s.getState().checked).toEqual([lofi.path]);
     disk["C:\\m"] = m;
     await s.getState().refresh();
-    expect(s.getState()).toMatchObject({ albumPath: lofi.path, trackPath: "C:\\m\\x.mp3", missing: [] });
+    expect(s.getState()).toMatchObject({ checked: [lofi.path], trackPath: "C:\\m\\x.mp3", missing: [] });
   });
 
   it("a folder removed during a scan stays removed", async () => {
@@ -125,10 +127,11 @@ describe("albums", () => {
     expect(s.getState().folders).toEqual(["N"]);
   });
 
-  it("choosing another album keeps playing, from its first track", async () => {
+  it("Play on one album plays only that one, from its first track", async () => {
     const s = await withMusic();
     s.getState().play();
-    s.getState().selectAlbum("C:\\m\\Lo-Fi");
+    s.getState().playAlbum("C:\\m\\Lo-Fi");
+    expect(s.getState().checked).toEqual([lofi.path]);
     expect(lastLoaded()).toBe("C:\\m\\x.mp3");
     expect(musicOn()).toBe(true);
   });
@@ -171,6 +174,300 @@ describe("tracks", () => {
   });
 });
 
+describe("the queue", () => {
+  const [a, b, c, x] = ["a", "b", "c", "x"].map((n) => T(n).path);
+  /** The songs that follow when each one plays to its end. */
+  const follow = (s: Awaited<ReturnType<typeof launch>>, n: number) =>
+    Array.from({ length: n }, () => { on.ended(); return s.getState().trackPath; });
+  const both = async () => { const s = await withMusic(); s.getState().toggleAlbum(lofi.path); return s; };
+
+  it("is the checked songs of all checked albums, in list order", async () => {
+    const s = await both();
+    s.getState().toggleSong(b);
+    s.getState().play();
+    expect(follow(s, 3)).toEqual([c, x, a]);
+    s.getState().prev();
+    expect(s.getState().trackPath).toBe(x);
+    s.getState().next(); s.getState().next();
+    expect(s.getState().trackPath).toBe(c);
+  });
+
+  it("follows the album list, not the order of checking", async () => {
+    const s = await withMusic();
+    s.getState().toggleAlbum(jazz.path);
+    s.getState().toggleAlbum(lofi.path);
+    s.getState().toggleAlbum(jazz.path);
+    s.getState().play();
+    expect([s.getState().trackPath, ...follow(s, 3)]).toEqual([x, a, b, c]);
+  });
+
+  it("still plays an unchecked song when it is clicked, then goes on after it", async () => {
+    const s = await both();
+    s.getState().toggleSong(b);
+    s.getState().selectTrack(b);
+    expect([lastLoaded(), musicOn()]).toEqual([b, true]);
+    expect(follow(s, 1)).toEqual([c]);
+  });
+
+  it("shuffle mixes the albums, each song once a round, and never an unchecked one", async () => {
+    const s = await both();
+    s.getState().toggleSong(b);
+    s.getState().setShuffle(true);
+    s.getState().play();
+    for (let i = 0; i < 20; i++) {
+      expect(new Set([s.getState().trackPath, ...follow(s, 2)])).toEqual(new Set([a, c, x]));
+      on.ended();
+    }
+  });
+
+  it("an album checked in the middle of a shuffle joins the same round", async () => {
+    for (let i = 0; i < 20; i++) {
+      const s = await withMusic();
+      s.getState().setShuffle(true);
+      s.getState().play();
+      const heard = [s.getState().trackPath, ...follow(s, 1)];
+      s.getState().toggleAlbum(lofi.path);
+      expect(new Set([...heard, ...follow(s, 2)])).toEqual(new Set([a, b, c, x]));
+      localStorage.clear();
+    }
+  });
+
+  it("shuffle goes back over what was heard", async () => {
+    const s = await both();
+    s.getState().setShuffle(true);
+    s.getState().play();
+    const [one, two] = follow(s, 2);
+    s.getState().prev();
+    expect(s.getState().trackPath).toBe(one);
+    s.getState().next();
+    expect(s.getState().trackPath).toBe(two);
+  });
+
+  it("checking and unchecking never touch the song that plays", async () => {
+    const s = await both();
+    s.getState().selectTrack(b);
+    on.time(30, 200);
+    vi.clearAllMocks();
+    s.getState().toggleSong(b);
+    s.getState().toggleAlbum(jazz.path);
+    s.getState().toggleAlbum(lofi.path);
+    s.getState().toggleStar(b);
+    expect(s.getState()).toMatchObject({ trackPath: b, playing: true, position: 30 });
+    expect([engine.music.load, engine.music.pause, engine.music.seek].map((f) => f.mock.calls.length)).toEqual([0, 0, 0]);
+    s.getState().toggleAlbum(lofi.path);
+    expect(follow(s, 1)).toEqual([x]);
+  });
+
+  it("unchecking a paused song lets it finish, one that has not started is passed over", async () => {
+    const s = await withMusic();
+    s.getState().toggleSong(a);
+    expect([s.getState().trackPath, musicOn()]).toEqual([b, false]);
+    s.getState().play();
+    on.time(30, 200);
+    s.getState().pause();
+    s.getState().toggleSong(b);
+    s.getState().play();
+    expect([s.getState().trackPath, musicOn()]).toEqual([b, true]);
+    expect(follow(s, 1)).toEqual([c]);
+  });
+
+  it.each(["songs", "album"])("Play says so when no %s are checked, and works again after a check", async (kind) => {
+    const s = await withMusic();
+    const flip = () => (kind === "album" ? s.getState().toggleAlbum(jazz.path) : [a, b, c].forEach((p) => s.getState().toggleSong(p)));
+    flip();
+    s.getState().play();
+    expect(s.getState()).toMatchObject({ playing: false, error: "No checked songs to play" });
+    expect(musicOn()).toBe(false);
+    flip();
+    expect(s.getState()).toMatchObject({ trackPath: a, error: "" });
+    expect(musicOn()).toBe(false); // checking starts nothing
+    s.getState().play();
+    expect(musicOn()).toBe(true);
+  });
+
+  it("Play on an album whose songs are all unchecked stops and says so", async () => {
+    const s = await withMusic();
+    s.getState().toggleSong(x);
+    s.getState().play();
+    s.getState().playAlbum(lofi.path);
+    expect(s.getState()).toMatchObject({ playing: false, error: "No checked songs to play" });
+    expect(musicOn()).toBe(false);
+  });
+
+  it("unchecking what waits for focus: the session starts the next song, or nothing", async () => {
+    const s = await withMusic();
+    s.getState().setOnlyFocus(true);
+    s.getState().play();
+    s.getState().setFocusing(true); s.getState().setFocusing(false);
+    s.getState().toggleSong(a);
+    s.getState().setFocusing(true);
+    expect([s.getState().trackPath, musicOn()]).toEqual([b, true]);
+    s.getState().setFocusing(false);
+    s.getState().toggleAlbum(jazz.path);
+    s.getState().setFocusing(true);
+    s.getState().toggleAlbum(jazz.path);
+    expect(musicOn()).toBe(false);
+  });
+
+  it("stops with the message when the last song ends and nothing is checked", async () => {
+    const s = await withMusic();
+    s.getState().play();
+    on.time(200, 200);
+    s.getState().toggleAlbum(jazz.path);
+    expect(musicOn()).toBe(true);
+    on.ended();
+    expect(s.getState()).toMatchObject({ playing: false, error: "No checked songs to play", position: 0, length: 0 });
+    expect(musicOn()).toBe(false);
+  });
+
+  it("a late time report does not bring back the times of a song that is gone", async () => {
+    const s = await withMusic();
+    s.getState().play();
+    on.time(30, 200);
+    s.getState().toggleAlbum(jazz.path);
+    s.getState().next();
+    on.time(30, 200); // pausing makes the player report once more
+    expect(s.getState()).toMatchObject({ trackPath: null, position: 0, length: 0 });
+  });
+
+  it("a click during the scan does not lose the check of a new folder", async () => {
+    const s = await withMusic();
+    s.getState().toggleAlbum(jazz.path);
+    let scanned = () => {};
+    disk["N"] = [{ name: "N", path: "N", tracks: [T("n")] }];
+    const m = disk["C:\\m"];
+    disk["C:\\m"] = new Promise((done) => { scanned = () => done(m); });
+    const adding = s.getState().addFolder("N");
+    await vi.waitFor(() => expect(s.getState().folders).toContain("N"));
+    s.getState().toggleStar(a);
+    scanned();
+    await adding;
+    expect(s.getState()).toMatchObject({ checked: ["N"], trackPath: T("n").path });
+  });
+
+  it("Play before the first scan is done waits for it", async () => {
+    await withMusic();
+    vi.resetModules();
+    const { useSoundStore: s } = await import("./useSoundStore");
+    const scan = s.getState().refresh();
+    s.getState().play();
+    expect(s.getState().error).toBe("");
+    await scan;
+    expect([s.getState().trackPath, musicOn()]).toEqual([a, true]);
+  });
+
+  it("a broken unchecked song does not stop the good ones", async () => {
+    const s = await both();
+    s.getState().toggleAlbum(jazz.path);
+    s.getState().selectTrack(a);
+    on.failed();
+    expect([s.getState().trackPath, musicOn()]).toEqual([x, true]);
+    on.failed();
+    expect(s.getState()).toMatchObject({ playing: false, error: "None of these files can be played" });
+  });
+
+  it("shuffle finds the only file that works", async () => {
+    const s = await both();
+    s.getState().setShuffle(true);
+    s.getState().play();
+    for (let i = 0; i < 12 && s.getState().trackPath !== x; i++) on.failed();
+    expect([s.getState().trackPath, musicOn()]).toEqual([x, true]);
+  });
+
+  it("a new folder is checked only when nothing else is", async () => {
+    const s = await withMusic();
+    disk["N"] = [{ name: "N", path: "N", tracks: [T("n")] }];
+    await s.getState().addFolder("N");
+    expect(s.getState().checked).toEqual([jazz.path]);
+    s.getState().toggleAlbum(jazz.path);
+    await s.getState().removeFolder("N");
+    await s.getState().addFolder("N");
+    expect(s.getState().checked).toEqual(["N"]);
+  });
+
+  it("adding a folder that is back scans it again", async () => {
+    const s = await withMusic();
+    s.getState().toggleAlbum(jazz.path);
+    const m = disk["C:\\m"];
+    disk = {};
+    await s.getState().refresh();
+    expect(s.getState().missing).toEqual(["C:\\m"]);
+    disk["C:\\m"] = m;
+    await s.getState().addFolder("C:\\m");
+    expect(s.getState()).toMatchObject({ folders: ["C:\\m"], missing: [], checked: [jazz.path] });
+  });
+
+  describe("favorites", () => {
+    it("sit on top of the list with the starred songs, and are forgotten with the last star", async () => {
+      const s = await both();
+      expect(s.list()[0]).toEqual({ name: "Favorites", path: "favorites", tracks: [] });
+      s.getState().toggleAlbum("favorites");
+      expect(s.getState().checked).not.toContain("favorites");
+      s.getState().toggleStar(x); s.getState().toggleStar(b);
+      expect(s.list().map((l) => [l.name, l.tracks.map((t) => t.name)])).toEqual([["Favorites", ["b", "x"]], ["Jazz", ["a", "b", "c"]], ["Lo-Fi", ["x"]]]);
+      s.getState().toggleAlbum("favorites");
+      expect(s.getState().checked).toContain("favorites");
+      s.getState().toggleStar(x); s.getState().toggleStar(b);
+      expect(s.getState().checked).not.toContain("favorites");
+    });
+
+    it("play first, and a song that is also in an album plays once", async () => {
+      const s = await withMusic();
+      s.getState().toggleStar(x); s.getState().toggleStar(c);
+      s.getState().toggleAlbum("favorites");
+      expect(s.songs()).toEqual(["c", "x", "a", "b"]);
+      s.getState().selectTrack(c);
+      expect(follow(s, 4)).toEqual([x, a, b, c]);
+    });
+
+    it("can play alone, without the unchecked ones", async () => {
+      const s = await withMusic();
+      [a, b, c, x].forEach((p) => s.getState().toggleStar(p));
+      s.getState().playAlbum("favorites");
+      s.getState().toggleSong(b);
+      expect([s.getState().trackPath, ...follow(s, 3)]).toEqual([a, c, x, a]);
+    });
+
+    it("unstarring the song that plays goes on with the next favorite", async () => {
+      const s = await withMusic();
+      [a, c, x].forEach((p) => s.getState().toggleStar(p));
+      s.getState().playAlbum("favorites");
+      expect(follow(s, 1)).toEqual([c]);
+      s.getState().toggleStar(c);
+      expect([s.getState().trackPath, musicOn()]).toEqual([c, true]);
+      expect(follow(s, 1)).toEqual([x]);
+    });
+  });
+
+  it("checks and stars survive a restart and a missing folder", async () => {
+    let s = await both();
+    s.getState().toggleSong(b); s.getState().toggleStar(c);
+    s.getState().toggleAlbum("favorites");
+    const kept = { checked: [jazz.path, lofi.path, "favorites"], skipped: [b], starred: [c] };
+    const m = disk["C:\\m"];
+    disk = {};
+    s = await launch();
+    expect(s.getState()).toMatchObject(kept);
+    disk["C:\\m"] = m;
+    s = await launch();
+    expect(s.getState()).toMatchObject(kept);
+    expect(musicOn()).toBe(false);
+  });
+
+  it("the one album saved by an older version becomes the checked one", async () => {
+    localStorage.setItem("vellum_sound", JSON.stringify({ folders: ["C:\\m"], albumPath: lofi.path, trackPath: x }));
+    const s = await launch();
+    expect(s.getState()).toMatchObject({ checked: [lofi.path], skipped: [], starred: [], trackPath: x });
+  });
+
+  it("unchecking everything is remembered too", async () => {
+    let s = await withMusic();
+    s.getState().toggleAlbum(jazz.path);
+    s = await launch();
+    expect(s.getState()).toMatchObject({ checked: [], trackPath: null });
+  });
+});
+
 it("shows the position and starts a new track at zero", async () => {
   const s = await withMusic();
   s.getState().play();
@@ -190,8 +487,9 @@ it("choosing another track while paused shows no old times", async () => {
   expect(s.getState()).toMatchObject({ trackPath: "C:\\m\\b.mp3", position: 0, length: 0 });
   s.getState().play();
   s.getState().pause();
-  s.getState().selectAlbum("C:\\m\\Lo-Fi");
-  expect(s.getState()).toMatchObject({ position: 0, length: 0 });
+  s.getState().toggleAlbum(lofi.path);
+  s.getState().toggleAlbum(jazz.path);
+  expect(s.getState()).toMatchObject({ trackPath: "C:\\m\\x.mp3", position: 0, length: 0 });
 });
 
 it("a chosen track starts right away", async () => {
@@ -301,6 +599,36 @@ describe("only while focusing", () => {
   });
 });
 
+describe("ambient levels", () => {
+  it("plays one level at a time, switches while playing, and keeps the volume", async () => {
+    const s = await launch();
+    s.getState().setAmbient("rain-car", true, 0.4);
+    expect(["rain-car-1", "rain-car-2", "rain-car-3"].map(fileOn)).toEqual([false, true, false]);
+    s.getState().setAmbientLevel("rain-car", 2);
+    expect(["rain-car-1", "rain-car-2", "rain-car-3"].map(fileOn)).toEqual([false, false, true]);
+    expect(last(engine.setAmbient.mock.calls.filter((c) => c[0] === "rain-car-3"))![1]).toBe(0.4);
+  });
+
+  it("choosing a level of a silent sound does not start it, and is remembered", async () => {
+    let s = await launch();
+    s.getState().setAmbientLevel("birds", 2);
+    expect(ambientOn("birds")).toBe(false);
+    s = await launch();
+    expect(s.getState().ambient.birds).toEqual({ on: false, volume: 0.6, level: 2 });
+  });
+
+  it.each([[7], [-1], [1.5], ["2"], [null]])("a damaged level (%j) becomes the usual one", async (level) => {
+    localStorage.setItem("vellum_sound", JSON.stringify({ ambient: { rain: { volume: 0.5, level } } }));
+    expect((await launch()).getState().ambient.rain).toEqual({ on: false, volume: 0.5, level: 1 });
+  });
+
+  it("every level has its own file name and every sound a usual level that exists", () => {
+    const files = AMBIENT.flatMap((a) => a.levels.map((l) => l.file));
+    expect(new Set(files).size).toBe(files.length);
+    expect(AMBIENT.every((a) => a.levels[a.usual] !== undefined)).toBe(true);
+  });
+});
+
 describe("after a restart", () => {
   it("keeps album, track and volumes but starts silent and off", async () => {
     let s = await withMusic();
@@ -310,8 +638,8 @@ describe("after a restart", () => {
     s.getState().setAmbient("rain", true, 0.8);
     vi.clearAllMocks();
     s = await launch();
-    expect(s.getState()).toMatchObject({ albumPath: "C:\\m\\Jazz", trackPath: "C:\\m\\b.mp3", volume: 0.3, playing: false });
-    expect(s.getState().ambient.rain).toEqual({ on: false, volume: 0.8 });
+    expect(s.getState()).toMatchObject({ checked: ["C:\\m\\Jazz"], trackPath: "C:\\m\\b.mp3", volume: 0.3, playing: false });
+    expect(s.getState().ambient.rain).toEqual({ on: false, volume: 0.8, level: 1 });
     expect([musicOn(), ambientOn("rain")]).toEqual([false, false]);
   });
 
@@ -327,10 +655,10 @@ describe("after a restart", () => {
   });
 
   it("survives damaged settings", async () => {
-    localStorage.setItem("vellum_sound", '{"folders":"x","volume":9,"ambient":{"rain":{"on":true,"volume":-1},"hack":1},"shuffle":"yes"}');
+    localStorage.setItem("vellum_sound", '{"folders":"x","checked":5,"skipped":[1],"starred":{},"volume":9,"ambient":{"rain":{"on":true,"volume":-1},"hack":1},"shuffle":"yes"}');
     const s = await launch();
-    expect(s.getState()).toMatchObject({ folders: [], volume: 0.6, shuffle: false, playing: false });
-    expect(s.getState().ambient.rain).toEqual({ on: false, volume: 0.6 });
+    expect(s.getState()).toMatchObject({ folders: [], checked: [], skipped: [], starred: [], volume: 0.6, shuffle: false, playing: false });
+    expect(s.getState().ambient.rain).toEqual({ on: false, volume: 0.6, level: 1 });
     expect(Object.keys(s.getState().ambient)).not.toContain("hack");
   });
 });

@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => [] as string[]);
 const native = vi.hoisted(() => ({
-  reminder: false, mainVisible: false,
+  reminder: false, signIn: false, mainVisible: false,
   listeners: new Map<string, Set<(e: { payload: unknown }) => void>>(),
   monitors: [] as unknown[],
 }));
 const invoke = vi.hoisted(() => vi.fn(async (cmd: string, args?: any): Promise<unknown> => {
   if (cmd === "launched_for_reminder") return native.reminder;
+  if (cmd === "launched_at_sign_in") return native.signIn;
   calls.push([cmd, args?.name ?? args?.names?.join("+") ?? args?.on ?? args?.text].filter((x) => x !== undefined).join(" "));
   return null;
 }));
@@ -117,7 +118,7 @@ beforeEach(async () => {
   store().setDisplayMode("dashboard");
   await settle();
   stop();
-  Object.assign(native, { reminder: false, mainVisible: false, monitors: [monitor(laptop)] });
+  Object.assign(native, { reminder: false, signIn: false, mainVisible: false, monitors: [monitor(laptop)] });
   useAppStore.setState({
     isToDoOpen: true, isCalendarOpen: false, isNotesOpen: false, isLogOpen: false, isFocusOpen: false, isSoundOpen: false, isSettingsOpen: false,
     floatPositions: {}, focusShrunk: false, widgetsHidden: false,
@@ -367,16 +368,24 @@ describe("in floating mode", () => {
   });
 });
 
-describe("started by the reminder task", () => {
-  beforeEach(() => { native.reminder = true; store().setDisplayMode("floating"); });
+describe.each(["reminder", "signIn"] as const)("started without the user (%s)", (by) => {
+  beforeEach(() => { native[by] = true; store().setDisplayMode("floating"); });
 
   it("opens nothing, until the user launches Vellum", async () => {
     await start();
-    expect(take()).toEqual(["set_floating true"]);
+    expect(take()).toEqual(["set_floating true", "update_tray_text Show Widgets"]);
     emit("floating", "show");
     await settle("dock", "todo");
     expect(take()).toEqual(["open dock", "open todo", "main hide", "update_tray_text Hide Widgets", "show_widget dock", "show_widget todo"]);
     expect(focused()).toEqual(["dock"]);
+  });
+
+  it("opens them from the tray, whose item says Show", async () => {
+    await start(); take();
+    emit("floating", "toggle");
+    await settle("dock", "todo");
+    expect(store().widgetsHidden).toBe(false);
+    expect(take()).toContain("show_widget todo");
   });
 
   it("opens them when the user was faster than this page", async () => {

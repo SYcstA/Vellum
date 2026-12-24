@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronDown, Pause, Play, Plus, Shuffle, SkipBack, SkipForward, Volume2, X } from "lucide-react";
+import { Check, ChevronDown, Download, Pause, Play, Plus, Shuffle, SkipBack, SkipForward, Volume2, X } from "lucide-react";
+import FreeAlbums from "./FreeAlbums";
+import SongList, { Box } from "./SongList";
+import { useAlbumStore } from "../store/useAlbumStore";
 import { useAppStore } from "../store/useAppStore";
-import { AMBIENT, useSoundStore } from "../store/useSoundStore";
+import { albumList, currentSong, FAVORITES, songList, useSoundStore } from "../store/useSoundStore";
+import { freeTrack } from "../utils/albums";
+import { AMBIENT } from "../utils/ambientSounds";
 import { glassStyle } from "../utils/glass";
 import WidgetFrame from "./WidgetFrame";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
 /** Solid, or the controls underneath show through the list. */
 const MENU_BG: Record<string, string> = { dark: "#1e2030", light: "#ffffff", "pure-black": "#0c0c0e" };
+/** For an upgrade from v0.3: free of that version's own default places, else over Settings, which is mostly closed. */
+const upgradePlace = () => ({ x: window.innerWidth >= 1720 ? 1330 : 100, y: 470, width: 360, height: 300 });
 const TABS = ["Music", "Ambient"] as const;
 type Tab = (typeof TABS)[number];
 
@@ -21,6 +28,8 @@ function clock(seconds: number): string {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }
 const percent = (v: number) => `${Math.round(v * 100)}%`;
+/** In the smallest widget the message is below the fold. */
+const reveal = (el: HTMLElement | null) => { el?.scrollIntoView({ block: "nearest" }); };
 const folderName = (path: string) => path.replace(/\\+$/, "").split(/[\\/]/).pop() || path;
 
 async function pickFolder(): Promise<void> {
@@ -74,20 +83,14 @@ function ListButton({ button, children, ...rest }: { button: ReactNode; children
   );
 }
 
-function Choice({ name, title, chosen, onClick }: { name: string; title: string; chosen: boolean; onClick: () => void }) {
+function AlbumPicker({ onFree }: { onFree: () => void }) {
+  const { folders, albums, starred, missing, checked, toggleAlbum, removeFolder } = useSoundStore();
+  const list = albumList({ albums, starred });
+  // Favorites keeps its check while it has no songs (a missing folder), but doesn't count then.
+  const on = list.filter((a) => checked.includes(a.path) && (a.path !== FAVORITES || a.tracks.length > 0));
+  const current = on.length > 2 ? `${on.length} albums` : on.map((a) => a.name).join(" & ") || "No album";
   return (
-    <button className={`${ROW} ${chosen ? "text-indigo-300" : "text-white/80"}`} aria-current={chosen} title={title} onClick={onClick}>
-      <span className="flex-1 truncate">{name}</span>
-      {chosen && <Check size={13} strokeWidth={2.5} className="shrink-0" />}
-    </button>
-  );
-}
-
-function AlbumPicker() {
-  const { folders, albums, missing, albumPath, selectAlbum, removeFolder } = useSoundStore();
-  const current = albums.find((a) => a.path === albumPath)?.name ?? "No album";
-  return (
-    <ListButton aria-label={`Album: ${current}`} title={current}
+    <ListButton id="sound-album" aria-label={`Album: ${current}`} title={current}
       className={`w-full flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white/80 hover:border-white/20 transition-colors cursor-pointer ${RING}`}
       button={<>
         <span className="flex-1 text-left truncate">{current}</span>
@@ -95,7 +98,16 @@ function AlbumPicker() {
         <ChevronDown size={13} strokeWidth={2} className="text-white/50 shrink-0" />
       </>}>
       {(close) => <>
-        {albums.map((a) => <Choice key={a.path} name={a.name} title={a.path} chosen={a.path === albumPath} onClick={() => { selectAlbum(a.path); close(); }} />)}
+        {list.map((a) => {
+          const none = a.path === FAVORITES && a.tracks.length === 0;
+          return (
+            <label key={a.path} title={a.path === FAVORITES ? undefined : a.path} className={`${ROW} ${none ? "text-white/40 !cursor-default" : "text-white/80"}`}>
+              <Box checked={on.includes(a)} disabled={none} onChange={() => toggleAlbum(a.path)} aria-label={`${a.name}, ${a.tracks.length} ${a.tracks.length === 1 ? "song" : "songs"}`} />
+              <span className="flex-1 truncate">{a.name}</span>
+              <span className="text-[10px] text-white/50 shrink-0">{a.tracks.length}</span>
+            </label>
+          );
+        })}
         <p className="px-3 pt-1.5 pb-0.5 mt-1 border-t border-white/10 text-[10px] font-medium text-white/50">Folders</p>
         {folders.map((folder) => (
           <div key={folder} className="flex items-center gap-2 px-3 py-1">
@@ -107,23 +119,38 @@ function AlbumPicker() {
             </button>
           </div>
         ))}
-        <button className={`${ROW} mt-1 border-t border-white/10 text-indigo-300`} onClick={() => { close(); void pickFolder(); }}>
-          <Plus size={13} strokeWidth={2} />Add folder
-        </button>
+        {/* Stays in view: in a short widget the list is only a few rows high. */}
+        <div className="sticky -bottom-1 -mb-1 pb-1 mt-1 flex justify-between border-t border-white/10" style={{ background: "inherit" }}>
+          <button className={`${ROW} !w-auto whitespace-nowrap text-indigo-300`} onClick={() => { close(); void pickFolder(); }}>
+            <Plus size={13} strokeWidth={2} />Add folder
+          </button>
+          <button className={`${ROW} !w-auto whitespace-nowrap text-indigo-300`} onClick={() => { close(); onFree(); }}>
+            <Download size={13} strokeWidth={2} />Get free albums
+          </button>
+        </div>
       </>}
     </ListButton>
   );
 }
 
 function MusicPanel() {
-  const { folders, albums, albumPath, trackPath, playing, musicOpen, shuffle, volume, position, length, error, play, pause, next, prev, seek, selectTrack, setVolume, setShuffle } = useSoundStore();
+  const { folders, albums, starred, checked, trackPath, playing, musicOpen, shuffle, volume, position, length, error, play, pause, next, prev, seek, setVolume, setShuffle } = useSoundStore();
   const isLight = useAppStore((s) => s.widgetThemeColor) === "light";
   /** The thumb's place while the pointer holds it, so playback can't pull it away. */
   const [drag, setDrag] = useState<number | null>(null);
   const holding = useRef(false);
+  /** The free albums are shown in place of the player. */
+  const [free, setFree] = useState(false);
+  const wasFree = useRef(false);
+  useEffect(() => {
+    if (wasFree.current && !free) (document.getElementById("sound-album") ?? document.getElementById("sound-get-free"))?.focus({ preventScroll: true });
+    wasFree.current = free;
+  }, [free]);
 
-  const alert = error && <p role="alert" title={error} className="text-[11px] text-red-300 text-center truncate shrink-0">{error}</p>;
+  const alert = error && <p ref={reveal} role="alert" title={error} className="text-[11px] text-red-300 text-center truncate shrink-0">{error}</p>;
   const primary = `flex items-center justify-center text-white transition-colors rounded-lg cursor-pointer disabled:opacity-40 disabled:cursor-default ${RING} ${isLight ? "bg-indigo-600 hover:bg-indigo-700" : "bg-indigo-500/60 hover:bg-indigo-500/80"}`;
+
+  if (free) return <FreeAlbums onBack={() => setFree(false)} />;
 
   if (folders.length === 0) {
     return (
@@ -132,13 +159,18 @@ function MusicPanel() {
         <button className={`${primary} gap-1.5 text-xs font-medium px-3 py-2`} onClick={() => void pickFolder()}>
           <Plus size={13} strokeWidth={2} />Add folder
         </button>
+        <button id="sound-get-free" className={`flex items-center gap-1.5 text-[11px] font-medium px-2 py-1 rounded-lg text-white/60 hover:text-white/90 hover:bg-white/10 transition-colors cursor-pointer ${RING}`} onClick={() => setFree(true)}>
+          <Download size={12} strokeWidth={2} />Get free albums
+        </button>
         {alert}
       </div>
     );
   }
 
-  const tracks = albums.find((a) => a.path === albumPath)?.tracks ?? [];
-  const track = tracks.find((t) => t.path === trackPath);
+  const tracks = songList({ albums, starred, checked });
+  const track = currentSong({ albums, trackPath });
+  const album = albums.find((a) => a.tracks.some((t) => t.path === trackPath));
+  const title = track && ((album && freeTrack(album.name, track.name)?.title) ?? track.name);
   const at = Math.min(drag ?? position, length);
   const sounding = playing && musicOpen;
   const icon = `flex items-center justify-center w-7 h-7 shrink-0 rounded-lg transition-colors cursor-pointer hover:bg-white/10 disabled:opacity-40 disabled:cursor-default ${RING}`;
@@ -149,12 +181,12 @@ function MusicPanel() {
 
   return (
     <div className="flex-1 flex flex-col">
-      <AlbumPicker />
+      <AlbumPicker onFree={() => setFree(true)} />
       <div className="my-auto pt-1.5 flex flex-col gap-2">
-        <ListButton aria-label={`Track: ${track?.name ?? "none"}`} title={track?.name} disabled={!track}
+        <ListButton aria-label={`Track: ${title ?? "none"}`} title={title} disabled={tracks.length === 0}
           className={`mx-auto max-w-full flex items-center gap-1 px-1.5 rounded text-[13px] font-medium text-white/90 enabled:hover:text-white enabled:cursor-pointer ${RING}`}
-          button={<><span className="truncate">{track?.name ?? "No track"}</span>{track && <ChevronDown size={12} strokeWidth={2} className="text-white/50 shrink-0" />}</>}>
-          {(close) => tracks.map((t) => <Choice key={t.path} name={t.name} title={t.name} chosen={t.path === trackPath} onClick={() => { selectTrack(t.path); close(); }} />)}
+          button={<><span className="truncate">{title ?? "No track"}</span>{tracks.length > 0 && <ChevronDown size={12} strokeWidth={2} className="text-white/50 shrink-0" />}</>}>
+          {(close) => <SongList close={close} />}
         </ListButton>
         <div className="flex items-center gap-2 text-[10px] font-mono text-white/60">
           <span>{clock(at)}</span>
@@ -177,7 +209,7 @@ function MusicPanel() {
           <button className={`${icon} text-white/80`} disabled={!track} aria-label="Previous track" title="Previous" onClick={prev}>
             <SkipBack size={15} strokeWidth={1.75} />
           </button>
-          <button className={`${primary} w-9 h-8 shrink-0`} disabled={!track} aria-label={sounding ? "Pause" : "Play"} title={sounding ? "Pause" : "Play"} onClick={sounding ? pause : play}>
+          <button className={`${primary} w-9 h-8 shrink-0`} aria-label={sounding ? "Pause" : "Play"} title={sounding ? "Pause" : "Play"} onClick={sounding ? pause : play}>
             {sounding ? <Pause size={15} strokeWidth={2} /> : <Play size={15} strokeWidth={2} />}
           </button>
           <button className={`${icon} text-white/80`} disabled={!track} aria-label="Next track" title="Next" onClick={next}>
@@ -194,24 +226,86 @@ function MusicPanel() {
   );
 }
 
+/** Chips that never move, and under them one row for each sound that is on. */
 function AmbientPanel() {
   const ambient = useSoundStore((s) => s.ambient);
   const setAmbient = useSoundStore((s) => s.setAmbient);
+  const setAmbientLevel = useSoundStore((s) => s.setAmbientLevel);
+  const mixer = useRef<HTMLDivElement>(null);
+  /* A click adds or removes a row, so things would shift under the mouse. Until
+   * it leaves the panel the mixer doesn't shrink (the chips can't slide), and for
+   * a moment the mixer takes no clicks (a double click can't hit another row). */
+  const [floor, setFloor] = useState(0);
+  const [shield, setShield] = useState(false);
+  const shieldTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(shieldTimer.current), []);
+  const still = (e: React.MouseEvent) => {
+    if ((e.nativeEvent as PointerEvent).pointerType !== "mouse") return;
+    setFloor(mixer.current?.offsetHeight ?? 0);
+    setShield(true);
+    clearTimeout(shieldTimer.current);
+    shieldTimer.current = setTimeout(() => setShield(false), 500);
+  };
+  const playing = AMBIENT.filter(({ id }) => ambient[id].on);
+  const turnOff = (e: React.MouseEvent<HTMLButtonElement>, id: string) => {
+    still(e);
+    // Focus moves on before its row is gone: the next row, the one above, or the chip.
+    const i = playing.findIndex((s) => s.id === id);
+    const near = playing[i + 1] ?? playing[i - 1];
+    document.getElementById(near ? `ambient-off-${near.id}` : `ambient-chip-${id}`)?.focus({ preventScroll: e.detail > 0 });
+    setAmbient(id, false);
+  };
+
   return (
-    <div className="my-auto grid grid-cols-2 gap-x-3 gap-y-1.5">
-      {AMBIENT.map(({ id, name }) => {
-        const { on, volume } = ambient[id];
-        return (
-          <div key={id} className="flex items-center gap-1.5 min-w-0">
-            <button role="switch" aria-checked={on} onClick={() => setAmbient(id, !on)}
-              className={`w-[82px] shrink-0 truncate text-[11px] font-medium px-1 py-1 rounded-lg border transition-colors cursor-pointer ${RING} ${on ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : "bg-white/5 text-white/60 border-white/10 hover:bg-white/10"}`}>
-              {name}
-            </button>
-            <Slider className={`flex-1 w-0 ${on ? "" : "invisible"}`} min={0.05} max={1} step={0.05} value={volume} disabled={!on}
-              aria-label={`${name} volume`} aria-valuetext={percent(volume)} onChange={(e) => setAmbient(id, true, Number(e.target.value))} />
-          </div>
-        );
-      })}
+    <div className="flex-1 min-h-0 flex flex-col" onPointerLeave={() => setFloor(0)}>
+      <div className="flex-1 min-h-0 overflow-y-auto -mx-1 p-1">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-1">
+          {AMBIENT.map(({ id, name }) => {
+            const { on } = ambient[id];
+            return (
+              <button key={id} id={`ambient-chip-${id}`} role="switch" aria-checked={on}
+                onClick={(e) => {
+                  still(e);
+                  setAmbient(id, !on);
+                  // The growing mixer may cover the chip that has the keyboard.
+                  const chip = e.currentTarget;
+                  if (e.detail === 0) requestAnimationFrame(() => chip.scrollIntoView({ block: "nearest" }));
+                }}
+                className={`truncate text-[11px] font-medium px-1 py-1 rounded-lg border transition-colors cursor-pointer ${RING} ${on ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : "bg-white/5 text-white/60 border-white/10 hover:bg-white/10"}`}>
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {(playing.length > 0 || floor > 0) && (
+        <div ref={mixer} role="group" aria-label="Sounds that are on" style={{ minHeight: floor || undefined }}
+          className={`shrink-0 max-h-[calc(round(down,55%,28px)+5px)] overflow-y-auto -mx-1 px-1 py-0.5 border-t border-white/10 ${shield ? "pointer-events-none" : ""}`}>
+          {playing.map(({ id, name, levels }) => {
+            const { volume, level } = ambient[id];
+            return (
+              <div key={id} className="grid grid-cols-[84px_82px_minmax(0,1fr)_20px] items-center gap-1.5 h-7">
+                <span className="truncate text-[11px] font-medium text-white/80">{name}</span>
+                {levels.length > 1 ? (
+                  <span className={`relative flex items-center rounded-md border border-white/10 bg-white/5 text-indigo-300 hover:bg-white/10 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-400`}>
+                    <select aria-label={`${name} level`} value={level} onChange={(e) => setAmbientLevel(id, Number(e.target.value))}
+                      className="w-full appearance-none bg-transparent text-[10px] font-medium pl-1.5 pr-4 py-0.5 truncate outline-none cursor-pointer [&>option]:bg-zinc-900 [&>option]:text-white in-data-[theme=light]:[&>option]:bg-white in-data-[theme=light]:[&>option]:text-gray-900">
+                      {levels.map((l, i) => <option key={l.file} value={i}>{l.name}</option>)}
+                    </select>
+                    <ChevronDown size={10} strokeWidth={2} className="absolute right-1 pointer-events-none" aria-hidden="true" />
+                  </span>
+                ) : <span />}
+                <Slider className="w-full" min={0.05} max={1} step={0.05} value={volume}
+                  aria-label={`${name} volume`} aria-valuetext={percent(volume)} onChange={(e) => setAmbient(id, true, Number(e.target.value))} />
+                <button id={`ambient-off-${id}`} aria-label={`Turn off ${name}`} title="Turn off" onClick={(e) => turnOff(e, id)}
+                  className={`flex items-center justify-center w-5 h-5 rounded text-white/50 hover:text-white/90 hover:bg-white/10 transition-colors cursor-pointer ${RING}`}>
+                  <X size={13} strokeWidth={1.75} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -221,6 +315,7 @@ function SoundWidget() {
   const onlyFocus = useSoundStore((s) => s.onlyFocus);
   const setOnlyFocus = useSoundStore((s) => s.setOnlyFocus);
   const [tab, setTab] = useState<Tab>("Music");
+  const note = useAlbumStore((s) => s.note);
   // A drive that was missing at start may be back.
   useEffect(() => { if (useSoundStore.getState().missing.length > 0) void useSoundStore.getState().refresh(); }, []);
 
@@ -239,8 +334,9 @@ function SoundWidget() {
   };
 
   return (
-    <WidgetFrame name="sound" title="Sound" minWidth={280} minHeight={260} divider="border-white/8"
+    <WidgetFrame name="sound" title="Sound" minWidth={280} minHeight={260} fallback={upgradePlace()} divider="border-white/8"
       style={isLight ? ({ "--range-rest": "rgb(0 0 0 / 0.15)" } as React.CSSProperties) : undefined}>
+        <p role="status" className="sr-only">{note}</p>
 
         <div role="tablist" aria-label="Sound" className="flex gap-1 px-4 pt-2" onKeyDown={arrows}>
           {TABS.map((t) => (

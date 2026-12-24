@@ -2,7 +2,7 @@ export type Rect = { x: number; y: number; width: number; height: number };
 export type WidgetName = "todo" | "calendar" | "notes" | "log" | "settings" | "focus" | "sound";
 
 const SIDE = 16;
-const TOP = 48; // window controls, top right
+const CONTROLS = 48; // window controls, top right
 const BOTTOM = 92; // MasterDock: bottom-6 plus its height
 const GAP = 24;
 const MIN_GAP = 4;
@@ -28,11 +28,13 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
  */
 export function tidyLayout(width: number, height: number): Record<WidgetName, Rect> {
   const freeW = width - 2 * SIDE;
-  const freeH = height - TOP - BOTTOM;
+  const minH = Math.max(...COLUMNS.map((c) => c.topMin + c.bottomMin));
+  // Short window (1080p at 150%): beside the controls is better than on top of each other.
+  const ceiling = Math.min(CONTROLS, Math.max(0, height - BOTTOM - minH - MIN_GAP));
+  const freeH = height - ceiling - BOTTOM;
 
   const minW = sum(COLUMNS.map((c) => c.min));
   const prefW = sum(COLUMNS.map((c) => c.width));
-  const minH = Math.max(...COLUMNS.map((c) => c.topMin + c.bottomMin));
   const gap = Math.max(MIN_GAP, Math.min(GAP, Math.floor((freeW - minW) / (COLUMNS.length - 1)), freeH - minH));
 
   const shrink = Math.max(0, Math.min(1, (freeW - gap * (COLUMNS.length - 1) - minW) / (prefW - minW)));
@@ -43,7 +45,7 @@ export function tidyLayout(width: number, height: number): Record<WidgetName, Re
   const both = Math.min(ROW.top + ROW.bottom, freeH - gap);
   const aligned = both >= ROW.topMin + ROW.bottomMin;
   const groupH = Math.max(minH, both) + gap;
-  const top = Math.max(0, TOP + Math.floor(Math.max(0, freeH - groupH) / 2));
+  const top = Math.max(0, ceiling + Math.floor(Math.max(0, freeH - groupH) / 2));
 
   const rect = (x: number, y: number, w: number, h: number): Rect => {
     const fit = Math.min(h, height);
@@ -66,7 +68,7 @@ export function tidyLayout(width: number, height: number): Record<WidgetName, Re
     const at = groupW > width ? Math.floor(((width - widths[i]) * i) / (COLUMNS.length - 1)) : x;
     out[c.top] = rect(at, top, widths[i], topH);
     const bottomH = aligned ? both - topH : Math.max(c.bottomMin, both - topH);
-    out[c.bottom] = rect(at, Math.min(top + topH + gap, TOP + freeH - bottomH), widths[i], bottomH);
+    out[c.bottom] = rect(at, Math.min(top + topH + gap, ceiling + freeH - bottomH), widths[i], bottomH);
     x += widths[i] + gap;
   });
   const w = Math.min(SETTINGS_WIDTH, width);

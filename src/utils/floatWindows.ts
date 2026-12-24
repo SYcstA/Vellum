@@ -174,7 +174,7 @@ async function closeWindows(names: WidgetName[]): Promise<void> {
 /** What is on screen now, as opposed to what the store asks for. */
 let dashboard = true;
 let hidden = false;
-/** Started by the reminder task: no windows until the user launches Vellum. */
+/** Started by the reminder task or by Windows at sign-in: no windows until the user asks for them. */
 let asleep = false;
 /** Starting up by itself: the windows come one by one and must not take the keyboard. */
 let starting = false;
@@ -279,9 +279,11 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
   void (async () => {
     await invoke("set_floating", { on: !dashboard });
     // Visible means the user launched Vellum again before this page was there to hear it.
-    const wait = (await invoke<boolean>("launched_for_reminder")) && !(await getCurrentWindow().isVisible());
+    const alone = (await invoke<boolean>("launched_for_reminder")) || (await invoke<boolean>("launched_at_sign_in"));
+    const wait = alone && !(await getCurrentWindow().isVisible());
     if (stopped) return;
     asleep &&= wait;
+    if (asleep && !dashboard) await invoke("update_tray_text", { text: "Show Widgets" });
     await syncWindows();
   })().catch((err) => console.error("Starting the display mode failed:", err));
 

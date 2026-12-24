@@ -1,47 +1,54 @@
 import { describe, expect, it } from "vitest";
-import { nextIndex, prevIndex, shuffleOrder } from "./playlist";
+import { draw, neighbour } from "./playlist";
 
 const zero = () => 0;
+const abcd = ["a", "b", "c", "d"];
 
-describe("shuffleOrder", () => {
-  it("starts with the current track and shuffles the rest", () => {
-    expect(shuffleOrder(4, 2, zero)).toEqual([2, 1, 3, 0]);
+describe("neighbour", () => {
+  it("follows the order both ways and wraps around", () => {
+    const all = new Set(abcd);
+    expect([neighbour(abcd, all, "a", 1), neighbour(abcd, all, "d", 1)]).toEqual(["b", "a"]);
+    expect([neighbour(abcd, all, "b", -1), neighbour(abcd, all, "a", -1)]).toEqual(["a", "d"]);
   });
 
-  it("shuffles everything when nothing is current", () => {
-    expect(shuffleOrder(4, -1, zero)).toEqual([1, 2, 3, 0]);
+  it("skips what is not in the queue, and goes on from a song that left it", () => {
+    const queue = new Set(["a", "d"]);
+    expect([neighbour(abcd, queue, "a", 1), neighbour(abcd, queue, "d", -1)]).toEqual(["d", "a"]);
+    expect([neighbour(abcd, queue, "b", 1), neighbour(abcd, queue, "b", -1)]).toEqual(["d", "a"]);
   });
 
-  it("ignores a current track that is out of range", () => {
-    expect(shuffleOrder(3, 7, zero)).toEqual([1, 2, 0]);
+  it("starts at the first or the last when nothing is current", () => {
+    const queue = new Set(["b", "c"]);
+    expect([neighbour(abcd, queue, "", 1), neighbour(abcd, queue, "", -1)]).toEqual(["b", "c"]);
   });
 
-  it("handles empty and single-track albums", () => {
-    expect(shuffleOrder(0, -1)).toEqual([]);
-    expect(shuffleOrder(1, 0)).toEqual([0]);
-  });
-});
-
-describe("nextIndex", () => {
-  it("follows the order and wraps to the start", () => {
-    expect(nextIndex([2, 0, 1], 2)).toBe(0);
-    expect(nextIndex([2, 0, 1], 1)).toBe(2);
-  });
-
-  it("returns the first for an unknown track and -1 for an empty order", () => {
-    expect(nextIndex([2, 0, 1], 9)).toBe(2);
-    expect(nextIndex([], 0)).toBe(-1);
+  it("repeats a queue of one", () => {
+    expect(neighbour(abcd, new Set(["c"]), "c", 1)).toBe("c");
+    expect(neighbour(abcd, new Set(["c"]), "c", -1)).toBe("c");
   });
 });
 
-describe("prevIndex", () => {
-  it("goes back and wraps to the end", () => {
-    expect(prevIndex([2, 0, 1], 1)).toBe(0);
-    expect(prevIndex([2, 0, 1], 2)).toBe(1);
+describe("draw", () => {
+  it("adds a song that was not heard yet, at the end or at the start", () => {
+    expect(draw(["a", "b"], new Set(abcd), "b", 1, zero)).toEqual(["a", "b", "c"]);
+    expect(draw(["a", "b"], new Set(abcd), "a", -1, zero)).toEqual(["c", "a", "b"]);
   });
 
-  it("returns the last for an unknown track and -1 for an empty order", () => {
-    expect(prevIndex([2, 0, 1], 9)).toBe(1);
-    expect(prevIndex([], 0)).toBe(-1);
+  it("draws nothing while going back over heard songs", () => {
+    expect(draw(["a", "b"], new Set(abcd), "a", 1, zero)).toEqual(["a", "b"]);
+    expect(draw(["a", "b"], new Set(abcd), "b", -1, zero)).toEqual(["a", "b"]);
+  });
+
+  it("stays as it is once all are heard", () => {
+    expect(draw(["b", "a"], new Set(["a", "b"]), "a", 1, zero)).toEqual(["b", "a"]);
+    expect(draw(["b", "a"], new Set(["a", "b"]), "b", -1, zero)).toEqual(["b", "a"]);
+  });
+
+  it("begins with the current song when that is unknown", () => {
+    expect(draw([], new Set(abcd), "c", 1, zero)).toEqual(["c", "a"]);
+  });
+
+  it("draws again when everything ahead has left the queue", () => {
+    expect(draw(["a", "b"], new Set(["a", "c"]), "a", 1, zero)).toEqual(["a", "b", "c"]);
   });
 });

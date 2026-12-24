@@ -3,11 +3,13 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import FREE_ALBUMS from "../assets/albums.json";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const invoke = vi.fn(async (_cmd: string, _args?: unknown): Promise<unknown> => null);
 vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (p: string) => p }));
 const load = vi.fn(async (_url: string) => ({ execute: vi.fn(async () => {}), select: vi.fn(async () => []) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@tauri-apps/plugin-sql", () => ({ default: { load } }));
 vi.mock("@tauri-apps/plugin-fs", () => ({
   BaseDirectory: {}, mkdir: async () => {}, readDir: async () => [], remove: async () => {}, writeTextFile: async () => {},
@@ -137,6 +139,7 @@ describe("Vellum's own stores in a widget window", () => {
     app: (await import("./useAppStore")).useAppStore,
     focus: (await import("./useFocusStore")).useFocusStore,
     sound: (await import("./useSoundStore")).useSoundStore,
+    albums: (await import("./useAlbumStore")).useAlbumStore,
     chime: await import("../utils/chime"),
     pill: await import("../utils/useMiniSync"),
     db: await import("./db"),
@@ -157,7 +160,7 @@ describe("Vellum's own stores in a widget window", () => {
     expect(setHandler).toHaveBeenCalledTimes(4); // no second listener for the media keys
     expect(localStorage.length).toBe(0);
     expect(win.__vellum).toBeUndefined();
-    for (const k of ["app", "focus", "sound"] as const) expect(child[k].getState()).toBe(main[k].getState());
+    for (const k of ["app", "focus", "sound", "albums"] as const) expect(child[k].getState()).toBe(main[k].getState());
     expect(child.chime.playChime).toBe(main.chime.playChime);
     expect(child.pill.shrinkToPill).toBe(main.pill.shrinkToPill);
 
@@ -167,6 +170,27 @@ describe("Vellum's own stores in a widget window", () => {
     await main.db.fetchTaskTitlesByDate("2026-12-01", "deadline");
     expect(load).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
+  });
+
+  it("download an album once, also when Sound is closed and opened again meanwhile", async () => {
+    const main = await all();
+    let finish = (_folder: string) => {};
+    invoke.mockImplementation(async (cmd) => cmd === "download_album" ? new Promise((r) => { finish = r; })
+      : cmd === "list_audio" ? [{ name: "Free", path: "music/free", tracks: [{ name: "One", path: "music/free/1.m4a" }] }] : null);
+    const downloads = () => invoke.mock.calls.filter(([cmd]) => cmd === "download_album").length;
+    const id = FREE_ALBUMS[0].id;
+    becomeWidget();
+    (await all()).albums.getState().download(id);
+    const again = await all(); // the same window name, a new page
+    expect(again.albums.getState().jobs[id]).toMatchObject({ state: "downloading" });
+    again.albums.getState().download(id);
+    await vi.waitFor(() => expect(downloads()).toBeGreaterThan(0));
+    finish("music/free");
+    await vi.waitFor(() => expect(main.albums.getState().jobs[id]).toBeUndefined());
+    expect(downloads()).toBe(1);
+    expect(main.sound.getState().folders).toEqual(["music/free"]);
+    expect(again.sound.getState().albums).toHaveLength(1);
+    invoke.mockReset();
   });
 
   it("import a backup in the main window, so closing Settings halfway can't leave half the data", async () => {

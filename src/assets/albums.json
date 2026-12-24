@@ -1,0 +1,1049 @@
+[
+  {
+    "id": "lounge",
+    "name": "Lounge",
+    "artist": "Various artists",
+    "tracks": [
+      {
+        "title": "Ultralounge",
+        "artist": "Kevin MacLeod",
+        "file": "lounge-ultralounge.m4a",
+        "bytes": 5124295,
+        "sha256": "cb4befffbc58095c43fe7eb3670ab2e856e36cff810e1cf5491747cd817a3fce",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500017"
+      },
+      {
+        "title": "Green Salon",
+        "artist": "Yubatake",
+        "file": "lounge-green-salon.m4a",
+        "bytes": 4872321,
+        "sha256": "8e263dff81cf09fd378ec58df00bdc198c3ba25dc607e562d04bb6d0ee2de59d",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/green-salon"
+      },
+      {
+        "title": "Backbay Lounge",
+        "artist": "Kevin MacLeod",
+        "file": "lounge-backbay-lounge.m4a",
+        "bytes": 4310920,
+        "sha256": "8b9dba7df82b3cc2c8631c1b8effb8c072bd1b5041d5c41db15e0774ae8dd6b6",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700068"
+      },
+      {
+        "title": "Through the looking glass",
+        "artist": "zero-project",
+        "file": "lounge-through-the-looking-glass.m4a",
+        "bytes": 4865186,
+        "sha256": "35f02f61218f2206dbc5a8c28ef2e60e33ada63bcf92c49634045656d6c4ffb2",
+        "licence": "CC BY 4.0",
+        "source": "https://zero-project.gr/music/singles/through-the-looking-glass/"
+      },
+      {
+        "title": "BossaBossa",
+        "artist": "Kevin MacLeod",
+        "file": "lounge-bossabossa.m4a",
+        "bytes": 2705391,
+        "sha256": "865c238a7b002797c03d90cf095a6b4c1d82170608afba52b67588133a30b7eb",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600055"
+      },
+      {
+        "title": "Santorini (chillout version)",
+        "artist": "zero-project",
+        "file": "lounge-santorini-chillout-version.m4a",
+        "bytes": 6075860,
+        "sha256": "5ef8dee54d3b704ab3ff72b35e52e7b4646cec2d04e9d00d89b026102de5410b",
+        "licence": "CC BY 4.0",
+        "source": "https://zero-project.gr/music/singles/santorini/"
+      },
+      {
+        "title": "Backed Vibes (clean)",
+        "artist": "Kevin MacLeod",
+        "file": "lounge-backed-vibes-clean.m4a",
+        "bytes": 3693942,
+        "sha256": "9abfe5373d70403bda5ab28489f57c5e131dc8deffe178a377b27936611a0af0",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100479"
+      },
+      {
+        "title": "Daydream",
+        "artist": "zero-project",
+        "file": "lounge-daydream.m4a",
+        "bytes": 4183994,
+        "sha256": "708ea0159990d4cffe18e1b9f6e5f898684c41da95ab07f020f67b31ecb541d6",
+        "licence": "CC BY 4.0",
+        "source": "https://zero-project.gr/music/tracks/daydream/"
+      },
+      {
+        "title": "Jazz Brunch",
+        "artist": "Kevin MacLeod",
+        "file": "lounge-jazz-brunch.m4a",
+        "bytes": 5225496,
+        "sha256": "bc18bc85c78611d59e8d088c02ea44461340b5d239fc83edd3df39ed36705974",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700074"
+      }
+    ]
+  },
+  {
+    "id": "late-night-lounge",
+    "name": "Late Night Lounge",
+    "artist": "zero-project, Kevin MacLeod",
+    "tracks": [
+      {
+        "title": "Dream keeper",
+        "artist": "zero-project",
+        "file": "late-night-lounge-dream-keeper.m4a",
+        "bytes": 4917391,
+        "sha256": "408de6b3355445691ab019bc176d41b336c8f22e44960adc3124dc5430e13acb",
+        "licence": "CC BY 4.0",
+        "source": "https://zero-project.gr/music/singles/dream-keeper/"
+      },
+      {
+        "title": "Study And Relax",
+        "artist": "Kevin MacLeod",
+        "file": "late-night-lounge-study-and-relax.m4a",
+        "bytes": 3612829,
+        "sha256": "807a9acbb6a3c279fa758bbda304e557e33445013b584c1d02c2c9589c576e36",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/"
+      },
+      {
+        "title": "Evening whispers",
+        "artist": "zero-project",
+        "file": "late-night-lounge-evening-whispers.m4a",
+        "bytes": 5845667,
+        "sha256": "e8729e88a934cfeeb6d38984afdb9eff22e35ca51c5316512c7e9a98863c480c",
+        "licence": "CC BY 4.0",
+        "source": "https://zero-project.gr/music/tracks/evening-whispers/"
+      },
+      {
+        "title": "Vibing Over Venus",
+        "artist": "Kevin MacLeod",
+        "file": "late-night-lounge-vibing-over-venus.m4a",
+        "bytes": 6648903,
+        "sha256": "b3ecc84c696c4a05b5dd0c0840e5c5e715e8be01e231276e4b40db1fe3e37ab6",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300005"
+      },
+      {
+        "title": "Shades of purple",
+        "artist": "zero-project",
+        "file": "late-night-lounge-shades-of-purple.m4a",
+        "bytes": 5345475,
+        "sha256": "a2ab8b821bb78a523d80b1f6f1dec836bc675cbc3750b918d9b8838a64e0351b",
+        "licence": "CC BY 4.0",
+        "source": "https://zero-project.gr/music/tracks/shades-of-purple/"
+      },
+      {
+        "title": "Just As Soon",
+        "artist": "Kevin MacLeod",
+        "file": "late-night-lounge-just-as-soon.m4a",
+        "bytes": 3689811,
+        "sha256": "64d54d88b74db9f02704aebb6924758fa9278bf5f1dc37fc0f904d64ef59b92f",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100185"
+      },
+      {
+        "title": "Do not disturb",
+        "artist": "zero-project",
+        "file": "late-night-lounge-do-not-disturb.m4a",
+        "bytes": 4535856,
+        "sha256": "f46268070b26b9dcf265a146ac03d3858b2b2dc45aba9deac84e226d2211941f",
+        "licence": "CC BY 4.0",
+        "source": "https://zero-project.gr/music/tracks/do-not-disturb/"
+      },
+      {
+        "title": "Night in Venice",
+        "artist": "Kevin MacLeod",
+        "file": "late-night-lounge-night-in-venice.m4a",
+        "bytes": 3527962,
+        "sha256": "a4090f21ad1c3788a5ba41597a0a4f47303e11d2a85a66fa4e298b43a107975d",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900056"
+      },
+      {
+        "title": "Subtle seduction",
+        "artist": "zero-project",
+        "file": "late-night-lounge-subtle-seduction.m4a",
+        "bytes": 5942927,
+        "sha256": "6fbfcb0d77a8ca7d5ececc6f1a4e6231ef63ed8e450495cfcfae9e8ee9e71558",
+        "licence": "CC BY 4.0",
+        "source": "https://zero-project.gr/music/tracks/subtle-seduction/"
+      }
+    ]
+  },
+  {
+    "id": "sunny-beats",
+    "name": "Sunny Beats",
+    "artist": "Various artists",
+    "tracks": [
+      {
+        "title": "Cafezinho com Leite",
+        "artist": "Popoi",
+        "file": "sunny-beats-cafezinho-com-leite.m4a",
+        "bytes": 2620875,
+        "sha256": "5ccfe17c5ab5a4b69685faddda65ebbaac0beed2e347331bd005a433fd41fd2b",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/popoi-cafezinho-com-leite"
+      },
+      {
+        "title": "Day Bird",
+        "artist": "Broke For Free",
+        "file": "sunny-beats-day-bird.m4a",
+        "bytes": 3611878,
+        "sha256": "da07e7856d03ebde08cfbf6e2618bc81754f8e10e0b24d5fc3023c335f54e4d4",
+        "licence": "CC BY 4.0",
+        "source": "https://brokeforfree.bandcamp.com/album/directionless-ep"
+      },
+      {
+        "title": "Smoothie",
+        "artist": "Popoi",
+        "file": "sunny-beats-smoothie.m4a",
+        "bytes": 2556869,
+        "sha256": "c44ec11c410f5eb04399fb0a3b34656279257dad2843c8061e69406652a1ef7f",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/popoi-smoothie"
+      },
+      {
+        "title": "Easy nostalgia with melodica !",
+        "artist": "Komiku",
+        "file": "sunny-beats-easy-nostalgia-with-melodica.m4a",
+        "bytes": 1602299,
+        "sha256": "88350f1bffc337aa20ac1ad6992e1f18f869f931e8d3989c8b9084ba11292856",
+        "licence": "CC BY 4.0",
+        "source": "https://chezmonplaisir.bandcamp.com/album/animal-summer-music-camp"
+      },
+      {
+        "title": "Georgetown Cafe",
+        "artist": "Popoi",
+        "file": "sunny-beats-georgetown-cafe.m4a",
+        "bytes": 2403282,
+        "sha256": "d47b1961e5a60a314641f475600d36f06acc1adf5c7b7ad5547516e61d8ba66d",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/popoi-georgetown-cafe"
+      },
+      {
+        "title": "Night Owl",
+        "artist": "Broke For Free",
+        "file": "sunny-beats-night-owl.m4a",
+        "bytes": 3139510,
+        "sha256": "002ce79573f0730140971b0da8afa2c5ddccbd2bf8b6b2e1eeba34a534004e4f",
+        "licence": "CC BY 4.0",
+        "source": "https://brokeforfree.bandcamp.com/album/directionless-ep"
+      },
+      {
+        "title": "Crazy Cat Lady",
+        "artist": "Popoi",
+        "file": "sunny-beats-crazy-cat-lady.m4a",
+        "bytes": 2572331,
+        "sha256": "08ac1e1c72547c5d2e2d45b8d5cb272855c01573629e1cc69d30e58484c63449",
+        "licence": "CC BY 4.0",
+        "source": "https://popoi.bandcamp.com/track/crazy-cat-lady"
+      },
+      {
+        "title": "Road 1 Chill",
+        "artist": "Komiku",
+        "file": "sunny-beats-road-1-chill.m4a",
+        "bytes": 1740222,
+        "sha256": "644be04fc9841124c1465ce426854017f02224edfae8ca837b19b4b12e83d356",
+        "licence": "CC0",
+        "source": "https://archive.org/details/Komiku-HeliceAwesomeDanceAdventure"
+      },
+      {
+        "title": "East Side Manhattan",
+        "artist": "Popoi",
+        "file": "sunny-beats-east-side-manhattan.m4a",
+        "bytes": 2354840,
+        "sha256": "111e5a7db3be65c17121b8c4e29ad214b71a2cd5b910348bd7c03b045630219c",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/popoi-east-side-manhattan"
+      },
+      {
+        "title": "Mell's Parade",
+        "artist": "Broke For Free",
+        "file": "sunny-beats-mell-s-parade.m4a",
+        "bytes": 3205092,
+        "sha256": "a59642f9ed27bcfa727ff705b58c42df472e3429f49d9b01b4d263c73a83f287",
+        "licence": "CC BY 4.0",
+        "source": "https://brokeforfree.bandcamp.com/album/directionless-ep"
+      },
+      {
+        "title": "Chilling",
+        "artist": "Popoi",
+        "file": "sunny-beats-chilling.m4a",
+        "bytes": 2354840,
+        "sha256": "193ebbb01c6903fbc5ccc720db371535f108b757b81519c22d1386f2d2a99b18",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/popoi-chilling"
+      },
+      {
+        "title": "My Always Mood",
+        "artist": "Broke For Free",
+        "file": "sunny-beats-my-always-mood.m4a",
+        "bytes": 3050952,
+        "sha256": "a001d6b336fe1652a6d2ab1fddc0311119085255d744221c193eb2dc46fee015",
+        "licence": "CC BY 4.0",
+        "source": "https://brokeforfree.bandcamp.com/album/directionless-ep"
+      }
+    ]
+  },
+  {
+    "id": "city-nights",
+    "name": "City Nights",
+    "artist": "Various artists",
+    "tracks": [
+      {
+        "title": "Cloudloop",
+        "artist": "Lee Rosevere",
+        "file": "city-nights-cloudloop.m4a",
+        "bytes": 4846410,
+        "sha256": "a806a00a8f88012b48434c53b40895e217007e9d257eda8f9e834c4d2f6841bf",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/leerosevere_musicforpodcasts_6"
+      },
+      {
+        "title": "Limit 70",
+        "artist": "Kevin MacLeod",
+        "file": "city-nights-limit-70.m4a",
+        "bytes": 4878725,
+        "sha256": "46556f2c1b36b7c2897d2b44ba88596082ab8f03921317256a5dfa94f957f072",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900042"
+      },
+      {
+        "title": "Madrugada",
+        "artist": "Popoi",
+        "file": "city-nights-madrugada.m4a",
+        "bytes": 2402906,
+        "sha256": "9cdf698a09d4042e76d9631abcb4580f6dc8c3c7455b909a36fdd56c0e39a01d",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/popoi-madrugada"
+      },
+      {
+        "title": "HEAVN",
+        "artist": "Lee Rosevere",
+        "file": "city-nights-heavn.m4a",
+        "bytes": 4377762,
+        "sha256": "1a23c194c3a325e53e137b207e1a473a72f27c7639bdf63cabc2e73c499cfe7b",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/leerosevere_musicforpodcasts_6"
+      },
+      {
+        "title": "Chill Wave",
+        "artist": "Kevin MacLeod",
+        "file": "city-nights-chill-wave.m4a",
+        "bytes": 3882258,
+        "sha256": "71fdd1e84d9be5a51c83d3d3b8ff35dbd83064c37857dd0de6c0154f15504188",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600048"
+      },
+      {
+        "title": "My Luck",
+        "artist": "Broke For Free",
+        "file": "city-nights-my-luck.m4a",
+        "bytes": 5222366,
+        "sha256": "21b2e69a28cd9fcaf159c6cbe67a710b43bea1136d9286a03d48f55dd690a8d9",
+        "licence": "CC BY 4.0",
+        "source": "https://brokeforfree.bandcamp.com/album/directionless-ep"
+      },
+      {
+        "title": "Systematic",
+        "artist": "Lee Rosevere",
+        "file": "city-nights-systematic.m4a",
+        "bytes": 3267727,
+        "sha256": "145d292bff72e190a85366fe015ef0df987daa744ddedb66b383b9ba1ece9a0c",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/leerosevere_musicforpodcasts_6"
+      },
+      {
+        "title": "Floating Cities",
+        "artist": "Kevin MacLeod",
+        "file": "city-nights-floating-cities.m4a",
+        "bytes": 2976826,
+        "sha256": "2decba94b72025bf160cc9666ca05e96a002d5b7699ec8bf043ae522581e9e11",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600018"
+      },
+      {
+        "title": "Decompress",
+        "artist": "Lee Rosevere",
+        "file": "city-nights-decompress.m4a",
+        "bytes": 3950619,
+        "sha256": "5bf950130c7e25b66e82b43937505401237e4909b67123d06a7be79bd355fe1f",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/leerosevere_musicforpodcasts_5"
+      },
+      {
+        "title": "Inspired",
+        "artist": "Kevin MacLeod",
+        "file": "city-nights-inspired.m4a",
+        "bytes": 4625980,
+        "sha256": "8fdb500902dfe29494c24df8594dd653f2b14bf83c97d866f6941b09ed7afc48",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600022"
+      }
+    ]
+  },
+  {
+    "id": "acoustic-morning",
+    "name": "Acoustic Morning",
+    "artist": "Various artists",
+    "tracks": [
+      {
+        "title": "Morning",
+        "artist": "Kevin MacLeod",
+        "file": "acoustic-morning-morning.m4a",
+        "bytes": 2479512,
+        "sha256": "f942c464352a8bb2373855c7f3b0fe236599340e4341b8bbc3312123b541dbd8",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300003"
+      },
+      {
+        "title": "Fire Tree",
+        "artist": "Axletree",
+        "file": "acoustic-morning-fire-tree.m4a",
+        "bytes": 2971737,
+        "sha256": "cc61b42c914892515bc192b966b61e944f04a904c9ca582a2c962208500d4eaf",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/AxletreeFireEP2017121371710978"
+      },
+      {
+        "title": "Clear Air",
+        "artist": "Kevin MacLeod",
+        "file": "acoustic-morning-clear-air.m4a",
+        "bytes": 2972405,
+        "sha256": "34e8c4df64a397d07a9e5da956e1ef5dc0e1ede9ccac6fa75d208e3b149e94c7",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100626"
+      },
+      {
+        "title": "Sincere Love",
+        "artist": "Monplaisir",
+        "file": "acoustic-morning-sincere-love.m4a",
+        "bytes": 1633843,
+        "sha256": "251d979c879eaf6576802fea8cdca4f113d7db21aad5c3be57524e0bea4cc86d",
+        "licence": "CC0",
+        "source": "https://archive.org/details/Monplaisir-RelaxingUkulele"
+      },
+      {
+        "title": "Windswept",
+        "artist": "Kevin MacLeod",
+        "file": "acoustic-morning-windswept.m4a",
+        "bytes": 3369493,
+        "sha256": "9bdf38e4e12e103b1600cf56e07844931be2335cd01e7f726158ef66c3ff31e8",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100757"
+      },
+      {
+        "title": "Solitary Bee",
+        "artist": "Axletree",
+        "file": "acoustic-morning-solitary-bee.m4a",
+        "bytes": 3097631,
+        "sha256": "17069183d32146cff43c14be35b4894072a18b277f35b53b3e27b2983dde1dca",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/AxletreeFireEP2017121371710978"
+      },
+      {
+        "title": "Somewhere Sunny (ver 2)",
+        "artist": "Kevin MacLeod",
+        "file": "acoustic-morning-somewhere-sunny-ver-2.m4a",
+        "bytes": 1855024,
+        "sha256": "5af8ba8d318294b4c8186e086a8268461e682e1b57028d26ebddcb8ccf384020",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100567"
+      },
+      {
+        "title": "Stay Quiet",
+        "artist": "Monplaisir",
+        "file": "acoustic-morning-stay-quiet.m4a",
+        "bytes": 2156190,
+        "sha256": "4557a1b0aaa46051e5a3e4bcd478414973ade2f2e1e1e6090bd1ac48e4617bd0",
+        "licence": "CC0",
+        "source": "https://archive.org/details/Monplaisir-RelaxingUkulele"
+      },
+      {
+        "title": "Breezy May (Acoustic)",
+        "artist": "Axletree",
+        "file": "acoustic-morning-breezy-may-acoustic.m4a",
+        "bytes": 2867657,
+        "sha256": "dcc99b72d5eccea9ad51c32eab376871ba4227e1031196018872a2d936bfa12e",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/Axletree-sunsetEP"
+      },
+      {
+        "title": "Midnight Tale",
+        "artist": "Kevin MacLeod",
+        "file": "acoustic-morning-midnight-tale.m4a",
+        "bytes": 2612822,
+        "sha256": "9f1d6ac4edd99df33a5e0207ade78c7606338e9294b12acc45033c4bfa0ffb11",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900004"
+      },
+      {
+        "title": "Bluebell (Acoustic)",
+        "artist": "Axletree",
+        "file": "acoustic-morning-bluebell-acoustic.m4a",
+        "bytes": 4486867,
+        "sha256": "6a62b165da1de55f079d2766ac5000ea20044b5f5e1e9ee90eaad93aa12fa994",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/Axletree-sunsetEP"
+      },
+      {
+        "title": "Enchanted Journey",
+        "artist": "Kevin MacLeod",
+        "file": "acoustic-morning-enchanted-journey.m4a",
+        "bytes": 4359362,
+        "sha256": "b637bb5af967bc812e1f09c384ecb9cf8c6255d28f087bce74d119ab3aff7e63",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100799"
+      }
+    ]
+  },
+  {
+    "id": "deep-focus",
+    "name": "Deep Focus",
+    "artist": "Various artists",
+    "tracks": [
+      {
+        "title": "Candle Flicker",
+        "artist": "Softspace",
+        "file": "deep-focus-candle-flicker.m4a",
+        "bytes": 5583930,
+        "sha256": "e2a0efdee2c99caf6f83d34d2b982a59cad65e33e2fab3b466eaa4b83d22e8d1",
+        "licence": "CC BY 2.5",
+        "source": "https://archive.org/details/mt007"
+      },
+      {
+        "title": "Cylinder Two",
+        "artist": "Chris Zabriskie",
+        "file": "deep-focus-cylinder-two.m4a",
+        "bytes": 3685487,
+        "sha256": "2cee27c7230e612a52957c7e0af9a117aec076cfb555057a3ad4c1517aabf113",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/Cylinders-15736"
+      },
+      {
+        "title": "An Empty Stage",
+        "artist": "Lena Selyanina",
+        "file": "deep-focus-an-empty-stage.m4a",
+        "bytes": 2793141,
+        "sha256": "271cc765e5cf10cae64ed1ea70db89ad433b6b4fea33e58b5ba29a7920358b39",
+        "licence": "CC BY 3.0",
+        "source": "https://archive.org/details/mt022"
+      },
+      {
+        "title": "Cylinder Nine",
+        "artist": "Chris Zabriskie",
+        "file": "deep-focus-cylinder-nine.m4a",
+        "bytes": 5221604,
+        "sha256": "73e3cfd41c591aef29201784fcc03d22e189135f58e5a6ac6a9fddf69092ee24",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/Cylinders-15736"
+      },
+      {
+        "title": "Cylinder Five",
+        "artist": "Chris Zabriskie",
+        "file": "deep-focus-cylinder-five.m4a",
+        "bytes": 2807529,
+        "sha256": "2b05ddda4ef1c1f11a6b97d95127d48e2ebdabfe6426442001e9f3e912c7cc24",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/Cylinders-15736"
+      }
+    ]
+  },
+  {
+    "id": "quiet-piano",
+    "name": "Quiet Piano",
+    "artist": "Various artists",
+    "tracks": [
+      {
+        "title": "Gymnopedie No. 1",
+        "artist": "Kevin MacLeod (recording); composer Erik Satie",
+        "file": "quiet-piano-gymnopedie-no-1.m4a",
+        "bytes": 3025318,
+        "sha256": "17541fe922ec3a169dde9fe738fee6a37b6984ed46789165f4011b10332e19e3",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100787"
+      },
+      {
+        "title": "Clair de lune (Suite bergamasque)",
+        "artist": "Laurens Goedhart (piano); composer Claude Debussy",
+        "file": "quiet-piano-clair-de-lune-suite-bergamasque.m4a",
+        "bytes": 4918683,
+        "sha256": "2db445c949e86326478d42d2d15067467488444356dccf7dff11e8bb7b70fbee",
+        "licence": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg"
+      },
+      {
+        "title": "Well-Tempered Clavier I: Prelude No. 1 in C major, BWV 846",
+        "artist": "Kimiko Ishizaka (piano); composer J.S. Bach",
+        "file": "quiet-piano-well-tempered-clavier-i-prelude-no-1-in-c-major-bwv-846.m4a",
+        "bytes": 2635728,
+        "sha256": "42ed55f023778a7a5c22ab37c889ce28f0d5028d4d1c172c13161c37e028d74e",
+        "licence": "CC0",
+        "source": "https://archive.org/details/bach-well-tempered-clavier-book-1"
+      },
+      {
+        "title": "Woman with Black Cravat",
+        "artist": "Lena Selyanina",
+        "file": "quiet-piano-woman-with-black-cravat.m4a",
+        "bytes": 3638134,
+        "sha256": "9e17f0767651cae6b9dc32a08fc9755b72ce1d6c0c73f51e2e86c65ac136f1f0",
+        "licence": "CC BY 3.0",
+        "source": "https://archive.org/details/mt022"
+      },
+      {
+        "title": "Prelude Op. 28 No. 13 in F-sharp major",
+        "artist": "Musopen recording (performer not shown); composer Frédéric Chopin",
+        "file": "quiet-piano-prelude-op-28-no-13-in-f-sharp-major.m4a",
+        "bytes": 2698064,
+        "sha256": "b4287ff95173bcea1dde7c148cf1ff48a93fca9c000efc78d9bbb80933a5da4c",
+        "licence": "CC0",
+        "source": "https://archive.org/details/musopen-chopin"
+      },
+      {
+        "title": "Well-Tempered Clavier I: Prelude No. 8 in E-flat minor, BWV 853",
+        "artist": "Kimiko Ishizaka (piano); composer J.S. Bach",
+        "file": "quiet-piano-well-tempered-clavier-i-prelude-no-8-in-e-flat-minor-bwv-853.m4a",
+        "bytes": 3852479,
+        "sha256": "b4d4f6ef4593fa39856e302a174f63f8b530c6f4e5f4e59c67ddf1d0375fcdee",
+        "licence": "CC0",
+        "source": "https://archive.org/details/bach-well-tempered-clavier-book-1"
+      },
+      {
+        "title": "Rameau in Meditation",
+        "artist": "Lena Selyanina",
+        "file": "quiet-piano-rameau-in-meditation.m4a",
+        "bytes": 4416441,
+        "sha256": "b96c42affc8b50af4dfbf89a99df23bfeb0c0f55f9df99b9da53a7230a4db020",
+        "licence": "CC BY 3.0",
+        "source": "https://archive.org/details/mt022"
+      },
+      {
+        "title": "Prelude Op. 28 No. 6 in B minor",
+        "artist": "Musopen recording (performer not shown); composer Frédéric Chopin",
+        "file": "quiet-piano-prelude-op-28-no-6-in-b-minor.m4a",
+        "bytes": 1750629,
+        "sha256": "c17fd01b6d3df3de3e33713ea37f28c63d566f7d93ef49c8f119aa46449f384d",
+        "licence": "CC0",
+        "source": "https://archive.org/details/musopen-chopin"
+      },
+      {
+        "title": "Well-Tempered Clavier I: Prelude No. 4 in C-sharp minor, BWV 849",
+        "artist": "Kimiko Ishizaka (piano); composer J.S. Bach",
+        "file": "quiet-piano-well-tempered-clavier-i-prelude-no-4-in-c-sharp-minor-bwv-849.m4a",
+        "bytes": 2884585,
+        "sha256": "acfa418c5b4ffe8eaf75384b3ad31c3b9cbe1602fd0b9bb8c2d469b4cb5dfc8d",
+        "licence": "CC0",
+        "source": "https://archive.org/details/bach-well-tempered-clavier-book-1"
+      }
+    ]
+  },
+  {
+    "id": "cafe-jazz",
+    "name": "Cafe Jazz",
+    "artist": "Kevin MacLeod, Yubatake",
+    "tracks": [
+      {
+        "title": "George Street Shuffle",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-george-street-shuffle.m4a",
+        "bytes": 4339038,
+        "sha256": "4d9ef0464907d62f7d116ecef6516bd845e6c1562f5a7f93437fd0d560f99ff9",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "Lobby Time",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-lobby-time.m4a",
+        "bytes": 3124279,
+        "sha256": "f8ca552663da425d5bcbd8a48621f16e156d3329d61614a0739c8c8809b0b18b",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "Airport Lounge",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-airport-lounge.m4a",
+        "bytes": 4975786,
+        "sha256": "f662e354a8ee2e83d881fac6b70cc7dea3c9277c28052672f93551ef3fcf909d",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "Cool Vibes",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-cool-vibes.m4a",
+        "bytes": 3531342,
+        "sha256": "2e32c9100f52b1f3e5bd6aba6bf1f2a6a97663ed56ab690682f03bb015dce60a",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "Smooth Lovin",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-smooth-lovin.m4a",
+        "bytes": 4194884,
+        "sha256": "28a4ec1be1ead835510ad57bf7e4f8960db2449652b92a30e23b6865f6e73abd",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "Bossa Antigua",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-bossa-antigua.m4a",
+        "bytes": 4582420,
+        "sha256": "6c3d301497d161364cba169b1bc1530a88cc356ba2e69a22a228b24e9aeb1212",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "Poppers and Prosecco",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-poppers-and-prosecco.m4a",
+        "bytes": 3133667,
+        "sha256": "e9c7b4432f227b6673ff17512660a6a65d781aab82180e2390be59ae2c19cd2c",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "74 Frank Street",
+        "artist": "Yubatake",
+        "file": "cafe-jazz-74-frank-street.m4a",
+        "bytes": 3502129,
+        "sha256": "61032bfaf3d8f04a50d7b722aa14003c7dcc069344e6cdac616da64e9acb50e7",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/74-frank-street"
+      },
+      {
+        "title": "Long Stroll",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-long-stroll.m4a",
+        "bytes": 4119780,
+        "sha256": "dc39bbf45da9e7fa9de30842939ef8fa1d448917b5dca71acd4dd0629e37c27f",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100174"
+      },
+      {
+        "title": "Apero Hour",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-apero-hour.m4a",
+        "bytes": 4577163,
+        "sha256": "473833124ce5efe3767e6c6dad4cccd3fd45c72196d049ab0a978cf5a1150bdf",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700070"
+      },
+      {
+        "title": "Walking Along",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-walking-along.m4a",
+        "bytes": 2321419,
+        "sha256": "45163e8cdc7d4dc8d40d2f6b1a43e830892b315dbbe270be7ef58416c47ea3de",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100020"
+      }
+    ]
+  },
+  {
+    "id": "lofi",
+    "name": "Lo-Fi",
+    "artist": "Loyalty Freak Music",
+    "tracks": [
+      {
+        "title": "Sweet You",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-sweet-you.m4a",
+        "bytes": 2588607,
+        "sha256": "36662f9beff01590717d5497e86f3f07885849a7c74e129c71ca88c85f1911dd",
+        "licence": "CC0",
+        "source": "https://archive.org/details/LoyaltyFreakMusicMELODIESWITHABEAT2018030251947223"
+      },
+      {
+        "title": "Old Saga",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-old-saga.m4a",
+        "bytes": 2432383,
+        "sha256": "1da5471292436442be960267ab6f0aeb9dbb943a48822b1be464c865618c982b",
+        "licence": "CC0",
+        "source": "https://archive.org/details/LoyaltyFreakMusicMELODIESWITHABEAT2018030251947223"
+      },
+      {
+        "title": "Love Him",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-love-him.m4a",
+        "bytes": 3186991,
+        "sha256": "d49fe2c530a85f3d463aa9bf0a0463147618994b966a405b4175107dcf050015",
+        "licence": "CC0",
+        "source": "https://archive.org/details/LoyaltyFreakMusicMELODIESWITHABEAT2018030251947223"
+      },
+      {
+        "title": "Love Her",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-love-her.m4a",
+        "bytes": 2346016,
+        "sha256": "cb081308525d7aca1b151453c8739dd5e40107c8bb24a5cf01c49b6dcbb2488d",
+        "licence": "CC0",
+        "source": "https://archive.org/details/LoyaltyFreakMusicMELODIESWITHABEAT2018030251947223"
+      },
+      {
+        "title": "Softly",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-softly.m4a",
+        "bytes": 4231133,
+        "sha256": "9ea6bfc342a1009eabdace98eed7aeac933e3b6148e982a203b51ee11a63216b",
+        "licence": "CC0",
+        "source": "https://archive.org/details/LoyaltyFreakMusicMELODIESWITHABEAT2018030251947223"
+      },
+      {
+        "title": "Sweet Me",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-sweet-me.m4a",
+        "bytes": 3251744,
+        "sha256": "620ceea56ac3f5c4296c54a32c923a4bc6bd6bf7a6abe2bf22ce136cba89abbd",
+        "licence": "CC0",
+        "source": "https://archive.org/details/LoyaltyFreakMusicMELODIESWITHABEAT2018030251947223"
+      },
+      {
+        "title": "Beach",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-beach.m4a",
+        "bytes": 2604749,
+        "sha256": "f46d291a042d8e609c502b6ded679a6dab0ba4fb57421b61807235a294085053",
+        "licence": "CC0",
+        "source": "https://archive.org/details/LoyaltyFreakMusicMELODIESWITHABEAT2018030251947223"
+      },
+      {
+        "title": "Shoepop",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-shoepop.m4a",
+        "bytes": 2656539,
+        "sha256": "d926b39743463b76a36379ccc75769cca748d84f68a46fcd8d43ffa7f5990021",
+        "licence": "CC0",
+        "source": "https://archive.org/details/LoyaltyFreakMusicMELODIESWITHABEAT2018030251947223"
+      }
+    ]
+  },
+  {
+    "id": "lofi-chill",
+    "name": "Lo-Fi Chill",
+    "artist": "Loyalty Freak Music",
+    "tracks": [
+      {
+        "title": "Drowning in your smile",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-chill-drowning-in-your-smile.m4a",
+        "bytes": 3323880,
+        "sha256": "aeaea92361340f9607f058a5e637850665a9a711fd7593a266bb23191a089767",
+        "licence": "CC0",
+        "source": "https://archive.org/details/loyalty-freak-music-lofi-ambient-songs"
+      },
+      {
+        "title": "Dancing in the street",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-chill-dancing-in-the-street.m4a",
+        "bytes": 2566070,
+        "sha256": "d35b1cee2ffedaec3039d9c927b723e019d2ddbf969940247bad09efc606e86b",
+        "licence": "CC0",
+        "source": "https://archive.org/details/loyalty-freak-music-lofi-ambient-songs"
+      },
+      {
+        "title": "Aeroplane",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-chill-aeroplane.m4a",
+        "bytes": 2174783,
+        "sha256": "718db703a8df14127e53ad410b05a1f0afdf6c2f46ba8283d58c736721a5fcd2",
+        "licence": "CC0",
+        "source": "https://archive.org/details/loyalty-freak-music-lofi-ambient-songs"
+      },
+      {
+        "title": "I'm glad you are here with me",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-chill-i-m-glad-you-are-here-with-me.m4a",
+        "bytes": 2052814,
+        "sha256": "c93164ab3bbc7895201ff6b5b1eb769b605520cac8679e64e4386ffcadecb7bf",
+        "licence": "CC0",
+        "source": "https://archive.org/details/loyalty-freak-music-lofi-ambient-songs"
+      },
+      {
+        "title": "This pain is soft but here",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-chill-this-pain-is-soft-but-here.m4a",
+        "bytes": 1864335,
+        "sha256": "617ec6295d20e7b99f445acd7564d376d6b36eea845dc809308448cbd43c6e3e",
+        "licence": "CC0",
+        "source": "https://archive.org/details/loyalty-freak-music-lofi-ambient-songs"
+      },
+      {
+        "title": "Where I'm High",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-chill-where-i-m-high.m4a",
+        "bytes": 2773559,
+        "sha256": "68ea06474c120c77fb4ee89fece4f7c25e887de23d265673b6ccc6857c525c12",
+        "licence": "CC0",
+        "source": "https://archive.org/details/loyalty-freak-music-chill-for-real"
+      },
+      {
+        "title": "Happy Sadie",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-chill-happy-sadie.m4a",
+        "bytes": 2378517,
+        "sha256": "6d0b26e50265e712de7b00f066ca7f6a6f7a24309602bde0f335308c66a22e69",
+        "licence": "CC0",
+        "source": "https://archive.org/details/loyalty-freak-music-chill-for-real"
+      },
+      {
+        "title": "Soft as a dry pillow",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-chill-soft-as-a-dry-pillow.m4a",
+        "bytes": 2950789,
+        "sha256": "5067cc4f1fa194689ea7d5281c4fa46eb7b9c3ab37f2dcd3445ee321c8f64fbf",
+        "licence": "CC0",
+        "source": "https://archive.org/details/loyalty-freak-music-chill-for-real"
+      }
+    ]
+  },
+  {
+    "id": "piano",
+    "name": "Piano",
+    "artist": "Kimiko Ishizaka, Musopen",
+    "tracks": [
+      {
+        "title": "Goldberg Variations: Aria",
+        "artist": "Kimiko Ishizaka; composer J.S. Bach",
+        "file": "piano-goldberg-variations-aria.m4a",
+        "bytes": 4845117,
+        "sha256": "de20e4ac6e017299abcf80043ae059f22b2f258f43be1ab3791c794a264e7c73",
+        "licence": "CC0",
+        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
+      },
+      {
+        "title": "Goldberg Variations: Variation 13",
+        "artist": "Kimiko Ishizaka; composer J.S. Bach",
+        "file": "piano-goldberg-variations-variation-13.m4a",
+        "bytes": 4116232,
+        "sha256": "4257faa98cb14541c7ed4bbd531a91dbcd8524483e459ba199c84c42d96e7a1a",
+        "licence": "CC0",
+        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
+      },
+      {
+        "title": "Goldberg Variations: Aria da capo",
+        "artist": "Kimiko Ishizaka; composer J.S. Bach",
+        "file": "piano-goldberg-variations-aria-da-capo.m4a",
+        "bytes": 2752515,
+        "sha256": "af0216a62e11dc755daced609c2e507ef50dcd78219b31f36187fab12d583de8",
+        "licence": "CC0",
+        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
+      },
+      {
+        "title": "Chopin: Nocturne Op. 9 No. 2",
+        "artist": "Musopen; composer Frédéric Chopin",
+        "file": "piano-chopin-nocturne-op-9-no-2.m4a",
+        "bytes": 4474452,
+        "sha256": "f81f8958de51dbc64fd9f48c994e30d71a0d18c01f4c3ddec9d61f23208aac84",
+        "licence": "CC0",
+        "source": "https://archive.org/details/musopen-chopin"
+      },
+      {
+        "title": "Chopin: Nocturne Op. 27 No. 2",
+        "artist": "Musopen; composer Frédéric Chopin",
+        "file": "piano-chopin-nocturne-op-27-no-2.m4a",
+        "bytes": 6110408,
+        "sha256": "0f929078b57eb453fdc9568818b964c8bd7893e67e5ea0dd03f371dc11656352",
+        "licence": "CC0",
+        "source": "https://archive.org/details/musopen-chopin"
+      },
+      {
+        "title": "Chopin: Nocturne Op. 32 No. 1",
+        "artist": "Musopen; composer Frédéric Chopin",
+        "file": "piano-chopin-nocturne-op-32-no-1.m4a",
+        "bytes": 4869512,
+        "sha256": "3d039826b0ff298a7d17decfe0732d33806f9b19e2ab8b8472a3de87fc57a272",
+        "licence": "CC0",
+        "source": "https://archive.org/details/musopen-chopin"
+      },
+      {
+        "title": "Chopin: Nocturne Op. 55 No. 2",
+        "artist": "Musopen; composer Frédéric Chopin",
+        "file": "piano-chopin-nocturne-op-55-no-2.m4a",
+        "bytes": 5013773,
+        "sha256": "cf0b265bb0ae6c4a476610c31e66964a553eaed1db6f9a0b3cc9f240349a83e7",
+        "licence": "CC0",
+        "source": "https://archive.org/details/musopen-chopin"
+      },
+      {
+        "title": "Chopin: Nocturne Op. 62 No. 2",
+        "artist": "Musopen; composer Frédéric Chopin",
+        "file": "piano-chopin-nocturne-op-62-no-2.m4a",
+        "bytes": 5491928,
+        "sha256": "0b10a9f96b84fc54ea03f39800e2c83bae5090dd82c3a7a6bd1164b6e9642fbe",
+        "licence": "CC0",
+        "source": "https://archive.org/details/musopen-chopin"
+      }
+    ]
+  },
+  {
+    "id": "christmas",
+    "name": "Christmas",
+    "artist": "Kevin MacLeod",
+    "tracks": [
+      {
+        "title": "Silent Night",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-silent-night.m4a",
+        "bytes": 2122018,
+        "sha256": "efa546e5f0ef10508ab2b6a8282ffe1e031242d22b7226f272b876dc6a2b7b5e",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "Oh Holy Night",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-oh-holy-night.m4a",
+        "bytes": 3916625,
+        "sha256": "2b82b5d329755f65efe2e16ab01866f718788ac48b0327466c3a7d060fb2801c",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "Oh, Little Town of Bethlehem",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-oh-little-town-of-bethlehem.m4a",
+        "bytes": 1722643,
+        "sha256": "dec378ed6ff9a892f2f1500430f4d9f6d8a1b547a460f11dae1764f20e0090f7",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "Deck the Halls",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-deck-the-halls.m4a",
+        "bytes": 4003369,
+        "sha256": "6c3c99dbfb21eab3a7e9e0c968588b7f5a6b85102dc4c9e436d673078b0d6130",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "Angels We Have Heard on High",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-angels-we-have-heard-on-high.m4a",
+        "bytes": 3947793,
+        "sha256": "62ce2d5a91ff1d22032c4b8fea4e4b8fe784347329cc37f57b1ce91e4e0a3a34",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      },
+      {
+        "title": "What Child Is This",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-what-child-is-this.m4a",
+        "bytes": 2261768,
+        "sha256": "a492f793c9ac31d5385b2de2c0317d848023f27aa2f808fa8644eed3c0d45c04",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com"
+      }
+    ]
+  }
+]

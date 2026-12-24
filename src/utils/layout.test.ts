@@ -53,6 +53,12 @@ describe("tidyLayout", () => {
     expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
   });
 
+  it("1920x1080 at 150%: goes up beside the window controls rather than overlap", () => {
+    const l = tidyLayout(1216, 638);
+    SIX.forEach((a, i) => SIX.slice(i + 1).forEach((b) => expect([a, b, hit(l[a], l[b])]).toEqual([a, b, false])));
+    expect([l.todo.y, l.focus.y, l.focus.y + l.focus.height]).toEqual([2, 286, 546]);
+  });
+
   it.each([[900, 500], [700, 420], [200, 150]])("%ix%i: too small to avoid overlap, still nothing outside", (w, h) => {
     for (const a of Object.values(tidyLayout(w, h))) {
       for (const v of Object.values(a)) expect(Number.isInteger(v) && v >= 0).toBe(true);

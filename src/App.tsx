@@ -124,6 +124,8 @@ function App() {
 
       // Floating mode: the widget windows show instead (see utils/floatWindows.ts).
       if (useAppStore.getState().displayMode === "floating") return;
+      // Started by Windows at sign-in: stay in the tray until asked for.
+      try { if (await invoke<boolean>("launched_at_sign_in")) return; } catch { /* not in Tauri */ }
       await appWindow.show();
       await appWindow.setFocus();
     };

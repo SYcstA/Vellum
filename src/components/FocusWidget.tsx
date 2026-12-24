@@ -9,6 +9,8 @@ import { shrinkToPill, startSession } from "../utils/useMiniSync";
 import WidgetFrame from "./WidgetFrame";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
+/** For an upgrade from v0.3: free of that version's own default places. */
+const DEFAULT = { x: 990, y: 470, width: 320, height: 290 };
 
 /** Whole minutes; commits on blur or Enter, junk goes back to the old value. */
 function MinutesInput({ label, value, max, onCommit }: { label: string; value: number; max: number; onCommit: (v: number) => void }) {
@@ -56,7 +58,7 @@ function FocusWidget() {
   const icon = `flex items-center text-white/50 hover:text-white/90 rounded transition-colors ${RING}`;
 
   return (
-    <WidgetFrame name="focus" title="Focus" minWidth={280} minHeight={260} divider="border-white/8"
+    <WidgetFrame name="focus" title="Focus" minWidth={280} minHeight={260} fallback={DEFAULT} divider="border-white/8"
       headerExtra={
         <div className="flex items-center gap-2.5">
           {phase !== "idle" && (

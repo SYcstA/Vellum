@@ -25,7 +25,7 @@
 
 Vellum is a modern, lightweight desktop productivity application that blends seamlessly into the user's workflow. It features a frameless, translucent glassmorphism UI that defaults to a centered **95% screen ratio**, allowing the desktop wallpaper to shine through — no clunky window chrome, no jarring transitions, just your work, layered over your desktop.
 
-Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum stays under 5 MB on disk and idles at single-digit RAM. The whole thing feels less like an Electron app and more like a native OS component.
+Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum uses the WebView2 that Windows already has instead of shipping its own browser. Most of its size is the built-in ambient recordings. The whole thing feels less like an Electron app and more like a native OS component.
 
 <!-- Drop a hero shot here — recommended size: 1600×1000, .png -->
 <div align="center">
@@ -49,10 +49,13 @@ If the PC sleeps or Vellum is closed during a session, the timer comes back paus
 While you focus, the dashboard shrinks to a small pill that stays on top of other apps. It shows the time and the task, and has buttons to pause and to bring the dashboard back. Drag it anywhere; it remembers its place. Turn off **Shrink on Start** if you prefer to keep the dashboard open.
 
 ### Sound
-Open **Sound** from the dock. **Music** plays your own files: add a folder and every subfolder in it becomes an album (mp3, m4a, ogg, opus, flac, wav). Nothing is copied or changed. **Ambient** has rain, storm, waves, wind, fireplace, cafe, birds, night and brown noise; mix as many as you like, each with its own volume. With **Only while focusing** on, sound plays during a focus session and stops for breaks and pauses. Sound credits: [CREDITS.md](src/assets/sounds/CREDITS.md).
+Open **Sound** from the dock. **Music** plays your own files: add a folder and every subfolder in it becomes an album (mp3, m4a, ogg, opus, flac, wav). Nothing is copied or changed. Check the albums and songs you want to hear; an unchecked song is skipped but still plays when you click it. Star a song to add it to **Favorites**, at the top of the album list. **Ambient** has 19 sounds, from rain, waves, birds and a cafe to a train, typing and white, pink or brown noise. Mix as many as you like, each with its own volume; some have levels, such as light, steady and heavy rain in a car. With **Only while focusing** on, sound plays during a focus session and stops for breaks and pauses. Sound credits: [CREDITS.md](src/assets/sounds/CREDITS.md).
 
 ### Repeating Tasks
 Give a task a **Repeat**: daily, weekdays, weekly, monthly or yearly. Check it off and the next one appears, with the same tags, linked notes and reminder distance. Missed ones never pile up, and unchecking takes the new one back. Yearly plus "Remind me on" works well for birthdays.
+
+### Quiet Start with Windows
+With **Launch on System Startup** on, Vellum now waits in the tray after sign-in instead of opening the dashboard.
 
 ### Reminder Sound in Do Not Disturb
 Deadline reminders now make a sound. **Settings → Deadline Reminder → Play sound in Do Not Disturb** keeps them audible while Windows is in Do Not Disturb. The pop-up itself still follows your Windows settings.
@@ -208,6 +211,16 @@ All README images live in [`./docs/`](./docs/). To swap in your own screenshots,
 | `screenshot-dashboard.png` | Hero shot of the full dashboard | 1600×1000 |
 | `screenshot-widgets.png` | Widgets close-up | 1400×900 |
 | `screenshot-themes.png` | Theme switcher side-by-side | 1600×600 |
+
+---
+
+## License and Credits
+
+Vellum's own source code is under the [MIT License](LICENSE). The app you install also contains [TinyMCE](https://www.tiny.cloud/), the note editor, under the GNU General Public License (version 2 or later). The installed program as a whole is therefore distributed under the [GNU GPL version 3](licenses/GPL-3.0.txt); its complete source is this repository.
+
+- **Sounds:** 48 recordings by 42 people on freesound.org, all CC0. Every title, author, source and change is in [CREDITS.md](src/assets/sounds/CREDITS.md).
+- **Music:** the free albums are CC0 or CC BY. Every title, artist, source, licence and change is in the app: **Music**, **Free albums**, **Credits**.
+- **Software:** the libraries Vellum is built with, and their licence texts, are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 
 ---
 
