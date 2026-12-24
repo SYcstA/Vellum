@@ -211,6 +211,15 @@ All README images live in [`./docs/`](./docs/). To swap in your own screenshots,
 
 ---
 
+## License and Credits
+
+Vellum's own source code is under the [MIT License](LICENSE). The app you install also contains [TinyMCE](https://www.tiny.cloud/), the note editor, under the GNU General Public License (version 2 or later). The installed program as a whole is therefore distributed under the [GNU GPL version 3](licenses/GPL-3.0.txt); its complete source is this repository.
+
+- **Sounds:** 48 recordings by 42 people on freesound.org, all CC0. Every title, author, source and change is in [CREDITS.md](src/assets/sounds/CREDITS.md).
+- **Software:** the libraries Vellum is built with, and their licence texts, are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+
+---
+
 <div align="center">
 
 Developed with ❤️ by **YcstA**.
