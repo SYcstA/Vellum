@@ -836,13 +836,9 @@ mod tests {
 
     #[test]
     fn nobody_listening_is_no_connection() {
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        // Not a port that was free a moment ago: another test's server may get it.
         let server = Server {
-            base: format!("http://127.0.0.1:{port}"),
+            base: "http://127.0.0.1:1".into(),
             asked: Arc::default(),
         };
         let dir = TempDir::new("dl-refused");
