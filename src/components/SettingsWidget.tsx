@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { Rnd } from "react-rnd";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -7,8 +6,6 @@ import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notif
 import { sendReminder } from "../utils/reminderToast";
 import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
-import { glassStyle } from "../utils/glass";
-import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
 import { X, Check, Trash2 } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 import { parseTimePart } from "../utils/timePart";
@@ -16,6 +13,7 @@ import { exportBackup, pickBackup, applyBackup } from "../store/backupIO";
 import type { BackupV1 } from "../store/backup";
 import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
 import { tidyLayout } from "../utils/layout";
+import WidgetFrame, { isFloating } from "./WidgetFrame";
 
 /**
  * One row of the Shortcuts list: label + where it works, a click-to-rebind key
@@ -128,9 +126,8 @@ function SettingsWidget() {
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const setWidgetThemeColor = useAppStore((s) => s.setWidgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
-  const setWidgetOpacity = useAppStore((s) => s.setWidgetOpacity);
-  const widgetPos = useAppStore((s) => s.widgetPositions.settings);
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
+  const setWidgetOpacity = useAppStore((s) => s.setWidgetOpacity);
   const wallpaperPath = useAppStore((s) => s.wallpaperPath);
   const setWallpaperPath = useAppStore((s) => s.setWallpaperPath);
   const ghostShortcut = useAppStore((s) => s.ghostShortcut);
@@ -151,7 +148,6 @@ function SettingsWidget() {
     if (acc === other) throw new Error(`Already used by "${otherLabel}".`);
     save(acc);
   };
-  useWidgetBoundaryClamp("settings", widgetPos, setWidgetPos);
 
   const handleTidy = () => {
     for (const [name, pos] of Object.entries(tidyLayout(window.innerWidth, window.innerHeight))) setWidgetPos(name, pos);
@@ -309,31 +305,9 @@ function SettingsWidget() {
 
   return (
     <>
-      <Rnd
-        position={{ x: widgetPos?.x ?? 50, y: widgetPos?.y ?? 480 }}
-        size={{ width: widgetPos?.width ?? 320, height: widgetPos?.height ?? 300 }}
-        minWidth={280} minHeight={260}
-        bounds="window"
-        dragHandleClassName="drag-header"
-        enableResizing={{ top: true, right: true, bottom: true, left: true, topRight: true, bottomRight: true, bottomLeft: true, topLeft: true }}
-        onDragStop={(_e: any, d: { x: number; y: number }) => {
-        const w = widgetPos?.width ?? 320;
-        const h = widgetPos?.height ?? 300;
-        const clamped = clampWidgetPosition(d.x, d.y, w, h);
-        setWidgetPos("settings", { x: clamped.x, y: clamped.y, width: w, height: h });
-      }}
-        onResizeStop={(_e: any, _dir: any, ref: any, _delta: any, position: { x: number; y: number }) => {
-          const w = parseInt(ref.style.width, 10);
-          const h = parseInt(ref.style.height, 10);
-          const c = clampWidgetPosition(position.x, position.y, w, h);
-          setWidgetPos("settings", { x: c.x, y: c.y, width: w, height: h });
-        }}
-      >
-        <div className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col" style={glassStyle(widgetThemeColor, widgetOpacity)}>
-          <div className={`drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b ${isLight ? "border-black/5" : "border-white/8"} select-none cursor-move`}>
-            <span className={`text-[13px] font-semibold tracking-tight ${textPrimary}`}>Settings</span>
-            <button onClick={toggleSettings} className={`${isLight ? "text-gray-500 hover:text-gray-800" : "text-white/40 hover:text-white/80"} transition-colors flex items-center`} title="Close"><X size={14} strokeWidth={2} /></button>
-          </div>
+      <WidgetFrame name="settings" title="Settings" minWidth={280} minHeight={260} fallback={{ x: 50, y: 480, width: 320, height: 300 }} titleClass={textPrimary}
+        // A floating window already has its own Close button.
+        headerExtra={isFloating() ? null : <button onClick={toggleSettings} className={`${isLight ? "text-gray-500 hover:text-gray-800" : "text-white/40 hover:text-white/80"} transition-colors flex items-center`} title="Close"><X size={14} strokeWidth={2} /></button>}>
           <div className="flex-1 p-4 space-y-4 overflow-y-auto">
             {/* Widget Theme */}
             <div>
@@ -346,9 +320,12 @@ function SettingsWidget() {
                   </button>
                 ))}
               </div>
-              <button onClick={handleTidy} className={`mt-1.5 w-full text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
-                Tidy up widgets
-              </button>
+              {/* It tidies the Dashboard, whose size only the Dashboard knows. */}
+              {!isFloating() && (
+                <button onClick={handleTidy} className={`mt-1.5 w-full text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
+                  Tidy up widgets
+                </button>
+              )}
             </div>
             {/* Widget Opacity */}
             <div>
@@ -459,8 +436,7 @@ function SettingsWidget() {
               <button onClick={() => setShowResetConfirm(true)} className="w-full flex items-center justify-center gap-1.5 text-xs font-medium text-red-300 bg-red-500/20 hover:bg-red-500/30 transition-colors px-3 py-2 rounded-lg border border-red-500/30"><Trash2 size={13} strokeWidth={1.75} /> Factory Reset — Delete All Data</button>
             </div>
           </div>
-        </div>
-      </Rnd>
+      </WidgetFrame>
       <ConfirmModal
         open={pendingImport !== null}
         title="Import backup"

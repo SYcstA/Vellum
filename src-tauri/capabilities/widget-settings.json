@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "widget-settings",
+  "description": "Settings in its own window also saves and restores backups, starts Vellum with Windows and tests the reminder",
+  "windows": ["w-settings"],
+  "permissions": [
+    "dialog:allow-save",
+    "autostart:default",
+    "notification:default",
+    "fs:allow-write-text-file",
+    "fs:allow-read-text-file",
+    "fs:allow-read-dir",
+    "fs:allow-remove",
+    {
+      "identifier": "fs:scope",
+      "allow": [{ "path": "$APPDATA/backups" }, { "path": "$APPDATA/backups/**" }]
+    },
+    {
+      "identifier": "fs:allow-mkdir",
+      "allow": [{ "path": "$APPDATA/backups" }, { "path": "$APPDATA/backups/**" }]
+    }
+  ]
+}

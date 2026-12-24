@@ -1,12 +1,10 @@
 import { useState, useRef, useCallback } from "react";
-import { Rnd } from "react-rnd";
 import { motion } from "framer-motion";
 import { useAppStore } from "../store/useAppStore";
 import { localDateStr, useLocalToday } from "../utils/date";
 import { REPEAT_KINDS, repeatKind, repeatLabel, type RepeatKind } from "../utils/repeat";
 import { repeatOnSave } from "../utils/repeatForm";
 import { glassStyle } from "../utils/glass";
-import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
 import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
@@ -16,6 +14,7 @@ import DatePicker from "./DatePicker";
 import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
 import { startSession } from "../utils/useMiniSync";
+import WidgetFrame from "./WidgetFrame";
 
 function ToDoWidget() {
   const tasks = useAppStore((s) => s.tasks);
@@ -35,13 +34,10 @@ function ToDoWidget() {
   const activeCategoryFilter = useAppStore((s) => s.activeCategoryFilter);
   const activeDateFilter = useAppStore((s) => s.activeDateFilter);
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
-  const widgetPos = useAppStore((s) => s.widgetPositions.todo);
-  const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
 
   const todayStr = useLocalToday();
-  useWidgetBoundaryClamp("todo", widgetPos, setWidgetPos);
 
   const isLight = widgetThemeColor === "light";
   const tw = (light: string, dark: string) => isLight ? light : dark;
@@ -261,27 +257,8 @@ function ToDoWidget() {
 
   return (
     <>
-      <Rnd position={{ x: widgetPos?.x ?? 50, y: widgetPos?.y ?? 50 }} size={{ width: widgetPos?.width ?? 420, height: widgetPos?.height ?? 400 }}
-        minWidth={320} minHeight={280} bounds="window" dragHandleClassName="drag-header"
-        enableResizing={{ top: true, right: true, bottom: true, left: true, topRight: true, bottomRight: true, bottomLeft: true, topLeft: true }}
-        onDragStop={(_e: any, d: { x: number; y: number }) => {
-          const w = widgetPos?.width ?? 420;
-          const h = widgetPos?.height ?? 400;
-          const clamped = clampWidgetPosition(d.x, d.y, w, h);
-          setWidgetPos("todo", { x: clamped.x, y: clamped.y, width: w, height: h });
-        }}
-        onResizeStop={(_e: any, _dir: any, ref: any, _delta: any, position: { x: number; y: number }) => {
-          const w = parseInt(ref.style.width, 10);
-          const h = parseInt(ref.style.height, 10);
-          const c = clampWidgetPosition(position.x, position.y, w, h);
-          setWidgetPos("todo", { x: c.x, y: c.y, width: w, height: h });
-        }}
-      >
-        <div className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col" style={glassStyle(widgetThemeColor, widgetOpacity)}>
-          <div className={`drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b ${tw("border-black/5", "border-white/8")} select-none cursor-move`}>
-            <span className={`text-[13px] font-semibold tracking-tight ${txtHeader}`}>To-Do</span>
-            <button onClick={() => setShowAddForm(!showAddForm)} className="text-[11px] font-medium text-indigo-300 hover:text-white transition-colors bg-indigo-500/15 hover:bg-indigo-500/35 px-2.5 py-1 rounded-md">{showAddForm ? "Close" : "New"}</button>
-          </div>
+      <WidgetFrame name="todo" title="To-Do" minWidth={320} minHeight={280} fallback={{ x: 50, y: 50, width: 420, height: 400 }} titleClass={txtHeader}
+        headerExtra={<button onClick={() => setShowAddForm(!showAddForm)} className="text-[11px] font-medium text-indigo-300 hover:text-white transition-colors bg-indigo-500/15 hover:bg-indigo-500/35 px-2.5 py-1 rounded-md">{showAddForm ? "Close" : "New"}</button>}>
           {showAddForm && (
             <div className="px-3 pt-3 pb-2 space-y-2 border-b border-white/5">
               <input ref={inputRef} type="text" value={inputTitle} onChange={(e) => setInputTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSave(); }} placeholder="Task title…" autoFocus
@@ -368,8 +345,7 @@ function ToDoWidget() {
               </>
             )}
           </div>
-        </div>
-      </Rnd>
+      </WidgetFrame>
 
       {/* Full edit modal */}
       {fullEditTask && (

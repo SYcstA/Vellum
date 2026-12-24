@@ -2,12 +2,14 @@ import Database from "@tauri-apps/plugin-sql";
 import type { Task, Note, LogEntry } from "./useAppStore";
 import type { BackupTables } from "./backup";
 import { dbUrl } from "./dbName";
+import { fromMain } from "./shared";
 import { nextDue, shiftReminder } from "../utils/repeat";
 import { lateItemLabel } from "../utils/taskTiming";
 
 let db: Database | null = null;
 
-export async function getDb(): Promise<Database> {
+/** One connection for all windows: loading again would replace the pool in use. */
+export const getDb = fromMain("getDb", () => async (): Promise<Database> => {
   if (db) return db;
   db = await Database.load(dbUrl(import.meta.env.DEV));
   // NOTE: sqlx (plugin-sql's backend) already issues `PRAGMA foreign_keys = ON`
@@ -20,7 +22,7 @@ export async function getDb(): Promise<Database> {
     // Non-fatal: the sqlx per-connection default already enforces this.
   }
   return db;
-}
+});
 
 export async function initSchema(): Promise<void> {
   const d = await getDb();

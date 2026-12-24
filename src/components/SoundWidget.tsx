@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Rnd } from "react-rnd";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, Pause, Play, Plus, Shuffle, SkipBack, SkipForward, Volume2, X } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { AMBIENT, useSoundStore } from "../store/useSoundStore";
 import { glassStyle } from "../utils/glass";
-import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
-import { tidyLayout } from "../utils/layout";
+import WidgetFrame from "./WidgetFrame";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
 /** Solid, or the controls underneath show through the list. */
@@ -219,22 +217,14 @@ function AmbientPanel() {
 }
 
 function SoundWidget() {
-  const widgetPos = useAppStore((s) => s.widgetPositions.sound) ?? tidyLayout(window.innerWidth, window.innerHeight).sound;
-  const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
-  const widgetOpacity = useAppStore((s) => s.widgetOpacity);
   const onlyFocus = useSoundStore((s) => s.onlyFocus);
   const setOnlyFocus = useSoundStore((s) => s.setOnlyFocus);
   const [tab, setTab] = useState<Tab>("Music");
-  useWidgetBoundaryClamp("sound", widgetPos, setWidgetPos);
   // A drive that was missing at start may be back.
   useEffect(() => { if (useSoundStore.getState().missing.length > 0) void useSoundStore.getState().refresh(); }, []);
 
   const isLight = widgetThemeColor === "light";
-  const save = (x: number, y: number, width: number, height: number) => {
-    const c = clampWidgetPosition(x, y, width, height);
-    setWidgetPos("sound", { x: c.x, y: c.y, width, height });
-  };
   const arrows = (e: React.KeyboardEvent) => {
     const i = TABS.indexOf(tab);
     const to = e.key === "ArrowRight" ? TABS[(i + 1) % TABS.length]
@@ -249,19 +239,8 @@ function SoundWidget() {
   };
 
   return (
-    <Rnd
-      position={{ x: widgetPos.x, y: widgetPos.y }}
-      size={{ width: widgetPos.width, height: widgetPos.height }}
-      minWidth={280} minHeight={260}
-      bounds="window"
-      dragHandleClassName="drag-header"
-      onDragStop={(_e: any, d: { x: number; y: number }) => save(d.x, d.y, widgetPos.width, widgetPos.height)}
-      onResizeStop={(_e: any, _dir: any, ref: any, _delta: any, p: { x: number; y: number }) => save(p.x, p.y, parseInt(ref.style.width, 10), parseInt(ref.style.height, 10))}
-    >
-      <div className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col" style={{ ...glassStyle(widgetThemeColor, widgetOpacity), ...(isLight && { "--range-rest": "rgb(0 0 0 / 0.15)" }) } as React.CSSProperties}>
-        <div className="drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b border-white/8 select-none cursor-move">
-          <span className={`text-[13px] font-semibold tracking-tight ${isLight ? "text-gray-800" : "text-white/90"}`}>Sound</span>
-        </div>
+    <WidgetFrame name="sound" title="Sound" minWidth={280} minHeight={260} divider="border-white/8"
+      style={isLight ? ({ "--range-rest": "rgb(0 0 0 / 0.15)" } as React.CSSProperties) : undefined}>
 
         <div role="tablist" aria-label="Sound" className="flex gap-1 px-4 pt-2" onKeyDown={arrows}>
           {TABS.map((t) => (
@@ -285,8 +264,7 @@ function SoundWidget() {
             {onlyFocus && <Check size={13} strokeWidth={2.5} />}Only while focusing
           </button>
         </div>
-      </div>
-    </Rnd>
+    </WidgetFrame>
   );
 }
 

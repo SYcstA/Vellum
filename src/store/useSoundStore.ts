@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { nextIndex, prevIndex, shuffleOrder } from "../utils/playlist";
 import * as engine from "../utils/soundEngine";
+import { shared } from "./shared";
 
 const KEY = "vellum_sound";
 const DEFAULT_VOLUME = 0.6;
@@ -90,7 +91,7 @@ function load(): Saved {
   };
 }
 
-export const useSoundStore = create<SoundStore>()((set, get) => {
+export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()((set, get) => {
   let order: number[] = [];
   /** Broken files in a row; a whole album of them stops the player. */
   let failures = 0;
@@ -228,4 +229,4 @@ export const useSoundStore = create<SoundStore>()((set, get) => {
       if (get().onlyFocus) apply({ musicOpen: now, ambientOpen: now });
     },
   };
-});
+}));

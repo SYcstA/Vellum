@@ -12,6 +12,7 @@
     "windows": [
       {
         "title": "Vellum",
+        "create": false,
         "width": 1200,
         "height": 800,
         "maximized": false,

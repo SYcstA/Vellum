@@ -1,9 +1,6 @@
 import { lazy, Suspense, useState, useRef, useEffect, useCallback } from "react";
-import { Rnd } from "react-rnd";
 import { useAppStore } from "../store/useAppStore";
-import { glassStyle } from "../utils/glass";
 import { noteContentToHtml, stripHtml } from "../utils/notes";
-import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
 import { Check, X } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 // TinyMCE is ~1.4 MB: load it only when a note is first opened.
@@ -11,6 +8,7 @@ const RichTextEditor = lazy(() => import("./RichTextEditor"));
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
 import { loadDraft, saveDraft, clearDraft } from "../utils/draft";
+import WidgetFrame from "./WidgetFrame";
 
 function NotesWidget() {
   const notes = useAppStore((s) => s.notes);
@@ -26,11 +24,7 @@ function NotesWidget() {
   const deleteNoteById = useAppStore((s) => s.deleteNoteById);
   const addNote = useAppStore((s) => s.addNote);
   const reorderNotes = useAppStore((s) => s.reorderNotes);
-  const widgetPos = useAppStore((s) => s.widgetPositions.notes);
-  const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
-  const widgetOpacity = useAppStore((s) => s.widgetOpacity);
-  useWidgetBoundaryClamp("notes", widgetPos, setWidgetPos);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleValue, setTitleValue] = useState("");
@@ -242,30 +236,7 @@ function NotesWidget() {
 
   return (
     <>
-      <Rnd
-        position={{ x: widgetPos?.x ?? 900, y: widgetPos?.y ?? 50 }}
-        size={{ width: widgetPos?.width ?? 480, height: widgetPos?.height ?? 400 }}
-        minWidth={380} minHeight={280}
-        bounds="window"
-        dragHandleClassName="drag-header"
-        enableResizing={{ top: true, right: true, bottom: true, left: true, topRight: true, bottomRight: true, bottomLeft: true, topLeft: true }}
-        onDragStop={(_e: any, d: { x: number; y: number }) => {
-          const w = widgetPos?.width ?? 480;
-          const h = widgetPos?.height ?? 400;
-          const clamped = clampWidgetPosition(d.x, d.y, w, h);
-          setWidgetPos("notes", { x: clamped.x, y: clamped.y, width: w, height: h });
-        }}
-        onResizeStop={(_e: any, _dir: any, ref: any, _delta: any, position: { x: number; y: number }) => {
-          const w = parseInt(ref.style.width, 10);
-          const h = parseInt(ref.style.height, 10);
-          const c = clampWidgetPosition(position.x, position.y, w, h);
-          setWidgetPos("notes", { x: c.x, y: c.y, width: w, height: h });
-        }}
-      >
-        <div className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col" style={glassStyle(widgetThemeColor, widgetOpacity)}>
-          <div className={`drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b ${tw("border-black/5", "border-white/8")} select-none cursor-move`}>
-            <span className={`text-[13px] font-semibold tracking-tight ${txtBody}`}>Notes</span>
-          </div>
+      <WidgetFrame name="notes" title="Notes" minWidth={380} minHeight={280} fallback={{ x: 900, y: 50, width: 480, height: 400 }} titleClass={txtBody}>
           <div className="flex-1 flex overflow-hidden">
             <div style={{ width: listWidth }} className={`shrink-0 border-r ${tw("border-gray-200", "border-white/10")} overflow-y-auto p-2 space-y-1`}>
               <button onClick={() => setAddingNote(true)} className={`w-full text-xs font-medium ${tw("text-indigo-600 bg-indigo-100/30", "text-indigo-300 bg-indigo-500/20")} hover:bg-indigo-500/30 transition-colors px-2 py-1.5 rounded-lg mb-2`}>
@@ -368,8 +339,7 @@ function NotesWidget() {
               )}
             </div>
           </div>
-        </div>
-      </Rnd>
+      </WidgetFrame>
       <ConfirmModal
         open={pendingLeave !== null}
         title="Unsaved new note"

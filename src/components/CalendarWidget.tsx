@@ -1,12 +1,11 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { Rnd } from "react-rnd";
 import { useAppStore } from "../store/useAppStore";
 import { fetchTaskTitlesByDate } from "../store/db";
 import { useLocalToday } from "../utils/date";
 import { lateCompletionDates } from "../utils/taskTiming";
 import { glassStyle } from "../utils/glass";
-import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
 import { ChevronLeft, ChevronRight, Check, X, Clock } from "lucide-react";
+import WidgetFrame from "./WidgetFrame";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -20,11 +19,8 @@ function CalendarWidget() {
   const activeDateFilter = useAppStore((s) => s.activeDateFilter);
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
   const today = useLocalToday();
-  const widgetPos = useAppStore((s) => s.widgetPositions.calendar);
-  const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
-  useWidgetBoundaryClamp("calendar", widgetPos, setWidgetPos);
   const isLight = widgetThemeColor === "light";
   const textPrimary = isLight ? "text-gray-900" : "text-white/90";
 
@@ -143,34 +139,7 @@ function CalendarWidget() {
   const yearOptions = Array.from({ length: 21 }, (_, i) => year - 10 + i);
 
   return (
-    <Rnd
-      position={{ x: widgetPos?.x ?? 500, y: widgetPos?.y ?? 50 }}
-      size={{ width: widgetPos?.width ?? 360, height: widgetPos?.height ?? 390 }}
-      minWidth={300}
-      minHeight={340}
-      bounds="window"
-      dragHandleClassName="drag-header"
-      enableResizing={{ top: true, right: true, bottom: true, left: true, topRight: true, bottomRight: true, bottomLeft: true, topLeft: true }}
-      onDragStop={(_e: any, d: { x: number; y: number }) => {
-        const w = widgetPos?.width ?? 360;
-        const h = widgetPos?.height ?? 390;
-        const clamped = clampWidgetPosition(d.x, d.y, w, h);
-        setWidgetPos("calendar", { x: clamped.x, y: clamped.y, width: w, height: h });
-      }}
-      onResizeStop={(_e: any, _dir: any, ref: any, _delta: any, position: { x: number; y: number }) => {
-        const w = parseInt(ref.style.width, 10);
-        const h = parseInt(ref.style.height, 10);
-        const c = clampWidgetPosition(position.x, position.y, w, h);
-        setWidgetPos("calendar", { x: c.x, y: c.y, width: w, height: h });
-      }}
-    >
-      <div className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col"
-          style={glassStyle(widgetThemeColor, widgetOpacity)}
-      >
-        {/* Title bar (drag handle) */}
-        <div className={`drag-header flex items-center px-4 py-3 bg-transparent border-b ${isLight ? "border-black/5" : "border-white/8"} select-none cursor-move`}>
-          <span className={`text-[13px] font-semibold tracking-tight ${textPrimary}`}>Calendar</span>
-        </div>
+    <WidgetFrame name="calendar" title="Calendar" minWidth={300} minHeight={340} fallback={{ x: 500, y: 50, width: 360, height: 390 }} titleClass={textPrimary}>
 
         {/* Month nav — arrows + instant jump-to selectors */}
         <div className="flex items-center justify-between px-3 pt-3 pb-1">
@@ -274,8 +243,7 @@ function CalendarWidget() {
             )}
           </div>
         )}
-      </div>
-    </Rnd>
+    </WidgetFrame>
   );
 }
 

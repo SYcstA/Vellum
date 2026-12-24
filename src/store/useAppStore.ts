@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import type Database from "@tauri-apps/plugin-sql";
+import { shared } from "./shared";
 import {
   fetchTasks,
   fetchNotes,
@@ -291,7 +292,7 @@ function numericNoteId(id: string): number {
   return parseInt(id.replace("n", ""), 10);
 }
 
-export const useAppStore = create<AppState>()(
+export const useAppStore = shared("useAppStore", () => create<AppState>()(
   persist(
     (set, get) => ({
       /* ─── PERSISTED STATE ─── */
@@ -739,4 +740,4 @@ export const useAppStore = create<AppState>()(
       }),
     }
   )
-);
+));

@@ -6,6 +6,7 @@ import {
 import { CHIMES, playChime, type ChimeId } from "../utils/chime";
 import { notify } from "../utils/notify";
 import { logAction } from "./db";
+import { shared } from "./shared";
 import { useAppStore } from "./useAppStore";
 
 const KEY = "vellum_focus";
@@ -73,7 +74,7 @@ async function report(event: FocusEvent, breakMin: number, sound: ChimeId): Prom
   }
 }
 
-export const useFocusStore = create<FocusStore>()((set, get) => {
+export const useFocusStore = shared("useFocusStore", () => create<FocusStore>()((set, get) => {
   const save = () => {
     const { timer, focusMin, breakMin, autoMini, sound } = get();
     savedAt = Date.now();
@@ -110,4 +111,4 @@ export const useFocusStore = create<FocusStore>()((set, get) => {
     setAutoMini: (autoMini) => { set({ autoMini }); save(); },
     setSound: (sound) => { set({ sound }); save(); },
   };
-});
+}));

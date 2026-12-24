@@ -1,15 +1,16 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { fromMain } from "../store/shared";
 import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
 import { pendingTask, type FocusTask } from "./focusTimer";
 import { closePill, enterMini, exitMini, sendView, type MiniCommand } from "./miniWindow";
 
-/** Swap the dashboard for the pill while a session is on. */
-export function shrinkToPill(): void {
+/** Swap the dashboard for the pill while a session is on. The main window does it: it owns the pill. */
+export const shrinkToPill = fromMain("shrinkToPill", () => (): void => {
   void enterMini(() => useFocusStore.getState().timer.phase !== "idle");
-}
+});
 
 /** Start a session, shrinking to the pill if the user wants that. No-op while one runs. */
 export function startSession(task: FocusTask | null): void {

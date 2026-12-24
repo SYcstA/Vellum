@@ -1,0 +1,136 @@
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppStore } from "../store/useAppStore";
+import { pillStyle } from "../utils/glass";
+import { close, setPin } from "./floatingActions";
+import SettingsWidget from "./SettingsWidget";
+import WidgetFrame, { isFloating } from "./WidgetFrame";
+
+const startDragging = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@tauri-apps/api/window", async (original) => ({
+  ...(await original<object>()),
+  getCurrentWindow: () => ({ startDragging }),
+}));
+vi.mock("./floatingActions", () => ({ setPin: vi.fn(), close: vi.fn() }));
+vi.mock("@tauri-apps/plugin-autostart", () => ({ enable: vi.fn(), disable: vi.fn(), isEnabled: async () => false }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+
+function render(url: string) {
+  window.history.replaceState(null, "", url);
+  act(() => root.render(createElement(WidgetFrame, {
+    name: "todo", title: "To-Do", minWidth: 320, minHeight: 280,
+    headerExtra: createElement("button", { id: "extra" }, "New"),
+    children: createElement("p", { id: "body" }, "rows"),
+  })));
+}
+const q = (selector: string) => host.querySelector<HTMLElement>(selector)!;
+const header = () => q(".drag-header");
+const mouseDown = (target: Element, detail = 1) =>
+  act(() => { target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, detail })); });
+const click = (target: HTMLElement) => act(() => target.click());
+const saved = () => useAppStore.getState().widgetPositions.todo;
+/** Bigger than the jsdom window allows, so the Dashboard clamp has to move it. */
+const OFF_SCREEN = { x: 5000, y: 5000, width: 420, height: 400 };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useAppStore.getState().setWidgetPosition("todo", { x: 40, y: 60, width: 420, height: 400 });
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe("WidgetFrame in the Dashboard", () => {
+  it("is a draggable box with the title, the extra control and the body", () => {
+    render("/");
+    expect(isFloating()).toBe(false);
+    expect(q(".react-draggable")).not.toBeNull();
+    expect(header()?.textContent).toBe("To-DoNew");
+    expect(q(".react-draggable #body")).not.toBeNull();
+    expect(q("[aria-label=Pin]")).toBeNull();
+    expect(q("[aria-label=Close]")).toBeNull();
+    mouseDown(header());
+    expect(startDragging).not.toHaveBeenCalled();
+  });
+
+  it("pulls a saved position that is off screen back inside", () => {
+    useAppStore.getState().setWidgetPosition("todo", OFF_SCREEN);
+    render("/");
+    expect(saved()).toEqual({ x: window.innerWidth - 420, y: window.innerHeight - 400, width: 420, height: 400 });
+  });
+});
+
+describe("WidgetFrame in its own window", () => {
+  it("fills the window with the nearly solid surface instead of a draggable box", () => {
+    render("/?w=todo");
+    expect(isFloating()).toBe(true);
+    expect(q(".react-draggable")).toBeNull();
+    const surface = host.firstElementChild as HTMLElement;
+    expect(surface?.style.width).toBe("100vw");
+    expect(surface?.style.height).toBe("100vh");
+    const expected = document.createElement("div");
+    expected.style.backgroundColor = pillStyle(useAppStore.getState().widgetThemeColor).backgroundColor as string;
+    expect(surface?.style.backgroundColor).toBe(expected.style.backgroundColor);
+    expect(q("#body")).not.toBeNull();
+  });
+
+  it("leaves the Dashboard position alone, however small the window is", () => {
+    useAppStore.getState().setWidgetPosition("todo", OFF_SCREEN);
+    render("/?w=todo");
+    expect(q("#body")).not.toBeNull();
+    expect(saved()).toEqual(OFF_SCREEN);
+  });
+
+  it("drags the window by the header, not by its controls, and never on a double click", () => {
+    render("/?w=todo");
+    mouseDown(header().querySelector("span")!);
+    expect(startDragging).toHaveBeenCalledTimes(1);
+    mouseDown(q("#extra"));
+    mouseDown(q("[aria-label=Close] svg"));
+    mouseDown(header(), 2);
+    mouseDown(q("#body"));
+    expect(startDragging).toHaveBeenCalledTimes(1);
+    expect(q("[data-tauri-drag-region]")).toBeNull();
+  });
+
+  it("pins, unpins and closes", () => {
+    render("/?w=todo");
+    const pin = q("[aria-label=Pin]");
+    expect(pin?.getAttribute("aria-pressed")).toBe("false");
+    click(pin);
+    expect(pin.getAttribute("aria-pressed")).toBe("true");
+    expect(setPin).toHaveBeenLastCalledWith("todo", true);
+    click(pin);
+    expect(setPin).toHaveBeenLastCalledWith("todo", false);
+    click(q("[aria-label=Close]"));
+    expect(close).toHaveBeenCalledWith("todo");
+  });
+});
+
+describe("Settings widget", () => {
+  const buttons = () => [...host.querySelectorAll("button")].map((b) => b.getAttribute("title") ?? b.textContent);
+  const show = async (url: string) => {
+    window.history.replaceState(null, "", url);
+    await act(async () => root.render(createElement(SettingsWidget)));
+  };
+
+  it("keeps Tidy up and its Close button in the Dashboard", async () => {
+    await show("/");
+    expect(buttons()).toContain("Tidy up widgets");
+    expect(buttons().filter((b) => b === "Close")).toHaveLength(1);
+  });
+
+  it("has one Close and no Tidy up in its own window, where the Dashboard cannot be measured", async () => {
+    await show("/?w=settings");
+    expect(buttons().filter((b) => b === "Close")).toHaveLength(1);
+    expect(buttons()).not.toContain("Tidy up widgets");
+  });
+});

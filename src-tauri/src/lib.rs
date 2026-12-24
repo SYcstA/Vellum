@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Emitter, Manager, Wry,
+    webview::{NewWindowFeatures, NewWindowResponse},
+    Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder, Wry,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
@@ -101,9 +102,18 @@ pub fn run() {
                 .with_state_flags(StateFlags::POSITION | StateFlags::SIZE)
                 // The focus pill remembers its own position (src/utils/miniWindow.ts).
                 .with_denylist(&["mini"])
+                // So do the widget windows.
+                .with_filter(|label| !label.starts_with("w-"))
                 .build(),
         )
         .setup(move |app| {
+            // Not created by the config, because only a builder takes a window.open handler.
+            let config = app.config().app.windows[0].clone();
+            let handle = app.handle().clone();
+            WebviewWindowBuilder::from_config(app, &config)?
+                .on_new_window(move |url, features| open_widget(&handle, &url, features))
+                .build()?;
+
             let window_visible = app
                 .get_webview_window("main")
                 .map(|w| w.is_visible().unwrap_or(false))
@@ -195,6 +205,11 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Alt+F4 on a widget closes just that one; the main window keeps the books.
+                if let Some(name) = window.label().strip_prefix("w-") {
+                    let _ = window.app_handle().emit_to("main", "widget-closed", name);
+                    return;
+                }
                 // Alt+F4 on the focus pill: let it close and bring the dashboard
                 // back, or nothing of Vellum would be left on screen.
                 if window.label() == "mini" {
@@ -234,6 +249,61 @@ pub fn run() {
         .expect("error while running tauri application");
 }
 
+/// Same list as WIDGETS in src/store/shared.ts.
+const WIDGETS: [&str; 8] = [
+    "todo", "calendar", "notes", "log", "focus", "sound", "settings", "dock",
+];
+
+/// The widget a `window.open` asks for: our own page with `?w=<name>`, nothing else.
+fn widget_name<'a>(url: &'a Url, home: &Url) -> Option<&'a str> {
+    let name = url.query()?.strip_prefix("w=")?;
+    (url.origin() == home.origin() && url.path() == "/" && WIDGETS.contains(&name)).then_some(name)
+}
+
+/// Answers `window.open` in the main window. The new page keeps `window.opener`, and
+/// through it the main window's stores. Other addresses get no window, as without a
+/// handler; links reach the browser through the opener plugin.
+fn open_widget(
+    app: &tauri::AppHandle,
+    url: &Url,
+    features: NewWindowFeatures,
+) -> NewWindowResponse<Wry> {
+    let home = match &app.config().build.dev_url {
+        Some(dev) if tauri::is_dev() => dev.clone(),
+        _ => Url::parse("http://tauri.localhost").unwrap(),
+    };
+    let Some(name) = widget_name(url, &home) else {
+        return NewWindowResponse::Deny;
+    };
+    if reminder_only(app) {
+        return NewWindowResponse::Deny;
+    }
+    let blank = WebviewUrl::External("about:blank".parse().unwrap());
+    let window = WebviewWindowBuilder::new(app, format!("w-{name}"), blank)
+        .window_features(features)
+        .title("Vellum")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .skip_taskbar(true)
+        // Without a taskbar button a minimized window would be lost, and Windows
+        // mishandles maximizing a transparent one.
+        .minimizable(false)
+        .maximizable(false)
+        // Or dragging tasks and notes inside the page would not work.
+        .disable_drag_drop_handler()
+        // The page shows itself once its content is there (src/FloatingWidget.tsx).
+        .visible(false)
+        .build();
+    match window {
+        Ok(window) => NewWindowResponse::Create { window },
+        Err(err) => {
+            eprintln!("Widget window '{name}' failed: {err}");
+            NewWindowResponse::Deny
+        }
+    }
+}
+
 #[tauri::command]
 fn update_tray_text(app: tauri::AppHandle, text: String) {
     if let Some(toggle_mi) = app.try_state::<ToggleMenuItem>() {
@@ -256,13 +326,17 @@ fn kill_app(app: tauri::AppHandle) {
 /// unless the user opened Vellum meanwhile (see `ReminderExitCancelled`).
 #[tauri::command]
 fn reminder_exit(app: tauri::AppHandle) {
-    let cancelled = app
-        .try_state::<ReminderExitCancelled>()
-        .map(|s| s.0.load(Ordering::SeqCst))
-        .unwrap_or(false);
-    if !cancelled {
+    if reminder_only(&app) {
         kill_app(app);
     }
+}
+
+/// Started only to show the deadline toast, and not opened by the user since.
+fn reminder_only(app: &tauri::AppHandle) -> bool {
+    app.try_state::<ReminderLaunch>().is_some_and(|r| r.0)
+        && app
+            .try_state::<ReminderExitCancelled>()
+            .is_some_and(|s| !s.0.load(Ordering::SeqCst))
 }
 
 /// Apply ghost (click-through) mode to the main window, keeping the tray menu
@@ -610,6 +684,30 @@ mod tests {
                 (a.name.as_str(), tracks)
             })
             .collect()
+    }
+
+    #[test]
+    fn only_our_own_widgets_get_a_window() {
+        let home = Url::parse("http://tauri.localhost").unwrap();
+        let name = |url: &str| widget_name(&Url::parse(url).unwrap(), &home).map(String::from);
+        for widget in WIDGETS {
+            let url = format!("http://tauri.localhost/?w={widget}");
+            assert_eq!(name(&url).as_deref(), Some(widget));
+        }
+        for url in [
+            "http://tauri.localhost/",
+            "http://tauri.localhost/?w=",
+            "http://tauri.localhost/?w=other",
+            "http://tauri.localhost/?w=todo&x=1",
+            "http://tauri.localhost/x?w=todo",
+            "https://tauri.localhost/?w=todo",
+            "http://tauri.localhost:81/?w=todo",
+            "http://tauri.localhost.evil.com/?w=todo",
+            "https://example.com/?w=todo",
+            "about:blank?w=todo",
+        ] {
+            assert_eq!(name(url), None, "{url}");
+        }
     }
 
     #[test]

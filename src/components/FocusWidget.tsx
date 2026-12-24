@@ -1,15 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Rnd } from "react-rnd";
 import { Check, Pause, Play, PictureInPicture2, SkipForward, Square, Volume2, VolumeX } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { MAX_BREAK_MIN, MAX_FOCUS_MIN, useFocusStore } from "../store/useFocusStore";
 import { useLocalToday } from "../utils/date";
 import { CHIMES, playChime, type ChimeId } from "../utils/chime";
 import { clampMinutes, focusToday, formatClock, formatTotal } from "../utils/focusTimer";
-import { glassStyle } from "../utils/glass";
 import { shrinkToPill, startSession } from "../utils/useMiniSync";
-import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
-import { tidyLayout } from "../utils/layout";
+import WidgetFrame from "./WidgetFrame";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
 
@@ -35,12 +32,8 @@ function MinutesInput({ label, value, max, onCommit }: { label: string; value: n
 function FocusWidget() {
   const logs = useAppStore((s) => s.logs);
   const refreshLogs = useAppStore((s) => s.refreshLogs);
-  const widgetPos = useAppStore((s) => s.widgetPositions.focus) ?? tidyLayout(window.innerWidth, window.innerHeight).focus;
-  const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
-  const widgetOpacity = useAppStore((s) => s.widgetOpacity);
   const { timer, focusMin, breakMin, autoMini, sound, setLengths, setAutoMini, setSound, pause, resume, stop } = useFocusStore();
-  useWidgetBoundaryClamp("focus", widgetPos, setWidgetPos);
 
   useEffect(() => { refreshLogs().catch((err) => console.error("Loading the log failed:", err)); }, [refreshLogs]);
   const today = useLocalToday();
@@ -61,41 +54,27 @@ function FocusWidget() {
   const primary = `flex-1 flex items-center justify-center gap-1.5 text-xs font-medium text-white transition-colors px-3 py-2 rounded-lg ${RING} ${isLight ? "bg-indigo-600 hover:bg-indigo-700" : "bg-indigo-500/60 hover:bg-indigo-500/80"}`;
   const secondary = `flex items-center justify-center gap-1.5 text-xs font-medium text-white/70 bg-white/5 hover:bg-white/10 transition-colors px-3 py-2 rounded-lg ${RING}`;
   const icon = `flex items-center text-white/50 hover:text-white/90 rounded transition-colors ${RING}`;
-  const save = (x: number, y: number, width: number, height: number) => {
-    const c = clampWidgetPosition(x, y, width, height);
-    setWidgetPos("focus", { x: c.x, y: c.y, width, height });
-  };
 
   return (
-    <Rnd
-      position={{ x: widgetPos.x, y: widgetPos.y }}
-      size={{ width: widgetPos.width, height: widgetPos.height }}
-      minWidth={280} minHeight={260}
-      bounds="window"
-      dragHandleClassName="drag-header"
-      onDragStop={(_e: any, d: { x: number; y: number }) => save(d.x, d.y, widgetPos.width, widgetPos.height)}
-      onResizeStop={(_e: any, _dir: any, ref: any, _delta: any, p: { x: number; y: number }) => save(p.x, p.y, parseInt(ref.style.width, 10), parseInt(ref.style.height, 10))}
-    >
-      <div className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col" style={glassStyle(widgetThemeColor, widgetOpacity)}>
-        <div className="drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b border-white/8 select-none cursor-move">
-          <span className={`text-[13px] font-semibold tracking-tight ${isLight ? "text-gray-800" : "text-white/90"}`}>Focus</span>
-          <div className="flex items-center gap-2.5">
-            {phase !== "idle" && (
-              <button onClick={shrinkToPill} aria-label="Shrink to pill" title="Shrink to pill" className={icon}>
-                <PictureInPicture2 size={14} strokeWidth={1.75} />
-              </button>
-            )}
-            {/* The dropdown lies invisible over the icon, so it opens, reads and works like any other. */}
-            <label title={`Sound: ${chimeName}`} className="relative flex items-center rounded text-white/50 hover:text-white/90 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-400">
-              {sound === "off" ? <VolumeX size={14} strokeWidth={1.75} /> : <Volume2 size={14} strokeWidth={1.75} />}
-              <select aria-label="Sound when a session or break ends" value={sound}
-                onChange={(e) => { const next = e.target.value as ChimeId; setSound(next); playChime("focus-done", next); }}
-                className={`absolute -inset-1.5 opacity-0 cursor-pointer text-xs ${isLight ? "[&>option]:bg-white [&>option]:text-gray-900" : "[&>option]:bg-zinc-900 [&>option]:text-white"}`}>
-                {CHIMES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </label>
-          </div>
+    <WidgetFrame name="focus" title="Focus" minWidth={280} minHeight={260} divider="border-white/8"
+      headerExtra={
+        <div className="flex items-center gap-2.5">
+          {phase !== "idle" && (
+            <button onClick={shrinkToPill} aria-label="Shrink to pill" title="Shrink to pill" className={icon}>
+              <PictureInPicture2 size={14} strokeWidth={1.75} />
+            </button>
+          )}
+          {/* The dropdown lies invisible over the icon, so it opens, reads and works like any other. */}
+          <label title={`Sound: ${chimeName}`} className="relative flex items-center rounded text-white/50 hover:text-white/90 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-400">
+            {sound === "off" ? <VolumeX size={14} strokeWidth={1.75} /> : <Volume2 size={14} strokeWidth={1.75} />}
+            <select aria-label="Sound when a session or break ends" value={sound}
+              onChange={(e) => { const next = e.target.value as ChimeId; setSound(next); playChime("focus-done", next); }}
+              className={`absolute -inset-1.5 opacity-0 cursor-pointer text-xs ${isLight ? "[&>option]:bg-white [&>option]:text-gray-900" : "[&>option]:bg-zinc-900 [&>option]:text-white"}`}>
+              {CHIMES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
         </div>
+      }>
 
         <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col">
           <div className="my-auto text-center">
@@ -151,8 +130,7 @@ function FocusWidget() {
             </p>
           )}
         </div>
-      </div>
-    </Rnd>
+    </WidgetFrame>
   );
 }
 
