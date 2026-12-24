@@ -21,7 +21,6 @@ interface FocusStore {
   autoMini: boolean;
   /** False when a session was already in progress (it is left alone). */
   begin: (task: FocusTask | null) => boolean;
-  setTask: (task: FocusTask | null) => void;
   tick: () => void;
   pause: () => void;
   resume: () => void;
@@ -84,9 +83,6 @@ export const useFocusStore = create<FocusStore>()((set, get) => {
       if (get().timer.phase !== "idle") return false;
       apply({ state: start(Date.now(), get().focusMin, task), event: null });
       return true;
-    },
-    setTask: (task) => {
-      if (get().timer.phase === "idle") apply({ state: { ...IDLE, task }, event: null });
     },
     tick: () => {
       const { timer, breakMin } = get();

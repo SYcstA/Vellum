@@ -4,13 +4,13 @@ import { Check, Pause, Play, PictureInPicture2, SkipForward, Square } from "luci
 import { useAppStore } from "../store/useAppStore";
 import { MAX_BREAK_MIN, MAX_FOCUS_MIN, useFocusStore } from "../store/useFocusStore";
 import { useLocalToday } from "../utils/date";
-import { clampMinutes, focusToday, formatClock, formatTotal, pendingTask } from "../utils/focusTimer";
+import { clampMinutes, focusToday, formatClock, formatTotal } from "../utils/focusTimer";
 import { glassStyle } from "../utils/glass";
 import { shrinkToPill, startSession } from "../utils/useMiniSync";
 import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
-const DEFAULT = { x: 990, y: 470, width: 320, height: 350 };
+const DEFAULT = { x: 990, y: 470, width: 320, height: 290 };
 
 /** Whole minutes; commits on blur or Enter, junk goes back to the old value. */
 function MinutesInput({ label, value, max, onCommit }: { label: string; value: number; max: number; onCommit: (v: number) => void }) {
@@ -32,14 +32,13 @@ function MinutesInput({ label, value, max, onCommit }: { label: string; value: n
 }
 
 function FocusWidget() {
-  const tasks = useAppStore((s) => s.tasks);
   const logs = useAppStore((s) => s.logs);
   const refreshLogs = useAppStore((s) => s.refreshLogs);
   const widgetPos = useAppStore((s) => s.widgetPositions.focus) ?? DEFAULT;
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
-  const { timer, focusMin, breakMin, autoMini, setTask, setLengths, setAutoMini, pause, resume, stop } = useFocusStore();
+  const { timer, focusMin, breakMin, autoMini, setLengths, setAutoMini, pause, resume, stop } = useFocusStore();
   useWidgetBoundaryClamp("focus", widgetPos, setWidgetPos);
 
   useEffect(() => { refreshLogs().catch((err) => console.error("Loading the log failed:", err)); }, [refreshLogs]);
@@ -48,8 +47,6 @@ function FocusWidget() {
 
   const isLight = widgetThemeColor === "light";
   const { phase, running } = timer;
-  const pending = tasks.filter((t) => !t.completed);
-  const selected = pendingTask(timer.task, tasks);
 
   const [status, tone] =
     phase === "idle" ? ["Ready", "text-white/60"]
@@ -96,7 +93,7 @@ function FocusWidget() {
                 <div className="h-1 mt-2 rounded-full bg-white/10 overflow-hidden" aria-hidden="true">
                   <div className={`h-full rounded-full ${phase === "break" ? "bg-emerald-400" : running ? "bg-indigo-400" : "bg-amber-400"}`} style={{ width: `${done * 100}%` }} />
                 </div>
-                <p className="text-xs text-white/70 mt-2 truncate" title={timer.task?.title}>{timer.task?.title ?? "No task"}</p>
+                {timer.task && <p className="text-xs text-white/70 mt-2 truncate" title={timer.task.title}>{timer.task.title}</p>}
                 {timer.pausedByGap && (
                   <p className="text-[11px] text-white/60 mt-1">Vellum was closed or the PC slept. That time isn't counted.</p>
                 )}
@@ -106,28 +103,20 @@ function FocusWidget() {
 
           {phase === "idle" && (
             <div className="space-y-2.5 mt-2">
-              <select
-                aria-label="Task to focus on" value={selected?.id ?? ""}
-                onChange={(e) => { const t = pending.find((p) => p.id === e.target.value); setTask(t ? { id: t.id, title: t.text } : null); }}
-                className={`w-full text-xs px-2.5 py-2 rounded-lg border bg-white/5 text-white/90 border-white/10 ${RING} ${isLight ? "[&>option]:bg-white [&>option]:text-gray-900" : "[&>option]:bg-zinc-900 [&>option]:text-white"}`}
-              >
-                <option value="">No task</option>
-                {pending.map((t) => <option key={t.id} value={t.id}>{t.text}</option>)}
-              </select>
               <div className="flex items-center justify-between">
                 <MinutesInput label="Focus" value={focusMin} max={MAX_FOCUS_MIN} onCommit={(v) => setLengths(v, breakMin)} />
                 <MinutesInput label="Break" value={breakMin} max={MAX_BREAK_MIN} onCommit={(v) => setLengths(focusMin, v)} />
               </div>
               <button role="switch" aria-checked={autoMini} onClick={() => setAutoMini(!autoMini)}
                 className={`w-full flex items-center justify-center gap-1.5 text-xs font-medium transition-colors px-3 py-1.5 rounded-lg border ${RING} ${autoMini ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : "bg-white/5 text-white/60 border-white/10"}`}>
-                {autoMini && <Check size={13} strokeWidth={2.5} />}Shrink to pill on start
+                {autoMini && <Check size={13} strokeWidth={2.5} />}Shrink on Start
               </button>
             </div>
           )}
 
           <div className="flex gap-2 mt-2.5">
             {phase === "idle" && (
-              <button className={primary} onClick={() => startSession(selected)}>
+              <button className={primary} onClick={() => startSession(null)}>
                 <Play size={13} strokeWidth={2} />Start focus
               </button>
             )}
@@ -143,9 +132,11 @@ function FocusWidget() {
               <button className={`${secondary} flex-1`} onClick={stop}><SkipForward size={13} strokeWidth={2} />Skip break</button>
             )}
           </div>
-          <p className="text-[11px] text-white/60 text-center mt-2.5">
-            {total.sessions === 0 ? "No sessions finished today" : `Today: ${total.sessions} ${total.sessions === 1 ? "session" : "sessions"}, ${formatTotal(total.minutes)}`}
-          </p>
+          {total.sessions > 0 && (
+            <p className="text-[11px] text-white/60 text-center mt-2.5">
+              {`Today: ${total.sessions} ${total.sessions === 1 ? "session" : "sessions"}, ${formatTotal(total.minutes)}`}
+            </p>
+          )}
         </div>
       </div>
     </Rnd>

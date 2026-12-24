@@ -97,7 +97,7 @@ function App() {
         setWidgetPosition("notes", { x: 990, y: 40, width: 420, height: 400 });
         setWidgetPosition("log", { x: 560, y: 470, width: 380, height: 300 });
         setWidgetPosition("settings", { x: 100, y: 470, width: 320, height: 300 });
-        setWidgetPosition("focus", { x: 990, y: 470, width: 320, height: 350 });
+        setWidgetPosition("focus", { x: 990, y: 470, width: 320, height: 290 });
 
         // Fall back to primaryMonitor if currentMonitor is unknown (rare:
         // hidden window pre-show on some platforms). If both are null, skip

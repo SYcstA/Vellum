@@ -41,12 +41,12 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 ## What's New in v0.4.0
 
 ### Focus Timer
-Open **Focus** from the dock, pick a task (or none) and press **Start focus**. The default is 25 minutes of focus and a 5 minute break; both can be changed. Every task in the To-Do list also has a timer button that starts a session on it. When a session ends you get a Windows notification, the break starts by itself, and the session is written to the Activity Log. The widget shows how many sessions and minutes you finished today.
+Open **Focus** from the dock and press **Start focus**; no task needed. The default is 25 minutes of focus and a 5 minute break; both can be changed. To focus on a specific task, use the timer button on its row in the To-Do list. When a session ends you get a Windows notification, the break starts by itself, and the session is written to the Activity Log. The widget shows how many sessions and minutes you finished today.
 
 If the PC sleeps or Vellum is closed during a session, the timer comes back paused. That time isn't counted.
 
 ### Mini Mode
-While you focus, the dashboard shrinks to a small pill that stays on top of other apps. It shows the time and the task, and has buttons to pause and to bring the dashboard back. Drag it anywhere; it remembers its place. Turn off **Shrink to pill on start** if you prefer to keep the dashboard open.
+While you focus, the dashboard shrinks to a small pill that stays on top of other apps. It shows the time and the task, and has buttons to pause and to bring the dashboard back. Drag it anywhere; it remembers its place. Turn off **Shrink on Start** if you prefer to keep the dashboard open.
 
 ---
 
