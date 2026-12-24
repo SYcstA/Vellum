@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -226,7 +227,8 @@ pub fn run() {
             set_ghost_shortcut,
             launched_for_reminder,
             set_reminder_task,
-            set_focus_alarm
+            set_focus_alarm,
+            list_audio
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -438,5 +440,262 @@ fn set_reminder_task(enabled: bool, time: String) -> Result<(), String> {
         } else {
             Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
         }
+    }
+}
+
+const AUDIO_EXTENSIONS: [&str; 6] = ["mp3", "m4a", "ogg", "opus", "flac", "wav"];
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Album {
+    name: String,
+    path: String,
+    tracks: Vec<Track>,
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Track {
+    name: String,
+    path: String,
+}
+
+/// Case-insensitive, with runs of digits compared as numbers ("2 x" before "10 x").
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    fn digits(s: &str) -> (&str, &str) {
+        let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+        (s[..end].trim_start_matches('0'), &s[end..])
+    }
+    let (la, lb) = (a.to_lowercase(), b.to_lowercase());
+    let (mut x, mut y) = (la.as_str(), lb.as_str());
+    loop {
+        let (Some(c), Some(d)) = (x.chars().next(), y.chars().next()) else {
+            // Tie-break on the originals so the order never depends on the file system.
+            return x.len().cmp(&y.len()).then_with(|| a.cmp(b));
+        };
+        let order = if c.is_ascii_digit() && d.is_ascii_digit() {
+            let ((n, rest_x), (m, rest_y)) = (digits(x), digits(y));
+            (x, y) = (rest_x, rest_y);
+            n.len().cmp(&m.len()).then_with(|| n.cmp(m))
+        } else {
+            (x, y) = (&x[c.len_utf8()..], &y[d.len_utf8()..]);
+            c.cmp(&d)
+        };
+        if order.is_ne() {
+            return order;
+        }
+    }
+}
+
+fn is_hidden(entry: &std::fs::DirEntry) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+        if entry
+            .metadata()
+            .is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0)
+        {
+            return true;
+        }
+    }
+    entry.file_name().to_string_lossy().starts_with('.')
+}
+
+/// The visible audio files and subfolders of `dir`. `file_type` does not follow
+/// links, so symlinks and junctions are neither.
+fn read_folder(dir: &Path) -> std::io::Result<(Vec<Track>, Vec<std::path::PathBuf>)> {
+    let (mut tracks, mut folders) = (Vec::new(), Vec::new());
+    for entry in std::fs::read_dir(dir)?.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if is_hidden(&entry) {
+            continue;
+        }
+        let path = entry.path();
+        if kind.is_dir() {
+            folders.push(path);
+        } else if kind.is_file()
+            && path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| AUDIO_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)))
+        {
+            if let (Some(name), Some(path)) =
+                (path.file_stem().and_then(|n| n.to_str()), path.to_str())
+            {
+                tracks.push(Track {
+                    name: name.into(),
+                    path: path.into(),
+                });
+            }
+        }
+    }
+    tracks.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+    Ok((tracks, folders))
+}
+
+fn album(dir: &Path, tracks: Vec<Track>) -> Option<Album> {
+    if tracks.is_empty() {
+        return None;
+    }
+    // A drive root has no file name.
+    let name = dir.file_name().unwrap_or(dir.as_os_str());
+    Some(Album {
+        name: name.to_string_lossy().into_owned(),
+        path: dir.to_str()?.into(),
+        tracks,
+    })
+}
+
+/// The folder itself (if it has audio) and then its direct subfolders, one level only.
+fn scan_audio(folder: &Path) -> Result<Vec<Album>, String> {
+    let (tracks, folders) = read_folder(folder).map_err(|_| "Folder not found")?;
+    let mut albums: Vec<Album> = folders
+        .iter()
+        .filter_map(|dir| album(dir, read_folder(dir).ok()?.0))
+        .collect();
+    albums.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+    if let Some(root) = album(folder, tracks) {
+        albums.insert(0, root);
+    }
+    Ok(albums)
+}
+
+/// Async so that walking a big folder never blocks the UI thread.
+#[tauri::command]
+async fn list_audio(folder: String) -> Result<Vec<Album>, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_audio(Path::new(&folder)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    /// A folder of its own per test, removed again on drop.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            let nanos = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+            let dir =
+                std::env::temp_dir().join(format!("vellum-{tag}-{}-{nanos}", std::process::id()));
+            std::fs::create_dir(&dir).unwrap();
+            TempDir(dir)
+        }
+
+        fn file(&self, rel: &str) {
+            let path = self.0.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"x").unwrap();
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// (album name, track names) pairs.
+    fn names(albums: &[Album]) -> Vec<(&str, Vec<&str>)> {
+        albums
+            .iter()
+            .map(|a| {
+                let tracks = a.tracks.iter().map(|t| t.name.as_str()).collect();
+                (a.name.as_str(), tracks)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn natural_order_ignores_case_and_counts_numbers() {
+        let mut v = ["10 x", "b", "2 x", "A", "a10", "a9", "a010b", "a10a"];
+        v.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(v, ["2 x", "10 x", "A", "a9", "a10", "a10a", "a010b", "b"]);
+    }
+
+    #[test]
+    fn lists_root_first_then_subfolders_in_natural_order() {
+        let dir = TempDir::new("albums");
+        for f in [
+            "10 end.mp3",
+            "2 start.FLAC",
+            "cover.jpg",
+            "Set 10/a.m4a",
+            "set 2/b.ogg",
+            "set 2/c.opus",
+            "set 2/d.Wav",
+            "set 2/deeper/too deep.mp3",
+            "notes/readme.txt",
+        ] {
+            dir.file(f);
+        }
+        std::fs::create_dir(dir.0.join("empty")).unwrap();
+
+        let albums = scan_audio(&dir.0).unwrap();
+
+        let root = dir.0.file_name().unwrap().to_str().unwrap();
+        assert_eq!(
+            names(&albums),
+            vec![
+                (root, vec!["2 start", "10 end"]),
+                ("set 2", vec!["b", "c", "d"]),
+                ("Set 10", vec!["a"]),
+            ]
+        );
+        assert_eq!(albums[0].path, dir.0.to_str().unwrap());
+        assert_eq!(
+            albums[1].tracks[0].path,
+            dir.0.join("set 2").join("b.ogg").to_str().unwrap()
+        );
+    }
+
+    #[test]
+    fn missing_folder_is_an_error_and_no_audio_is_empty() {
+        let dir = TempDir::new("none");
+        dir.file("a.txt");
+        assert!(scan_audio(&dir.0).unwrap().is_empty());
+        assert_eq!(
+            scan_audio(&dir.0.join("gone")).unwrap_err(),
+            "Folder not found"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn skips_hidden_entries_and_junctions() {
+        let run = |args: &[&std::ffi::OsStr]| {
+            let out = std::process::Command::new("cmd")
+                .arg("/C")
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+        };
+        let dir = TempDir::new("hidden");
+        let outside = TempDir::new("outside");
+        outside.file("far.mp3");
+        for f in ["ok.mp3", "secret.mp3", ".dot.mp3", "Private/p.mp3"] {
+            dir.file(f);
+        }
+        for name in ["secret.mp3", "Private"] {
+            run(&["attrib".as_ref(), "+h".as_ref(), dir.0.join(name).as_ref()]);
+        }
+        run(&[
+            "mklink".as_ref(),
+            "/J".as_ref(),
+            dir.0.join("link").as_ref(),
+            outside.0.as_ref(),
+        ]);
+
+        let albums = scan_audio(&dir.0).unwrap();
+
+        assert_eq!(albums.len(), 1);
+        assert_eq!(names(&albums)[0].1, vec!["ok"]);
     }
 }
