@@ -86,10 +86,10 @@ describe("the pill in floating mode", () => {
     expect(order).toEqual(["place", "view"]);
     listeners.get("mini-moved")!({ payload: { x: 5, y: 6 } });
     await tick();
-    expect(pill.fitPill).toHaveBeenLastCalledWith([], { size: 1, fit: false }, undefined, { x: 5, y: 6 });
+    expect(pill.fitPill).toHaveBeenLastCalledWith([], { size: 1, fit: true }, undefined, { x: 5, y: 6 });
     store().setUiSize(1.5);
     await tick();
-    expect(pill.fitPill).toHaveBeenLastCalledWith([], { size: 1.5, fit: false }, undefined, undefined);
+    expect(pill.fitPill).toHaveBeenLastCalledWith([], { size: 1.5, fit: true }, undefined, undefined);
     store().setUiSize(1);
   });
 

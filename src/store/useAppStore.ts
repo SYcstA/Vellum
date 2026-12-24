@@ -119,6 +119,8 @@ export interface AppState {
   dashboardPlace: Place | null;
   /** "Size": 1 is 100%. */
   uiSize: number;
+  /** "Fit to screen": a window keeps its share of the screen on another monitor. */
+  fitToScreen: boolean;
   widgetThemeColor: "dark" | "light" | "pure-black";
   widgetOpacity: number;
   wallpaperPath: string | null;
@@ -178,6 +180,7 @@ export interface AppState {
   setDisplayMode: (mode: "dashboard" | "floating") => void;
   setFloatPosition: (widget: WidgetName, pos: FloatPosition) => void;
   setUiSize: (size: number) => void;
+  setFitToScreen: (on: boolean) => void;
   setHighlightedNoteId: (noteId: string | null) => void;
   setWidgetThemeColor: (color: "dark" | "light" | "pure-black") => void;
   setWidgetOpacity: (opacity: number) => void;
@@ -360,7 +363,9 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       floatPositions: {},
       dashboardPlace: null,
       uiSize: 1,
+      fitToScreen: true,
       setUiSize: (size) => set({ uiSize: size }),
+      setFitToScreen: (on) => set({ fitToScreen: on }),
       setDisplayMode: (mode) => { if (mode !== get().displayMode) set({ displayMode: mode, widgetsHidden: false, focusShrunk: false }); },
       setFloatPosition: (widget, pos) =>
         set((s) => ({ floatPositions: { ...s.floatPositions, [widget]: { ...s.floatPositions[widget], ...pos } } })),
@@ -788,6 +793,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         floatPositions: state.floatPositions,
         dashboardPlace: state.dashboardPlace,
         uiSize: state.uiSize,
+        fitToScreen: state.fitToScreen,
         widgetThemeColor: state.widgetThemeColor,
         widgetOpacity: state.widgetOpacity,
         wallpaperPath: state.wallpaperPath,

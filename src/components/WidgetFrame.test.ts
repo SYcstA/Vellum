@@ -158,5 +158,11 @@ describe("Settings widget", () => {
     click(sizes()[4]);
     expect(useAppStore.getState().uiSize).toBe(1.5);
     expect(sizes()[4].getAttribute("aria-pressed")).toBe("true");
+    const fit = [...host.querySelectorAll<HTMLElement>("[role=switch]")].find((b) => b.textContent === "Fit to screen")!;
+    expect(fit.getAttribute("aria-checked")).toBe("true");
+    click(fit);
+    expect(useAppStore.getState().fitToScreen).toBe(false);
+    expect(fit.getAttribute("aria-checked")).toBe("false");
+    click(fit);
   });
 });

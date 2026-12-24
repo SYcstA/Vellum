@@ -1,14 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => [] as string[]);
 const native = vi.hoisted(() => ({
-  reminder: false, signIn: false, mainVisible: false,
+  reminder: false, signIn: false, mainVisible: false, dragging: false,
   listeners: new Map<string, Set<(e: { payload: unknown }) => void>>(),
   monitors: [] as unknown[],
 }));
 const invoke = vi.hoisted(() => vi.fn(async (cmd: string, args?: any): Promise<unknown> => {
   if (cmd === "launched_for_reminder") return native.reminder;
   if (cmd === "launched_at_sign_in") return native.signIn;
+  if (cmd === "is_dragging") return native.dragging;
   calls.push([cmd, args?.name ?? args?.names?.join("+") ?? args?.on ?? args?.text].filter((x) => x !== undefined).join(" "));
   return null;
 }));
@@ -35,6 +36,9 @@ const openWidget = vi.hoisted(() => vi.fn((name: string): unknown => {
   pages.set(name, page);
   return page;
 }));
+// jsdom's screen has no events.
+const screenEvents = new EventTarget();
+Object.assign(window.screen, { addEventListener: screenEvents.addEventListener.bind(screenEvents), removeEventListener: screenEvents.removeEventListener.bind(screenEvents), dispatchEvent: screenEvents.dispatchEvent.bind(screenEvents) });
 vi.mock("../store/shared", async (original) => ({ ...(await original<object>()), openWidget }));
 
 import { useAppStore } from "../store/useAppStore";
@@ -130,7 +134,7 @@ beforeEach(async () => {
   Object.assign(native, { reminder: false, signIn: false, mainVisible: false, monitors: [monitor(laptop)] });
   useAppStore.setState({
     isToDoOpen: true, isCalendarOpen: false, isNotesOpen: false, isLogOpen: false, isFocusOpen: false, isSoundOpen: false, isSettingsOpen: false,
-    floatPositions: {}, dashboardPlace: null, uiSize: 1, focusShrunk: false, widgetsHidden: false,
+    floatPositions: {}, dashboardPlace: null, uiSize: 1, fitToScreen: true, focusShrunk: false, widgetsHidden: false,
   });
   vi.clearAllMocks();
   take();
@@ -364,6 +368,75 @@ describe("in floating mode", () => {
     store().setUiSize(1);
     await settle();
     expect(placed().pop()).toEqual({ x: 10, y: 700, width: 500, height: 300, zoom: 1, min: [320, 280], pin: false });
+  });
+
+  describe("dragged to another monitor", () => {
+    const small = screen("S", 1920, 0, 1920, 1020, 1.25);
+    const place = { monitor: "A", x: 300, y: 200, width: 500, height: 400, home: HOME };
+    const placed = () => invoke.mock.calls.filter(([c, a]) => c === "place_widget" && a.name === "todo").map(([, a]) => a.place);
+    /** Then Windows reports where we put it, too. */
+    const drop = async (x: number, y: number, width: number, height: number) => {
+      const n = placed().length;
+      emit("widget-moved", ["todo", x, y, width, height]);
+      await vi.advanceTimersByTimeAsync(700);
+      const now = placed();
+      if (now.length === n) return;
+      const p = now.pop();
+      emit("widget-moved", ["todo", p.x, p.y, p.width, p.height]);
+      await vi.advanceTimersByTimeAsync(700);
+      expect(placed()).toHaveLength(n + 1);
+    };
+    beforeEach(async () => {
+      native.monitors = [monitor(laptop), monitor(small)];
+      useAppStore.setState({ floatPositions: { todo: place }, isToDoOpen: false });
+      await settle();
+      useAppStore.setState({ isToDoOpen: true });
+      await settle("todo");
+      take();
+      vi.useFakeTimers();
+    });
+    afterEach(() => { native.dragging = false; vi.useRealTimers(); });
+
+    it("keeps its share of the screen, and comes back exactly", async () => {
+      const zoom = 816 / 1032;
+      for (let i = 0; i < 3; i++) {
+        await drop(2000 + i, 100, 625, 500);
+        expect(placed().pop()).toEqual({ x: 2000 + i, y: 100, width: Math.round(625 * zoom), height: Math.round(500 * zoom), zoom, min: [320 * zoom, 280 * zoom], pin: false });
+        expect(store().floatPositions.todo).toMatchObject({ monitor: "S", width: 500, height: 400, home: HOME });
+        await drop(300, 200, Math.round(500 * zoom), Math.round(400 * zoom));
+        expect(placed().pop()).toEqual({ x: 300, y: 200, width: 500, height: 400, zoom: 1, min: [320, 280], pin: false });
+        expect(store().floatPositions.todo).toMatchObject({ monitor: "A", x: 300, y: 200, width: 500, height: 400 });
+      }
+    });
+    it("is only moved with the setting off", async () => {
+      store().setFitToScreen(false);
+      await vi.advanceTimersByTimeAsync(0);
+      invoke.mockClear();
+      await drop(2000, 100, 625, 500);
+      expect(placed()).toEqual([]);
+    });
+    it("waits for the end of the drag", async () => {
+      native.dragging = true;
+      emit("widget-moved", ["todo", 2000, 100, 625, 500]);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(placed()).toEqual([]);
+      native.dragging = false;
+      await vi.advanceTimersByTimeAsync(300);
+      expect(placed()).toHaveLength(1);
+    });
+    it("is put back in its share when the resolution changed, whatever Windows did to it", async () => {
+      native.monitors = [monitor(screen("A", 0, 0, 1280, 672))];
+      emit("widget-moved", ["todo", 0, 0, 500, 400]);
+      await vi.advanceTimersByTimeAsync(700);
+      expect(store().floatPositions.todo).toEqual(place);
+      expect(invoke).toHaveBeenLastCalledWith("show_widget", expect.objectContaining({ place: expect.objectContaining({ x: 200, y: Math.round(200 * 672 / 1032), zoom: 672 / 1032 }) }));
+    });
+    it("follows the screens without a move", async () => {
+      native.monitors = [monitor(screen("A", 0, 0, 1280, 672))];
+      screenEvents.dispatchEvent(new Event("change"));
+      await vi.advanceTimersByTimeAsync(700);
+      expect(placed().pop()).toMatchObject({ x: 200, zoom: 672 / 1032 });
+    });
   });
 
   it("gives hidden windows a new size when they are shown again", async () => {

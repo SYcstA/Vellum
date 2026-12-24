@@ -7,7 +7,7 @@ import { useFocusStore } from "../store/useFocusStore";
 import { pendingTask, type FocusTask } from "./focusTimer";
 import { isWidgetShown } from "./floatWindows";
 import { closePill, destroyPill, enterMini, exitMini, fitPill, sendView, type MiniCommand, type Point } from "./miniWindow";
-import { getScreens, lookChanged, lookNow } from "./window";
+import { dragEnd, getScreens, lookChanged, lookNow } from "./window";
 
 const isFloating = () => useAppStore.getState().displayMode === "floating";
 const setShrunk = (on: boolean): void => { useAppStore.setState({ focusShrunk: on }); };
@@ -70,7 +70,7 @@ export function useMiniSync(): void {
     });
     const unlisteners = [
       listen("mini-ready", () => void place().then(send)),
-      listen<Point>("mini-moved", (e) => void place(e.payload)),
+      listen<Point>("mini-moved", (e) => void dragEnd().then(() => place(e.payload))),
       listen<MiniCommand>("mini-command", (e) => run[e.payload]?.()),
       // Tray, second launch or taskbar brought the dashboard back.
       getCurrentWindow().onFocusChanged(({ payload }) => {

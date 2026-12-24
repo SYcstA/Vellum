@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fromMain, openWidget, type WidgetName } from "../store/shared";
 import { useAppStore, type AppState, type FloatPosition } from "../store/useAppStore";
 import { tidyLayout, type Rect } from "./layout";
-import { getScreens, lookChanged, lookNow } from "./window";
+import { dragEnd, getScreens, lookChanged, lookNow, onScreensChanged } from "./window";
 import { alike, areaOf, fromScreen, toScreen, zoomOn, type Extent, type Look, type Place, type Placed, type Screen } from "./zoom";
 
 /* Floating mode, seen from the main window: it stays hidden and keeps one window open
@@ -86,6 +86,7 @@ type OpenWindow = {
   for?: { screens: Screen[]; look: Look };
   /** Where we put it, or found it after the user moved it. */
   last?: Placed;
+  zoom?: number;
   /** Where the user moved it to, not saved yet. */
   moved?: Rect;
   timer?: ReturnType<typeof setTimeout>;
@@ -95,18 +96,22 @@ const windows = new Map<WidgetName, OpenWindow>();
 /** Is this widget's window on screen? */
 export const isWidgetShown = (name: WidgetName): boolean => !hidden && windows.get(name)?.ready === true;
 
+/** Everything Rust needs to put this window there. */
+function prepare(name: WidgetName, w: OpenWindow, place: Place, s: Screen): Rect & { zoom: number; min: number[]; pin: boolean } {
+  const { zoom, ...rect } = toScreen(place, s, lookNow(), MIN[name]);
+  w.last = { rect, scale: s.scale, place };
+  w.zoom = zoom;
+  return { ...rect, zoom, min: MIN[name].map((v) => v * zoom), pin: useAppStore.getState().floatPositions[name]?.pin ?? false };
+}
+
 /** Work out where this window goes now; null if nothing changed since the last time. */
 function newPlace(name: WidgetName, w: OpenWindow, screens: Screen[]): object | null {
   const look = lookNow();
   if (JSON.stringify(w.for) === JSON.stringify({ screens, look })) return null;
   const { floatPositions, dashboardPlace } = useAppStore.getState();
-  const saved = floatPositions[name];
-  const at = spot(name, saved, screens, look, dashboardPlace?.home);
+  const at = spot(name, floatPositions[name], screens, look, dashboardPlace?.home);
   w.for = { screens, look };
-  if (!at) return null;
-  const { zoom, ...rect } = toScreen(at.place, at.s, look, MIN[name]);
-  w.last = { rect, scale: at.s.scale, place: at.place };
-  return { ...rect, zoom, min: MIN[name].map((v) => v * zoom), pin: saved?.pin ?? false };
+  return at && prepare(name, w, at.place, at.s);
 }
 
 async function show(name: WidgetName, focus: boolean): Promise<void> {
@@ -157,12 +162,16 @@ async function savePlace(name: WidgetName): Promise<void> {
   w.moved = undefined;
   const screens = await getScreens();
   if (homeLost(name, w, screens)) return show(name, false);
-  const look = lookNow();
-  const place = floatRecord(moved, screens, look, last);
+  const place = floatRecord(moved, screens, lookNow(), last);
   // Not saved where we put it: it may only be there because its own monitor is gone.
   if (!place || place === last?.place) return;
-  w.last = { rect: moved, scale: screenOf(moved, screens)!.scale, place };
   useAppStore.getState().setFloatPosition(name, place);
+  const { zoom } = w;
+  const s = screenOf(moved, screens)!;
+  const to = prepare(name, w, place, s);
+  if (to.zoom !== zoom || to.width !== moved.width || to.height !== moved.height) await invoke("place_widget", { name, place: to });
+  // Left where it is, perhaps partly off the screen.
+  else w.last = { rect: moved, scale: s.scale, place };
 }
 
 function onMoved([name, x, y, width, height]: [WidgetName, number, number, number, number]): void {
@@ -170,7 +179,7 @@ function onMoved([name, x, y, width, height]: [WidgetName, number, number, numbe
   if (!w?.ready || hidden) return;
   w.moved = { x, y, width, height };
   clearTimeout(w.timer);
-  w.timer = setTimeout(() => { savePlace(name).catch((err) => console.error("Saving a window's place failed:", err)); }, SAVE_DELAY_MS);
+  w.timer = setTimeout(() => { dragEnd().then(() => savePlace(name)).catch((err) => console.error("Saving a window's place failed:", err)); }, SAVE_DELAY_MS);
 }
 
 async function closeWindows(names: WidgetName[]): Promise<void> {
@@ -276,7 +285,7 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
     if (s.raised !== prev.raised && s.raised && isWidgetShown(s.raised.name)) {
       invoke("show_widget", { name: s.raised.name, place: null, focus: true }).catch((err) => console.error("Raising a window failed:", err));
     }
-    if (lookChanged(s, prev)) refit().catch((err) => console.error("Resizing the windows failed:", err));
+    if (lookChanged(s, prev)) refitAll();
     if (s.displayMode !== prev.displayMode || s.widgetsHidden !== prev.widgetsHidden || String(wantedWindows(s)) !== String(wantedWindows(prev))) void syncWindows();
   });
   const wake = (hide: boolean) => {
@@ -286,6 +295,8 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
     if (asked) showAll().catch((err) => console.error("Raising the windows failed:", err));
     else void syncWindows();
   };
+  const refitAll = () => { refit().catch((err) => console.error("Resizing the windows failed:", err)); };
+  const unwatch = onScreensChanged(refitAll);
   const unlisteners = [
     // Tray and second launch.
     listen<"toggle" | "show">("floating", (e) => wake(e.payload === "toggle" && !asleep && !useAppStore.getState().widgetsHidden)),
@@ -306,6 +317,7 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
 
   return () => {
     stopped = true;
+    unwatch();
     unsubscribe();
     unlisteners.forEach((u) => void u.then((un) => un()));
   };

@@ -270,6 +270,7 @@ pub fn run() {
             set_floating,
             show_widget,
             place_widget,
+            is_dragging,
             hide_widgets,
             close_widgets,
             launched_for_reminder,
@@ -368,7 +369,9 @@ fn widget_event(window: &tauri::Window, name: &str, event: &WindowEvent) {
             api.prevent_close();
             let _ = window.app_handle().emit_to("main", "widget-closed", name);
         }
-        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+        WindowEvent::Moved(_)
+        | WindowEvent::Resized(_)
+        | WindowEvent::ScaleFactorChanged { .. } => {
             if let (Ok(at), Ok(size)) = (window.outer_position(), window.inner_size()) {
                 let _ = window.app_handle().emit_to(
                     "main",
@@ -436,6 +439,24 @@ fn place_widget(app: tauri::AppHandle, name: String, place: Place) {
     if let Some(window) = app.get_webview_window(&format!("w-{name}")) {
         put(&window, &place);
     }
+}
+
+/// Is the user moving or resizing one of our windows right now? Not `async`: all windows
+/// belong to the main thread, which goes on serving commands while it is in that loop.
+#[tauri::command]
+fn is_dragging() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::{
+            System::Threading::GetCurrentThreadId,
+            UI::WindowsAndMessaging::{GetGUIThreadInfo, GUITHREADINFO, GUI_INMOVESIZE},
+        };
+        let mut info: GUITHREADINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+        GetGUIThreadInfo(GetCurrentThreadId(), &mut info) != 0 && info.flags & GUI_INMOVESIZE != 0
+    }
+    #[cfg(not(windows))]
+    false
 }
 
 /// Show a widget window in front, at `place` if given. Only with `focus` does it get the keyboard.

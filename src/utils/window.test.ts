@@ -6,7 +6,7 @@ type Box = { x: number; y: number; width: number; height: number };
 type Mon = { name: string; box: Box; scale: number };
 /** One window as Windows and tao treat it: crossing to another scale resizes it. */
 const os = vi.hoisted(() => ({
-  rect: { x: 0, y: 0, width: 0, height: 0 }, scale: 1, zoom: 1, minimized: false, moves: 0, monitors: [] as Mon[], listeners: new Set<() => void>(),
+  rect: { x: 0, y: 0, width: 0, height: 0 }, scale: 1, zoom: 1, minimized: false, moves: 0, dragging: false, monitors: [] as Mon[], listeners: new Set<() => void>(),
 }));
 const on = vi.hoisted(() => (r: Box) => {
   const seen = ({ box: b }: Mon) => Math.max(0, Math.min(r.x + r.width, b.x + b.width) - Math.max(r.x, b.x)) * Math.max(0, Math.min(r.y + r.height, b.y + b.height) - Math.max(r.y, b.y));
@@ -35,9 +35,10 @@ vi.mock("@tauri-apps/api/window", () => ({
     isMinimized: async () => os.minimized,
     setPosition: async ({ x, y }: Box) => change({ x, y }), setSize: async ({ width, height }: Box) => change({ width, height }),
     onMoved: async (f: () => void) => { os.listeners.add(f); return () => os.listeners.delete(f); },
-    onResized: async () => () => {},
+    onResized: async () => () => {}, onScaleChanged: async () => () => {},
   }),
 }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: async (cmd: string) => cmd === "is_dragging" && os.dragging }));
 vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ setZoom: async (zoom: number) => { os.zoom = zoom; } }) }));
 
 import { useAppStore } from "../store/useAppStore";
@@ -68,7 +69,7 @@ describe("the dashboard window", () => {
   beforeEach(async () => {
     Object.assign(os, { rect: { ...START }, scale: 1, zoom: 1, minimized: false, monitors: [A, B] });
     await restoreWindow();
-    useAppStore.setState({ uiSize: 1 });
+    useAppStore.setState({ uiSize: 1, fitToScreen: true });
     Object.assign(os.rect, START);
     await settleDashboard();
     os.moves = 0;
@@ -126,6 +127,78 @@ describe("the dashboard window", () => {
     vi.useRealTimers();
   });
 
+  describe("on another monitor", () => {
+    const to = async (part: Partial<Box>) => { change(part); await placeDashboard(); };
+    /** What the page gets as innerWidth and innerHeight. */
+    const css = () => [os.rect.width, os.rect.height].map((v) => v / os.scale / os.zoom);
+    it.each([1, 0.5, 1.25])("keeps its share of the screen, and comes back exactly, at %sx", async (s) => {
+      await size(s);
+      const { rect, zoom } = structuredClone({ rect: os.rect, zoom: os.zoom });
+      for (let i = 0; i < 5; i++) {
+        await to({ x: 1980 + i, y: 30 });
+        expect(os.zoom).toBeCloseTo(s === 0.5 ? 0.5 * 816 / 1032 < 0.6 ? 0.5 : 0 : s * 816 / 1032);
+        if (s === 1) { expect(css()[0]).toBeCloseTo(1824, -0.5); expect(css()[1]).toBeCloseTo(980, -0.5); }
+        await to({ x: 2000 });
+        await to({ x: rect.x, y: rect.y });
+        expect(os).toMatchObject({ rect, zoom });
+      }
+      expect(store().dashboardPlace).toMatchObject({ width: 1824, height: 980, monitor: "A" });
+    });
+    it("only keeps the size with the setting off, and fits when it is turned on there", async () => {
+      store().setFitToScreen(false);
+      await size(0.75);
+      await to({ x: 1980, y: 30 });
+      expect(os).toMatchObject({ zoom: 0.75, rect: { width: 1710, height: 919 } });
+      await size(1);
+      store().setFitToScreen(true);
+      await placeDashboard();
+      expect(os.zoom).toBeCloseTo(816 / 1032);
+    });
+    it("takes over a resize there, in the units of home", async () => {
+      await to({ x: 1980, y: 30 });
+      await to({ width: 1000 });
+      expect(os.rect.width).toBe(1000);
+      await to({ x: 48, y: 26 });
+      expect(os.rect.width).toBe(Math.round(1000 / 1.25 / (816 / 1032)));
+    });
+    it("fills it when maximized", async () => {
+      await fakeMaximize();
+      await to({ x: 1950 });
+      expect(os.rect).toEqual(B.box);
+      expect(os.zoom).toBeCloseTo(816 / 1032);
+      await to({ x: 0 });
+      await restoreWindow();
+      expect(os).toMatchObject({ rect: START, zoom: 1 });
+    });
+    it("survives losing that monitor, and another resolution", async () => {
+      await to({ x: 1980, y: 30 });
+      os.monitors = [A];
+      await to({ x: 40, y: 26 });
+      expect(os.rect).toEqual({ ...START, x: 40 });
+      os.monitors = [{ ...A, box: { x: 0, y: 0, width: 1280, height: 672 } }];
+      await placeDashboard();
+      expect(os.zoom).toBeCloseTo(672 / 1032);
+      os.monitors = [A];
+      await placeDashboard();
+      expect(os).toMatchObject({ rect: { ...START, x: 40 }, zoom: 1 });
+    });
+    it("waits for the end of the drag", async () => {
+      vi.useFakeTimers();
+      const root = createRoot(document.createElement("div"));
+      act(() => root.render(createElement(() => { useWindowBoundaryGuard(); return null; })));
+      await vi.advanceTimersByTimeAsync(0);
+      os.dragging = true;
+      change({ x: 1980, y: 30 });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(os.zoom).toBe(1);
+      os.dragging = false;
+      await vi.advanceTimersByTimeAsync(300);
+      expect(os.zoom).toBeCloseTo(816 / 1032);
+      act(() => root.unmount());
+      vi.useRealTimers();
+    });
+  });
+
   describe("maximized", () => {
     const full = { x: 0, y: 0, width: 1920, height: 1032 };
     it("fills the work area at any size, and restores the place it had", async () => {
@@ -174,6 +247,14 @@ describe("started again", () => {
     w.store.setState({ uiSize: 0.5, dashboardPlace: { ...START, home: { width: 1920, height: 1032 } } });
     await w.placeDashboard();
     expect(os).toMatchObject({ rect: { x: 48, y: 26, width: 912, height: 490 }, zoom: 0.5 });
+  });
+  it("is the same on the other monitor", async () => {
+    const small = { x: 1980, y: 30, width: Math.round(1824 * 816 / 1032 * 1.25), height: Math.round(980 * 816 / 1032 * 1.25) };
+    const w = await again(small);
+    w.store.setState({ dashboardPlace: { x: 48, y: 30 / 1020 * 1032, width: 1824, height: 980, home: { width: 1920, height: 1032 }, monitor: "B" } });
+    await w.placeDashboard();
+    expect(os.rect).toEqual({ ...small, x: 1968 });
+    expect(os.zoom).toBeCloseTo(816 / 1032);
   });
   it("takes the window as it is when nothing was saved, as after an update", async () => {
     const w = await again(START);

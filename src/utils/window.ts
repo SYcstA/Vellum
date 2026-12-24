@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   availableMonitors, currentMonitor, getCurrentWindow, PhysicalPosition, PhysicalSize, primaryMonitor,
@@ -17,8 +18,25 @@ export async function getScreens(dashboardFirst = true): Promise<Screen[]> {
   }));
 }
 
-export const lookNow = (): Look => ({ size: useAppStore.getState().uiSize, fit: false });
-export const lookChanged = (s: AppState, prev: AppState): boolean => s.uiSize !== prev.uiSize;
+export const lookNow = (): Look => ({ size: useAppStore.getState().uiSize, fit: useAppStore.getState().fitToScreen });
+export const lookChanged = (s: AppState, prev: AppState): boolean => s.uiSize !== prev.uiSize || s.fitToScreen !== prev.fitToScreen;
+
+/** Resolves once no window is being dragged or resized; the page itself cannot tell. */
+export async function dragEnd(): Promise<void> {
+  while (await invoke<boolean>("is_dragging")) await new Promise((r) => setTimeout(r, 100));
+}
+
+const SETTLE_MS = 600;
+
+/** Calls back a moment after a monitor came, went or changed. */
+export function onScreensChanged(run: () => void): () => void {
+  let debounce: ReturnType<typeof setTimeout> | undefined;
+  const later = () => { clearTimeout(debounce); debounce = setTimeout(run, SETTLE_MS); };
+  // Not in TypeScript's Screen yet, nor in jsdom.
+  const screen = window.screen as unknown as Partial<EventTarget>;
+  screen.addEventListener?.("change", later);
+  return () => { clearTimeout(debounce); screen.removeEventListener?.("change", later); };
+}
 
 const MAXIMIZED_KEY = "is_fake_maximized";
 let maximized = false;
@@ -119,24 +137,24 @@ export const restoreWindow = (): Promise<void> => next("restoreWindow", async ()
   await place({ ...rest, ...(at.s.name !== null && { monitor: at.s.name }) }, at.rect, at.s);
 });
 
-const SETTLE_MS = 600;
-
 /** Keeps the dashboard at its size and strictly on its screen, however it is moved. */
 export function useWindowBoundaryGuard(): void {
   useEffect(() => {
     let debounce: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
       clearTimeout(debounce);
-      debounce = setTimeout(() => void placeDashboard(), SETTLE_MS);
+      debounce = setTimeout(() => void dragEnd().then(placeDashboard), SETTLE_MS);
     };
     const w = getCurrentWindow();
-    const unlisteners = [w.onMoved(schedule), w.onResized(schedule)];
+    const unlisteners = [w.onMoved(schedule), w.onResized(schedule), w.onScaleChanged(schedule)];
+    const unwatch = onScreensChanged(placeDashboard);
     const unsubscribe = useAppStore.subscribe((s, prev) => {
       if (lookChanged(s, prev)) void placeDashboard();
     });
     // No initial pass: App.tsx's initApp() is the single source of truth for startup positioning.
     return () => {
       clearTimeout(debounce);
+      unwatch();
       unsubscribe();
       unlisteners.forEach((u) => void u.then((un) => un()));
     };
