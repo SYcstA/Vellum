@@ -77,6 +77,8 @@ describe("DockWindow", () => {
     render(DockWindow);
     expect(labels()).toEqual([]);
     expect(host.textContent).toBe("Ghost Mode ON · press Ctrl + Alt + G or use tray to exit");
+    // Fading makes it too faint to read in Light.
+    expect(host.querySelector(".animate-pulse")).toBeNull();
     act(() => useAppStore.setState({ ghost: false }));
     expect(labels()).toContain("To-Do");
   });

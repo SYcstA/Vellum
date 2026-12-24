@@ -31,7 +31,7 @@ export default function DockWindow() {
     <div onMouseDown={dragWindow} style={pillStyle(theme)}
       className="relative glass-noise w-screen h-screen rounded-2xl overflow-hidden flex items-center justify-center gap-1 px-3 py-2 select-none cursor-move [&_button]:outline-none [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-indigo-400">
       {ghost ? (
-        <span className="text-xs font-mono text-sky-300 animate-pulse">{ghostLine(ghostShortcut)}</span>
+        <span className="text-xs font-mono text-sky-300">{ghostLine(ghostShortcut)}</span>
       ) : asking ? (
         <>
           <span className={`text-[13px] font-semibold mr-2 ${theme === "light" ? "text-gray-900" : "text-white/90"}`}>Quit?</span>
