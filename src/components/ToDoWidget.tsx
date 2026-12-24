@@ -2,10 +2,12 @@ import { useState, useRef, useCallback } from "react";
 import { Rnd } from "react-rnd";
 import { motion } from "framer-motion";
 import { useAppStore } from "../store/useAppStore";
-import { useLocalToday } from "../utils/date";
+import { localDateStr, useLocalToday } from "../utils/date";
+import { REPEAT_KINDS, repeatKind, repeatLabel, type RepeatKind } from "../utils/repeat";
+import { repeatOnSave } from "../utils/repeatForm";
 import { glassStyle } from "../utils/glass";
 import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
-import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer } from "lucide-react";
+import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
 import ConfirmModal from "./ConfirmModal";
@@ -51,6 +53,7 @@ function ToDoWidget() {
   const [inputTitle, setInputTitle] = useState("");
   const [inputTag, setInputTag] = useState("");
   const [inputDeadline, setInputDeadline] = useState("");
+  const [inputRepeat, setInputRepeat] = useState<RepeatKind | "">("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [completedExpanded, setCompletedExpanded] = useState(false);
   const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
@@ -75,6 +78,7 @@ function ToDoWidget() {
   const [fullEditCategory, setFullEditCategory] = useState("");
   const [fullEditDeadline, setFullEditDeadline] = useState("");
   const [fullEditReminder, setFullEditReminder] = useState("");
+  const [fullEditRepeat, setFullEditRepeat] = useState<RepeatKind | "">("");
   const [inputReminder, setInputReminder] = useState("");
   const [reminderError, setReminderError] = useState("");
   const reminderTime = useAppStore((s) => s.reminderTime);
@@ -98,9 +102,10 @@ function ToDoWidget() {
     if (!title) return;
     const bad = validateReminderDate(inputReminder, new Date(), reminderTime);
     if (bad) { setReminderError(bad); return; }
-    await addTask(title, tags, inputDeadline || undefined, inputReminder || undefined);
-    setInputTitle(""); setInputTag(""); setInputDeadline(""); setInputReminder(""); setReminderError(""); setShowAddForm(false); setTagSuggestions([]);
-  }, [inputTitle, inputTag, inputDeadline, inputReminder, reminderTime, addTask]);
+    const { deadline, repeat } = repeatOnSave({ kind: inputRepeat, deadline: inputDeadline, today: localDateStr() });
+    await addTask(title, tags, deadline || undefined, inputReminder || undefined, repeat);
+    setInputRepeat(""); setInputTitle(""); setInputTag(""); setInputDeadline(""); setInputReminder(""); setReminderError(""); setShowAddForm(false); setTagSuggestions([]);
+  }, [inputTitle, inputTag, inputDeadline, inputReminder, inputRepeat, reminderTime, addTask]);
   const handleToggle = (taskId: string, currentlyCompleted: boolean) => toggleTask(parseInt(taskId.replace("t", ""), 10), currentlyCompleted);
   const handleDoubleClick = (taskId: string, currentText: string) => { setEditingTaskId(taskId); setEditValue(currentText); };
   const handleEditBlur = async () => {
@@ -114,6 +119,23 @@ function ToDoWidget() {
     else if (linkedNoteIds.length > 1) setViewNotesTaskId(taskId); // chooser
   };
 
+  // A repeat hangs off its deadline, so clearing the date turns it off.
+  const changeInputDeadline = (val: string) => { setInputDeadline(val); if (!val) setInputRepeat(""); };
+  const changeEditDeadline = (val: string) => { setFullEditDeadline(val); if (!val) setFullEditRepeat(""); };
+
+  const repeatSelect = (value: RepeatKind | "", onChange: (kind: RepeatKind | "") => void) => {
+    const option = tw("bg-white text-gray-900", "bg-zinc-900 text-gray-200");
+    return (
+      <div className={`shrink-0 flex items-center gap-1.5 text-xs pl-3 pr-2 rounded-lg border transition-colors focus-within:ring-1 focus-within:ring-indigo-400/80 ${tw("bg-white/50 border-gray-300 text-gray-700", "bg-white/5 border-white/10 text-white/70")}`}>
+        <Repeat size={13} strokeWidth={1.75} className="shrink-0" aria-hidden />
+        <select value={value} onChange={(e) => onChange(e.target.value as RepeatKind | "")} aria-label="Repeat" title="Repeat" className="bg-transparent py-2 outline-none cursor-pointer">
+          <option value="" className={option}>None</option>
+          {REPEAT_KINDS.map((kind) => <option key={kind} value={kind} className={option}>{repeatLabel(kind)}</option>)}
+        </select>
+      </div>
+    );
+  };
+
   /* Full edit handlers */
   const openFullEdit = (task: typeof tasks[0]) => {
     setFullEditTask({ taskId: task.id, title: task.text, category: task.tags.join(", "), deadline: task.deadlineDate || "" });
@@ -121,6 +143,7 @@ function ToDoWidget() {
     setFullEditCategory(task.tags.join(", "));
     setFullEditDeadline(task.deadlineDate || "");
     setFullEditReminder(task.reminderDate || "");
+    setFullEditRepeat(task.repeat ? repeatKind(task.repeat) : "");
     setReminderError("");
   };
 
@@ -132,10 +155,12 @@ function ToDoWidget() {
     if (!title) return;
     const numId = parseInt(fullEditTask.taskId.replace("t", ""), 10);
     // Only a CHANGED reminder date is checked, so an old past one never blocks other edits.
-    const saved = tasks.find((t) => t.id === fullEditTask.taskId)?.reminderDate || "";
+    const current = tasks.find((t) => t.id === fullEditTask.taskId);
+    const saved = current?.reminderDate || "";
     const bad = fullEditReminder !== saved ? validateReminderDate(fullEditReminder, new Date(), reminderTime) : null;
     if (bad) { setReminderError(bad); return; }
-    await editTaskFully(numId, title, tags, fullEditDeadline || undefined, fullEditReminder || undefined);
+    const { deadline, repeat } = repeatOnSave({ kind: fullEditRepeat, deadline: fullEditDeadline, saved: { repeat: current?.repeat, deadline: current?.deadlineDate }, today: localDateStr() });
+    await editTaskFully(numId, title, tags, deadline || undefined, fullEditReminder || undefined, repeat);
     setReminderError("");
     setFullEditTask(null);
   };
@@ -207,6 +232,7 @@ function ToDoWidget() {
                 {task.deadlineDate}{isOverdue ? " · overdue" : ""}
               </span>
             )}
+            {!isCompleted && task.repeat && <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded text-white/50 bg-white/5"><Repeat size={10} strokeWidth={2} /> {repeatLabel(task.repeat)}</span>}
             {task.completionDate && <span className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded ${completedLate ? "text-orange-300 bg-orange-500/20 font-medium" : "text-emerald-300/70 bg-emerald-500/10"}`} title={completedLate ? "Completed late" : "Completed on time"}><Check size={10} strokeWidth={3} /> {task.completionDate}{completedLate ? " · late" : ""}</span>}
             {linkedNoteCount > 0 && (
               <button
@@ -271,10 +297,15 @@ function ToDoWidget() {
                     </div>
                   )}
                 </div>
-                <DatePicker value={inputDeadline} onChange={(val) => setInputDeadline(val)} />
+                <DatePicker value={inputDeadline} onChange={changeInputDeadline} />
               </div>
               <div className="space-y-1">
-                <DatePicker value={inputReminder} onChange={(val) => { setInputReminder(val); setReminderError(""); }} placeholder="Remind me on… (optional)" minDate={todayStr} />
+                <div className="flex gap-2">
+                  <div className="flex-1 min-w-0">
+                    <DatePicker value={inputReminder} onChange={(val) => { setInputReminder(val); setReminderError(""); }} placeholder="Remind me on… (optional)" minDate={todayStr} />
+                  </div>
+                  {repeatSelect(inputRepeat, setInputRepeat)}
+                </div>
                 {reminderError && <p className="text-[10px] text-red-400">{reminderError}</p>}
               </div>
               <button onClick={handleSave} disabled={!inputTitle.trim()} className="w-full text-xs font-medium text-white bg-indigo-500/40 hover:bg-indigo-500/60 disabled:opacity-30 disabled:cursor-not-allowed transition-colors px-3 py-1.5 rounded-lg">+ Add Task</button>
@@ -371,14 +402,18 @@ function ToDoWidget() {
               </datalist>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-white/50">Deadline:</span>
-                <DatePicker value={fullEditDeadline} onChange={(val) => setFullEditDeadline(val)} />
+                <DatePicker value={fullEditDeadline} onChange={changeEditDeadline} />
                 {fullEditDeadline && (
                   <button
-                    onClick={() => setFullEditDeadline("")}
+                    onClick={() => changeEditDeadline("")}
                     className="flex items-center text-red-400 hover:text-red-300 transition-colors ml-1"
                     title="Clear deadline"
                   ><X size={13} strokeWidth={2} /></button>
                 )}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-white/50">Repeat:</span>
+                {repeatSelect(fullEditRepeat, setFullEditRepeat)}
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-white/50">Remind on:</span>
