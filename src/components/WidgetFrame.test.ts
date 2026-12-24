@@ -60,10 +60,41 @@ describe("WidgetFrame in the Dashboard", () => {
     expect(startDragging).not.toHaveBeenCalled();
   });
 
-  it("pulls a saved position that is off screen back inside", () => {
+  it("shows a widget whose place is off screen inside, and keeps the place", () => {
+    useAppStore.getState().setWidgetPosition("todo", { ...OFF_SCREEN, x: window.innerWidth - 420, y: window.innerHeight - 400 });
+    render("/");
+    const { transform } = q(".react-draggable").style;
+    act(() => root.unmount());
+    root = createRoot(host);
     useAppStore.getState().setWidgetPosition("todo", OFF_SCREEN);
     render("/");
-    expect(saved()).toEqual({ x: window.innerWidth - 420, y: window.innerHeight - 400, width: 420, height: 400 });
+    expect(q(".react-draggable").style.transform).toBe(transform);
+    for (const type of ["mousedown", "mouseup"]) act(() => { header().dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 9, clientY: 9 })); });
+    expect(saved()).toEqual(OFF_SCREEN);
+  });
+});
+
+describe("a Dashboard widget taller than the window", () => {
+  const TALL = { x: 40, y: 0, width: 420, height: 2000 };
+  const mouse = (target: EventTarget, type: string, clientX: number) => act(() => { target.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY: 9 })); });
+  const drag = (target: Element) => { mouse(target, "mousedown", 100); mouse(document, "mousemove", 130); mouse(document, "mouseup", 130); };
+  beforeEach(() => { useAppStore.getState().setWidgetPosition("todo", TALL); render("/"); });
+
+  it("is drawn as high as the window", () => {
+    expect(q(".react-draggable").style.height).toBe(`${window.innerHeight}px`);
+    expect(saved()).toEqual(TALL);
+  });
+  it("keeps its own height when it is dragged", () => {
+    drag(header());
+    expect(saved()).toEqual({ ...TALL, x: 70 });
+  });
+  it("keeps its own height when only its width is changed", () => {
+    // jsdom measures nothing.
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(420);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(window.innerHeight);
+    drag([...host.querySelectorAll<HTMLElement>("*")].find((e) => e.style.cursor === "col-resize" && e.style.right === "-5px")!);
+    expect(saved()).toMatchObject({ width: 450, height: 2000 });
+    vi.restoreAllMocks();
   });
 });
 
@@ -140,5 +171,22 @@ describe("Settings widget", () => {
     await show("/?w=settings");
     expect(buttons().filter((b) => b === "Close")).toHaveLength(1);
     expect(buttons()).not.toContain("Tidy up widgets");
+  });
+
+  it.each(["/", "/?w=settings"])("offers the sizes in both modes (%s)", async (url) => {
+    useAppStore.setState({ uiSize: 1 });
+    await show(url);
+    const sizes = () => [...q("[aria-label=Size]").querySelectorAll("button")];
+    expect(sizes().map((b) => b.textContent)).toEqual(["0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"]);
+    expect(sizes().filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent)).toEqual(["1x"]);
+    click(sizes()[4]);
+    expect(useAppStore.getState().uiSize).toBe(1.5);
+    expect(sizes()[4].getAttribute("aria-pressed")).toBe("true");
+    const fit = [...host.querySelectorAll<HTMLElement>("[role=switch]")].find((b) => b.textContent === "Fit to screen")!;
+    expect(fit.getAttribute("aria-checked")).toBe("true");
+    click(fit);
+    expect(useAppStore.getState().fitToScreen).toBe(false);
+    expect(fit.getAttribute("aria-checked")).toBe("false");
+    click(fit);
   });
 });

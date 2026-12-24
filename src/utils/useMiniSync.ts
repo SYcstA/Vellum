@@ -6,7 +6,8 @@ import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
 import { pendingTask, type FocusTask } from "./focusTimer";
 import { isWidgetShown } from "./floatWindows";
-import { closePill, destroyPill, enterMini, exitMini, sendView, type MiniCommand } from "./miniWindow";
+import { closePill, destroyPill, enterMini, exitMini, fitPill, sendView, type MiniCommand, type Point } from "./miniWindow";
+import { dragEnd, getScreens, lookChanged, lookNow } from "./window";
 
 const isFloating = () => useAppStore.getState().displayMode === "floating";
 const setShrunk = (on: boolean): void => { useAppStore.setState({ focusShrunk: on }); };
@@ -34,7 +35,12 @@ export function startSession(task: FocusTask | null): void {
   if (focus.begin(task) && focus.autoMini) shrinkToPill();
 }
 
-/** Main window side of the pill: feeds it the timer and runs its buttons. */
+const place = async (at?: Point): Promise<void> => {
+  try { await fitPill(await getScreens(false), lookNow(), useAppStore.getState().dashboardPlace?.home, at); }
+  catch (err) { console.error("Placing the pill failed:", err); }
+};
+
+/** Main window side of the pill: places it, feeds it the timer and runs its buttons. */
 export function useMiniSync(): void {
   useEffect(() => {
     const send = () => sendView({
@@ -56,13 +62,15 @@ export function useMiniSync(): void {
     });
     const unsubscribeApp = useAppStore.subscribe((s, prev) => {
       if (s.widgetThemeColor !== prev.widgetThemeColor) send();
+      if (lookChanged(s, prev)) void place();
       // The other mode has the whole Focus widget in view.
       if (s.displayMode !== prev.displayMode) destroyPill().catch((err) => console.error("Closing the pill failed:", err));
       // Focus clicked in the dock: its window is the pill now.
       if (s.focusShrunk && prev.focusShrunk && s.isFocusOpen !== prev.isFocusOpen) expand();
     });
     const unlisteners = [
-      listen("mini-ready", send),
+      listen("mini-ready", () => void place().then(send)),
+      listen<Point>("mini-moved", (e) => void dragEnd().then(() => place(e.payload))),
       listen<MiniCommand>("mini-command", (e) => run[e.payload]?.()),
       // Tray, second launch or taskbar brought the dashboard back.
       getCurrentWindow().onFocusChanged(({ payload }) => {

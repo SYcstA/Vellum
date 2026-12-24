@@ -3,7 +3,7 @@ export type WidgetName = "todo" | "calendar" | "notes" | "log" | "settings" | "f
 
 const SIDE = 16;
 const CONTROLS = 48; // window controls, top right
-const BOTTOM = 92; // MasterDock: bottom-6 plus its height
+export const BOTTOM = 92; // MasterDock: bottom-6 plus its height
 const GAP = 24;
 const MIN_GAP = 4;
 const MAX_NUDGE = 48; // furthest the group may leave the centre

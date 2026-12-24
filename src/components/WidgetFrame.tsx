@@ -5,7 +5,7 @@ import { Pin, X } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { glassStyle, pillStyle } from "../utils/glass";
 import { tidyLayout, type Rect, type WidgetName } from "../utils/layout";
-import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
+import { clampWidgetPosition, useInView } from "../utils/window";
 import { close, setPin } from "./floatingActions";
 
 /** True in a window that holds a single widget (Floating mode). */
@@ -39,11 +39,10 @@ function WidgetFrame({ name, title, minWidth, minHeight, fallback, titleClass, d
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const theme = useAppStore((s) => s.widgetThemeColor);
   const opacity = useAppStore((s) => s.widgetOpacity);
-  const pos = stored ?? fallback ?? tidyLayout(window.innerWidth, window.innerHeight)[name];
+  const own = stored ?? fallback ?? tidyLayout(window.innerWidth, window.innerHeight)[name];
+  const pos = useInView(own, minWidth, minHeight);
   const floating = isFloating();
   const pinned = useAppStore((s) => s.floatPositions[name]?.pin ?? false);
-  // A floating window is only as big as its widget; clamping to it would wreck the Dashboard position.
-  useWidgetBoundaryClamp(name, floating ? undefined : pos, setWidgetPos);
 
   const isLight = theme === "light";
   const save = (x: number, y: number, width: number, height: number) => {
@@ -85,8 +84,10 @@ function WidgetFrame({ name, title, minWidth, minHeight, fallback, titleClass, d
       minHeight={minHeight}
       bounds="window"
       dragHandleClassName="drag-header"
-      onDragStop={(_e: any, d: { x: number; y: number }) => save(d.x, d.y, pos.width, pos.height)}
-      onResizeStop={(_e: any, _dir: any, ref: any, _delta: any, p: { x: number; y: number }) => save(p.x, p.y, parseInt(ref.style.width, 10), parseInt(ref.style.height, 10))}
+      // A mere click ends here too, and must not save a place that is only pulled in.
+      onDragStop={(_e: any, d: { x: number; y: number }) => { if (d.x !== pos.x || d.y !== pos.y) save(d.x, d.y, own.width, own.height); }}
+      onResizeStop={(_e: any, _dir: any, ref: any, delta: { width: number; height: number }, p: { x: number; y: number }) => save(p.x, p.y,
+        delta.width ? parseInt(ref.style.width, 10) : own.width, delta.height ? parseInt(ref.style.height, 10) : own.height)}
     >
       {surface}
     </Rnd>

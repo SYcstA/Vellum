@@ -269,6 +269,8 @@ pub fn run() {
             set_ghost_shortcut,
             set_floating,
             show_widget,
+            place_widget,
+            is_dragging,
             hide_widgets,
             close_widgets,
             launched_for_reminder,
@@ -367,7 +369,9 @@ fn widget_event(window: &tauri::Window, name: &str, event: &WindowEvent) {
             api.prevent_close();
             let _ = window.app_handle().emit_to("main", "widget-closed", name);
         }
-        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+        WindowEvent::Moved(_)
+        | WindowEvent::Resized(_)
+        | WindowEvent::ScaleFactorChanged { .. } => {
             if let (Ok(at), Ok(size)) = (window.outer_position(), window.inner_size()) {
                 let _ = window.app_handle().emit_to(
                     "main",
@@ -414,7 +418,45 @@ struct Place {
     width: u32,
     height: u32,
     min: (f64, f64),
+    zoom: f64,
     pin: bool,
+}
+
+fn put(window: &tauri::WebviewWindow, p: &Place) {
+    let _ = window.set_zoom(p.zoom);
+    let _ = window.set_min_size(Some(LogicalSize::new(p.min.0, p.min.1)));
+    let size = PhysicalSize::new(p.width, p.height);
+    // Before the move, so the window is wholly on its new screen; and after it, as a
+    // screen with another scale resizes the window by itself.
+    let _ = window.set_size(size);
+    let _ = window.set_position(PhysicalPosition::new(p.x, p.y));
+    let _ = window.set_size(size);
+}
+
+/// Move, resize and zoom a widget window and leave it in front of or behind the others.
+#[tauri::command]
+fn place_widget(app: tauri::AppHandle, name: String, place: Place) {
+    if let Some(window) = app.get_webview_window(&format!("w-{name}")) {
+        put(&window, &place);
+    }
+}
+
+/// Is the user moving or resizing one of our windows right now? Not `async`: all windows
+/// belong to the main thread, which goes on serving commands while it is in that loop.
+#[tauri::command]
+fn is_dragging() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::{
+            System::Threading::GetCurrentThreadId,
+            UI::WindowsAndMessaging::{GetGUIThreadInfo, GUITHREADINFO, GUI_INMOVESIZE},
+        };
+        let mut info: GUITHREADINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+        GetGUIThreadInfo(GetCurrentThreadId(), &mut info) != 0 && info.flags & GUI_INMOVESIZE != 0
+    }
+    #[cfg(not(windows))]
+    false
 }
 
 /// Show a widget window in front, at `place` if given. Only with `focus` does it get the keyboard.
@@ -425,13 +467,7 @@ fn show_widget(app: tauri::AppHandle, name: String, place: Option<Place>, focus:
     };
     let mut pin = window.is_always_on_top().unwrap_or(false);
     if let Some(p) = place {
-        let _ = window.set_min_size(Some(LogicalSize::new(p.min.0, p.min.1)));
-        let size = PhysicalSize::new(p.width, p.height);
-        // Before the move, so the window is wholly on its new screen; and after it, as a
-        // screen with another scale resizes the window by itself.
-        let _ = window.set_size(size);
-        let _ = window.set_position(PhysicalPosition::new(p.x, p.y));
-        let _ = window.set_size(size);
+        put(&window, &p);
         pin = p.pin;
     }
     // Win+D or Win+M may have minimized it, and it has no taskbar button.

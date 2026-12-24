@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { availableMonitors, currentMonitor, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fromMain, openWidget, type WidgetName } from "../store/shared";
 import { useAppStore, type AppState, type FloatPosition } from "../store/useAppStore";
 import { tidyLayout, type Rect } from "./layout";
-import type { Area } from "./miniWindow";
+import { dragEnd, getScreens, lookChanged, lookNow, onScreensChanged } from "./window";
+import { alike, areaOf, fromScreen, toScreen, zoomOn, type Extent, type Look, type Place, type Placed, type Screen } from "./zoom";
 
 /* Floating mode, seen from the main window: it stays hidden and keeps one window open
  * per widget flag in the store. Everything follows from the store (displayMode, the
@@ -25,50 +26,46 @@ const MIN: Record<WidgetName, [number, number]> = {
 };
 const SAVE_DELAY_MS = 300;
 
-export type Screen = Area & { name: string | null };
+const PLAIN: Look = { size: 1, fit: false };
 
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max));
-
-/** Where a window goes, in physical pixels: its saved place, or a tidy one, always wholly on a screen. */
-export function floatPlacement(name: WidgetName, saved: FloatPosition | undefined, screens: Screen[]): Rect | null {
+/** The screen and place of a window: its saved ones, or a tidy place made for `home`. */
+function spot(name: WidgetName, saved: FloatPosition | undefined, screens: Screen[], look: Look, home?: Extent): { s: Screen; place: Place } | null {
   if (screens.length === 0) return null;
   const s = screens.find((a) => a.name === saved?.monitor) ?? screens[0];
-  const w = s.width / s.scale, h = s.height / s.scale;
-  const { x, y, width, height } = saved ?? {};
-  const at = [x, y, width, height].every(Number.isFinite) ? { x, y, width, height } as Rect
-    : name === "dock" ? { x: (w - DOCK.width) / 2, y: h - DOCK.height - DOCK_MARGIN, ...DOCK }
-    : tidyLayout(w, h)[name];
-  const size = name === "dock" ? DOCK : at;
-  const outW = Math.round(clamp(size.width, MIN[name][0], w) * s.scale);
-  const outH = Math.round(clamp(size.height, MIN[name][1], h) * s.scale);
-  return {
-    x: s.x + clamp(Math.round(at.x * s.scale), 0, s.width - Math.min(outW, s.width)),
-    y: s.y + clamp(Math.round(at.y * s.scale), 0, s.height - Math.min(outH, s.height)),
-    width: Math.min(outW, s.width), height: Math.min(outH, s.height),
-  };
+  if ([saved?.x, saved?.y, saved?.width, saved?.height].every(Number.isFinite)) {
+    const { pin: _, ...place } = saved as Place & { pin?: boolean };
+    // Saved by v0.4, so made for the screen it was on.
+    return { s, place: { ...place, home: place.home ?? areaOf(s), ...(name === "dock" && DOCK) } };
+  }
+  const area = areaOf(s);
+  let zoom = zoomOn(area, home ?? area, { width: 0, height: 0 }, look);
+  // A bigger size makes the widgets bigger, not the room for them smaller.
+  if (name !== "dock") zoom /= Math.max(look.size, 1);
+  const w = area.width / zoom, h = area.height / zoom;
+  const at = name === "dock" ? { x: (w - DOCK.width) / 2, y: h - DOCK.height - DOCK_MARGIN, ...DOCK } : tidyLayout(w, h)[name];
+  const of = home ?? area;
+  return { s, place: { ...at, x: at.x * zoom * of.width / area.width, y: at.y * zoom * of.height / area.height, home: of } };
 }
 
-/** What to save for a window at these physical pixels; null if no screen shows it. */
-export function floatRecord(rect: Rect, screens: Screen[]): FloatPosition | null {
+/** Where a window goes, in physical pixels: its saved place, or a tidy one, always wholly on a screen. */
+export function floatPlacement(name: WidgetName, saved: FloatPosition | undefined, screens: Screen[], look = PLAIN, home?: Extent): Rect & { zoom: number } | null {
+  const at = spot(name, saved, screens, look, home);
+  return at && toScreen(at.place, at.s, look, MIN[name]);
+}
+
+/** The screen that shows most of a window, if any does. */
+function screenOf(rect: Rect, screens: Screen[]): Screen | null {
   const seen = (s: Screen) =>
     Math.max(0, Math.min(rect.x + rect.width, s.x + s.width) - Math.max(rect.x, s.x)) *
     Math.max(0, Math.min(rect.y + rect.height, s.y + s.height) - Math.max(rect.y, s.y));
   const s = [...screens].sort((a, b) => seen(b) - seen(a))[0];
-  if (!s || seen(s) === 0) return null;
-  return {
-    ...(s.name !== null && { monitor: s.name }),
-    x: (rect.x - s.x) / s.scale, y: (rect.y - s.y) / s.scale, width: rect.width / s.scale, height: rect.height / s.scale,
-  };
+  return s && seen(s) > 0 ? s : null;
 }
 
-/** All screens, the one the dashboard is on first. */
-async function getScreens(): Promise<Screen[]> {
-  const [current, primary, all] = await Promise.all([currentMonitor(), primaryMonitor(), availableMonitors()]);
-  const rank = (name: string | null) => (name === current?.name ? 0 : name === primary?.name ? 1 : 2);
-  return all.sort((a, b) => rank(a.name) - rank(b.name)).map((m) => ({
-    name: m.name, scale: m.scaleFactor,
-    x: m.workArea.position.x, y: m.workArea.position.y, width: m.workArea.size.width, height: m.workArea.size.height,
-  }));
+/** What to save for a window at these physical pixels; null if no screen shows it. */
+export function floatRecord(rect: Rect, screens: Screen[], look = PLAIN, last?: Placed): Place | null {
+  const s = screenOf(rect, screens);
+  return s && fromScreen(rect, s, look, last);
 }
 
 export function wantedWindows(s: AppState): WidgetName[] {
@@ -88,10 +85,11 @@ type OpenWindow = {
   ready: boolean;
   /** The user asked for it, so it may take the keyboard when it first shows. */
   focus: boolean;
-  /** The screens it was last placed for. */
-  screens?: string;
-  /** Where we put it. Not saved: it may only be there because its own monitor is gone. */
-  placed?: Rect | null;
+  /** The screens and settings it was last placed for. */
+  for?: { screens: Screen[]; look: Look };
+  /** Where we put it, or found it after the user moved it. */
+  last?: Placed;
+  zoom?: number;
   /** Where the user moved it to, not saved yet. */
   moved?: Rect;
   timer?: ReturnType<typeof setTimeout>;
@@ -101,17 +99,41 @@ const windows = new Map<WidgetName, OpenWindow>();
 /** Is this widget's window on screen? */
 export const isWidgetShown = (name: WidgetName): boolean => !hidden && windows.get(name)?.ready === true;
 
+/** Everything Rust needs to put this window there. */
+function prepare(name: WidgetName, w: OpenWindow, place: Place, s: Screen): Rect & { zoom: number; min: number[]; pin: boolean } {
+  const { zoom, ...rect } = toScreen(place, s, lookNow(), MIN[name]);
+  w.last = { rect, scale: s.scale, place };
+  w.zoom = zoom;
+  return { ...rect, zoom, min: MIN[name].map((v) => v * zoom), pin: useAppStore.getState().floatPositions[name]?.pin ?? false };
+}
+
+/** Work out where this window goes now; null if nothing changed since the last time. */
+function newPlace(name: WidgetName, w: OpenWindow, screens: Screen[]): object | null {
+  const look = lookNow();
+  if (JSON.stringify(w.for) === JSON.stringify({ screens, look })) return null;
+  const { floatPositions, dashboardPlace } = useAppStore.getState();
+  const at = spot(name, floatPositions[name], screens, look, dashboardPlace?.home);
+  w.for = { screens, look };
+  return at && prepare(name, w, at.place, at.s);
+}
+
 async function show(name: WidgetName, focus: boolean): Promise<void> {
   const screens = await getScreens();
   const w = windows.get(name);
   if (!w || hidden) return;
-  // Still where the user left it, unless a monitor came or went.
-  if (w.screens === JSON.stringify(screens)) { await invoke("show_widget", { name, place: null, focus }); return; }
-  const saved = useAppStore.getState().floatPositions[name];
-  const rect = floatPlacement(name, saved, screens);
-  w.screens = JSON.stringify(screens);
-  w.placed = rect;
-  await invoke("show_widget", { name, place: rect && { ...rect, min: MIN[name], pin: saved?.pin ?? false }, focus });
+  // Null: still where the user left it.
+  await invoke("show_widget", { name, place: newPlace(name, w, screens), focus });
+}
+
+/** The size or the screens changed. */
+async function refit(): Promise<void> {
+  for (const [name, w] of [...windows]) {
+    await savePlace(name);
+    const screens = await getScreens();
+    if (hidden || !w.ready || windows.get(name) !== w) continue;
+    const place = newPlace(name, w, screens);
+    if (place) await invoke("place_widget", { name, place });
+  }
 }
 
 async function showAll(): Promise<void> {
@@ -128,25 +150,31 @@ export const widgetReady = fromMain("widgetReady", () => async (name: WidgetName
   if (!hidden) await show(name, w.focus).catch((err) => console.error(`Showing "${name}" failed:`, err));
 });
 
-/** Is the monitor this window was placed on gone or rescaled? Then Windows moved it, not the user. */
+/** Is the monitor this window was placed on gone or changed? Then Windows moved it, not the user. */
 function homeLost(name: WidgetName, w: OpenWindow, screens: Screen[]): boolean {
-  const before: Screen[] = JSON.parse(w.screens ?? "[]");
+  const before = w.for?.screens ?? [];
   const home = before.find((s) => s.name === useAppStore.getState().floatPositions[name]?.monitor) ?? before[0];
-  return home !== undefined && !screens.some((s) => s.name === home.name && s.scale === home.scale);
+  return home !== undefined && !screens.some((s) => s.name === home.name && s.scale === home.scale && alike(areaOf(s), areaOf(home)));
 }
 
 async function savePlace(name: WidgetName): Promise<void> {
   const w = windows.get(name);
   clearTimeout(w?.timer);
   if (!w?.moved) return;
-  const { moved, placed } = w;
+  const { moved, last } = w;
   w.moved = undefined;
   const screens = await getScreens();
   if (homeLost(name, w, screens)) return show(name, false);
-  if (placed && (["x", "y", "width", "height"] as const).every((k) => placed[k] === moved[k])) return;
-  w.placed = undefined;
-  const pos = floatRecord(moved, screens);
-  if (pos) useAppStore.getState().setFloatPosition(name, pos);
+  const place = floatRecord(moved, screens, lookNow(), last);
+  // Not saved where we put it: it may only be there because its own monitor is gone.
+  if (!place || place === last?.place) return;
+  useAppStore.getState().setFloatPosition(name, place);
+  const { zoom } = w;
+  const s = screenOf(moved, screens)!;
+  const to = prepare(name, w, place, s);
+  if (to.zoom !== zoom || to.width !== moved.width || to.height !== moved.height) await invoke("place_widget", { name, place: to });
+  // Left where it is, perhaps partly off the screen.
+  else w.last = { rect: moved, scale: s.scale, place };
 }
 
 function onMoved([name, x, y, width, height]: [WidgetName, number, number, number, number]): void {
@@ -154,7 +182,7 @@ function onMoved([name, x, y, width, height]: [WidgetName, number, number, numbe
   if (!w?.ready || hidden) return;
   w.moved = { x, y, width, height };
   clearTimeout(w.timer);
-  w.timer = setTimeout(() => { savePlace(name).catch((err) => console.error("Saving a window's place failed:", err)); }, SAVE_DELAY_MS);
+  w.timer = setTimeout(() => { dragEnd().then(() => savePlace(name)).catch((err) => console.error("Saving a window's place failed:", err)); }, SAVE_DELAY_MS);
 }
 
 async function closeWindows(names: WidgetName[]): Promise<void> {
@@ -260,6 +288,7 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
     if (s.raised !== prev.raised && s.raised && isWidgetShown(s.raised.name)) {
       invoke("show_widget", { name: s.raised.name, place: null, focus: true }).catch((err) => console.error("Raising a window failed:", err));
     }
+    if (lookChanged(s, prev)) refitAll();
     if (s.displayMode !== prev.displayMode || s.widgetsHidden !== prev.widgetsHidden || String(wantedWindows(s)) !== String(wantedWindows(prev))) void syncWindows();
   });
   const wake = (hide: boolean) => {
@@ -269,6 +298,8 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
     if (asked) showAll().catch((err) => console.error("Raising the windows failed:", err));
     else void syncWindows();
   };
+  const refitAll = () => { refit().catch((err) => console.error("Resizing the windows failed:", err)); };
+  const unwatch = onScreensChanged(refitAll);
   const unlisteners = [
     // Tray and second launch.
     listen<"toggle" | "show">("floating", (e) => wake(e.payload === "toggle" && !asleep && !useAppStore.getState().widgetsHidden)),
@@ -289,6 +320,7 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
 
   return () => {
     stopped = true;
+    unwatch();
     unsubscribe();
     unlisteners.forEach((u) => void u.then((un) => un()));
   };
