@@ -4,6 +4,9 @@ import { BaseDirectory, mkdir, readDir, readTextFile, remove, writeTextFile } fr
 import { appDataDir, join } from "@tauri-apps/api/path";
 import { backupFileName, backupsToDelete, parseBackup, preImportFileName, serializeBackup, type BackupV1 } from "./backup";
 import { dumpTables, replaceAllTables } from "./db";
+import { fromMain } from "./shared";
+import { useAppStore } from "./useAppStore";
+import { useFocusStore } from "./useFocusStore";
 
 const FILTERS = [{ name: "Vellum backup", extensions: ["json"] }];
 /** Folder under AppData where the automatic pre-import export is kept. */
@@ -31,7 +34,7 @@ export async function pickBackup(): Promise<{ path: string; backup: BackupV1 } |
  * Returns the safety copy's path. If the safety copy cannot be written nothing
  * is replaced (the error propagates).
  */
-export async function applyBackup(backup: BackupV1): Promise<string> {
+async function applyBackup(backup: BackupV1): Promise<string> {
   await mkdir(SAFETY_DIR, { baseDir: BaseDirectory.AppData, recursive: true });
   const name = preImportFileName();
   await writeTextFile(`${SAFETY_DIR}/${name}`, serializeBackup(await dumpTables()), { baseDir: BaseDirectory.AppData });
@@ -39,6 +42,23 @@ export async function applyBackup(backup: BackupV1): Promise<string> {
   await replaceAllTables(backup);
   return join(await appDataDir(), SAFETY_DIR, name);
 }
+
+/** Apply a backup and reload the stores. The main window does it: a Settings window closed halfway would leave half the data. */
+export const importBackup = fromMain("importBackup", () => async (backup: BackupV1): Promise<string> => {
+  const { loadData, refreshLogs } = useAppStore.getState();
+  try {
+    const safetyPath = await applyBackup(backup);
+    await loadData();
+    await refreshLogs();
+    useFocusStore.getState().reset(); // its task ID may now be another task
+    // IDs changed: drop selections/filters that may point at rows that no longer exist.
+    useAppStore.setState({ highlightedNoteId: null, activeCategoryFilter: "", activeDateFilter: "" });
+    return safetyPath;
+  } catch (err) {
+    try { await loadData(); } catch { /* the first error is the one to report */ }
+    throw err;
+  }
+});
 
 /** Best-effort: a failure to tidy up must never block an import. */
 async function pruneSafetyCopies(): Promise<void> {

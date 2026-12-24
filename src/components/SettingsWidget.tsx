@@ -9,7 +9,7 @@ import { useFocusStore } from "../store/useFocusStore";
 import { X, Check, Trash2 } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 import { parseTimePart } from "../utils/timePart";
-import { exportBackup, pickBackup, applyBackup } from "../store/backupIO";
+import { exportBackup, pickBackup, importBackup } from "../store/backupIO";
 import type { BackupV1 } from "../store/backup";
 import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
 import { tidyLayout } from "../utils/layout";
@@ -126,8 +126,8 @@ function SettingsWidget() {
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const setWidgetThemeColor = useAppStore((s) => s.setWidgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
-  const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const setWidgetOpacity = useAppStore((s) => s.setWidgetOpacity);
+  const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const wallpaperPath = useAppStore((s) => s.wallpaperPath);
   const setWallpaperPath = useAppStore((s) => s.setWallpaperPath);
   const ghostShortcut = useAppStore((s) => s.ghostShortcut);
@@ -164,8 +164,6 @@ function SettingsWidget() {
   const setReminderSoundInDnd = useAppStore((s) => s.setReminderSoundInDnd);
   const setReminderTime = useAppStore((s) => s.setReminderTime);
   const [reminderError, setReminderError] = useState("");
-  const loadData = useAppStore((s) => s.loadData);
-  const refreshLogs = useAppStore((s) => s.refreshLogs);
   const [pendingImport, setPendingImport] = useState<BackupV1 | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -277,16 +275,10 @@ function SettingsWidget() {
     if (!backup) return;
     setBackupBusy(true);
     try {
-      const safetyPath = await applyBackup(backup);
-      await loadData();
-      await refreshLogs();
-      useFocusStore.getState().reset(); // its task ID may now be another task
-      // IDs changed: drop selections/filters that may point at rows that no longer exist.
-      useAppStore.setState({ highlightedNoteId: null, activeCategoryFilter: "", activeDateFilter: "" });
+      const safetyPath = await importBackup(backup);
       setBackupMsg({ ok: true, text: `Imported. Previous data saved to ${safetyPath}` });
     } catch (err) {
       setBackupMsg({ ok: false, text: `Import failed: ${String(err)}. Data may be incomplete; restore from the backups folder in the app data directory.` });
-      try { await loadData(); } catch { /* already reported above */ }
     } finally {
       setBackupBusy(false);
     }

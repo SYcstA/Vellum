@@ -9,6 +9,10 @@ const invoke = vi.fn(async (_cmd: string, _args?: unknown): Promise<unknown> => 
 vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (p: string) => p }));
 const load = vi.fn(async (_url: string) => ({ execute: vi.fn(async () => {}), select: vi.fn(async () => []) }));
 vi.mock("@tauri-apps/plugin-sql", () => ({ default: { load } }));
+vi.mock("@tauri-apps/plugin-fs", () => ({
+  BaseDirectory: {}, mkdir: async () => {}, readDir: async () => [], remove: async () => {}, writeTextFile: async () => {},
+}));
+vi.mock("@tauri-apps/api/path", () => ({ appDataDir: async () => "app", join: async (...parts: string[]) => parts.join("/") }));
 
 const win = window as any;
 const realOpen = window.open;
@@ -136,6 +140,7 @@ describe("Vellum's own stores in a widget window", () => {
     chime: await import("../utils/chime"),
     pill: await import("../utils/useMiniSync"),
     db: await import("./db"),
+    backup: await import("./backupIO"),
   }));
 
   it("are the main window's, and so are the chime, the pill and the database", async () => {
@@ -162,5 +167,18 @@ describe("Vellum's own stores in a widget window", () => {
     await main.db.fetchTaskTitlesByDate("2026-12-01", "deadline");
     expect(load).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
+  });
+
+  it("import a backup in the main window, so closing Settings halfway can't leave half the data", async () => {
+    const main = await all();
+    becomeWidget();
+    const child = await all();
+    expect(child.backup.importBackup).toBe(main.backup.importBackup);
+
+    main.app.setState({ activeCategoryFilter: "gone", highlightedNoteId: "n9" });
+    const empty = { categories: [], tasks: [], taskTags: [], notes: [], noteTaskTags: [], logs: [] };
+    const path = await child.backup.importBackup({ app: "vellum", version: 1, exportedAt: "", ...empty } as any);
+    expect(path).toMatch(/^app\/backups\//);
+    expect(main.app.getState()).toMatchObject({ activeCategoryFilter: "", highlightedNoteId: null });
   });
 });

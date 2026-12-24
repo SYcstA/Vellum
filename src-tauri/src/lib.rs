@@ -292,11 +292,16 @@ fn open_widget(
         .maximizable(false)
         // Or dragging tasks and notes inside the page would not work.
         .disable_drag_drop_handler()
-        // The page shows itself once its content is there (src/FloatingWidget.tsx).
-        .visible(false)
+        // Not `visible(false)`: WebView2 then takes 5 to 15 s to start about one time in
+        // five, and the main window's page is stuck in window.open all that while.
         .build();
     match window {
-        Ok(window) => NewWindowResponse::Create { window },
+        Ok(window) => {
+            // Nothing was drawn yet. The page shows itself once its content is there
+            // (src/FloatingWidget.tsx).
+            let _ = window.hide();
+            NewWindowResponse::Create { window }
+        }
         Err(err) => {
             eprintln!("Widget window '{name}' failed: {err}");
             NewWindowResponse::Deny
