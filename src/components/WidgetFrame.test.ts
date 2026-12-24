@@ -74,6 +74,30 @@ describe("WidgetFrame in the Dashboard", () => {
   });
 });
 
+describe("a Dashboard widget taller than the window", () => {
+  const TALL = { x: 40, y: 0, width: 420, height: 2000 };
+  const mouse = (target: EventTarget, type: string, clientX: number) => act(() => { target.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY: 9 })); });
+  const drag = (target: Element) => { mouse(target, "mousedown", 100); mouse(document, "mousemove", 130); mouse(document, "mouseup", 130); };
+  beforeEach(() => { useAppStore.getState().setWidgetPosition("todo", TALL); render("/"); });
+
+  it("is drawn as high as the window", () => {
+    expect(q(".react-draggable").style.height).toBe(`${window.innerHeight}px`);
+    expect(saved()).toEqual(TALL);
+  });
+  it("keeps its own height when it is dragged", () => {
+    drag(header());
+    expect(saved()).toEqual({ ...TALL, x: 70 });
+  });
+  it("keeps its own height when only its width is changed", () => {
+    // jsdom measures nothing.
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(420);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(window.innerHeight);
+    drag([...host.querySelectorAll<HTMLElement>("*")].find((e) => e.style.cursor === "col-resize" && e.style.right === "-5px")!);
+    expect(saved()).toMatchObject({ width: 450, height: 2000 });
+    vi.restoreAllMocks();
+  });
+});
+
 describe("WidgetFrame in its own window", () => {
   it("fills the window with the nearly solid surface instead of a draggable box", () => {
     render("/?w=todo");

@@ -5,8 +5,8 @@ import {
   availableMonitors, currentMonitor, getCurrentWindow, PhysicalPosition, PhysicalSize, primaryMonitor,
 } from "@tauri-apps/api/window";
 import { useAppStore, type AppState } from "../store/useAppStore";
-import type { Rect } from "./layout";
-import { areaOf, fromScreen, toScreen, zoomOn, type Look, type Place, type Placed, type Screen } from "./zoom";
+import { BOTTOM, type Rect } from "./layout";
+import { areaOf, fromScreen, ROUNDING, toScreen, zoomOn, type Look, type Place, type Placed, type Screen } from "./zoom";
 
 /** All screens, the one the dashboard is on first, else the primary one. */
 export async function getScreens(dashboardFirst = true): Promise<Screen[]> {
@@ -71,7 +71,7 @@ async function put(now: Rect, next: Rect & { zoom: number }): Promise<void> {
 }
 
 async function place(p: Place, now: Rect, s: Screen): Promise<void> {
-  const next = toScreen(p, s, lookNow());
+  const next = toScreen(p, s, lookNow(), undefined, now);
   last = { rect: { x: next.x, y: next.y, width: next.width, height: next.height }, scale: s.scale, place: p };
   if (p !== useAppStore.getState().dashboardPlace) useAppStore.setState({ dashboardPlace: p });
   await put(now, next);
@@ -182,11 +182,17 @@ export function clampWidgetPosition(
  * Where a widget is drawn: its saved place, pulled into the viewport. The place itself
  * stays, so it is back there once the window is big enough again.
  */
-export function useInView(pos: Rect): Rect {
+export function useInView(pos: Rect, minWidth: number, minHeight: number): Rect {
+  const wanted = useAppStore((s) => s.dashboardPlace?.height ?? 0);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     window.addEventListener("resize", redraw);
     return () => window.removeEventListener("resize", redraw);
   }, []);
-  return { ...pos, ...clampWidgetPosition(pos.x, pos.y, pos.width, pos.height) };
+  // The screen is too small for this size: then nothing goes behind the dock.
+  const room = window.innerHeight - (window.innerHeight < wanted - ROUNDING ? BOTTOM : 0);
+  const width = Math.max(minWidth, Math.min(pos.width, window.innerWidth));
+  const height = Math.max(minHeight, Math.min(pos.height, room));
+  const { x, y } = clampWidgetPosition(pos.x, pos.y, width, height);
+  return { x, y: Math.max(0, Math.min(y, room - height)), width, height };
 }

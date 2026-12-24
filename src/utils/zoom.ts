@@ -21,7 +21,7 @@ const MIN_FITTED = 0.6;
 /** Work areas this close differ by their taskbar, not by their resolution. */
 const TASKBAR = 0.07;
 /** Rescaling by Windows rounds; logical px. */
-const ROUNDING = 2;
+export const ROUNDING = 2;
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max));
 const ratio = (a: Extent, b: Extent) => Math.min(a.width / b.width, a.height / b.height);
@@ -35,13 +35,15 @@ export function zoomOn(area: Extent, home: Extent, win: Extent, { size, fit }: L
   return Math.max(size * ratio(area, home), Math.min(size, MIN_FITTED));
 }
 
-/** Physical pixels and zoom for a saved place, always wholly on that screen. */
-export function toScreen(p: Place, s: Screen, look: Look, min: [number, number] = [0, 0]): Rect & { zoom: number } {
+/** Physical pixels and zoom for a saved place, wholly on that screen. Only a window that is
+ *  bigger than its screen by the user's doing, across two of them, stays as big as it is `now`. */
+export function toScreen(p: Place, s: Screen, look: Look, min: [number, number] = [0, 0], now?: Extent): Rect & { zoom: number } {
   const area = areaOf(s), home = p.home ?? area;
   const win = { width: Math.max(p.width, min[0]), height: Math.max(p.height, min[1]) };
   const zoom = zoomOn(area, home, win, look);
-  const width = Math.min(Math.round(win.width * zoom * s.scale), s.width);
-  const height = Math.min(Math.round(win.height * zoom * s.scale), s.height);
+  const most = (side: "width" | "height") => (now && p[side] > home[side] ? Math.max(s[side], now[side]) : s[side]);
+  const width = Math.min(Math.round(win.width * zoom * s.scale), most("width"));
+  const height = Math.min(Math.round(win.height * zoom * s.scale), most("height"));
   return {
     x: s.x + clamp(Math.round(p.x * (area.width / home.width) * s.scale), 0, s.width - width),
     y: s.y + clamp(Math.round(p.y * (area.height / home.height) * s.scale), 0, s.height - height),

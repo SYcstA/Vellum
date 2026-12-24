@@ -40,8 +40,12 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async (cmd: string) => cmd === "is_dragging" && os.dragging }));
 vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ setZoom: async (zoom: number) => { os.zoom = zoom; } }) }));
+vi.mock("@tauri-apps/plugin-window-state", () => ({ saveWindowState: vi.fn(async () => {}), StateFlags: {} }));
 
+import { saveWindowState } from "@tauri-apps/plugin-window-state";
+import { quitApp } from "../components/QuitModal";
 import { useAppStore } from "../store/useAppStore";
+import { BOTTOM } from "./layout";
 import { fakeMaximize, isFakeMaximized, placeDashboard, restoreWindow, settleDashboard, useInView, useWindowBoundaryGuard } from "./window";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,14 +58,24 @@ const size = async (uiSize: number) => { store().setUiSize(uiSize); await placeD
 it("shows a widget inside a smaller window, and back at its place in a bigger one", () => {
   Object.assign(window, { innerWidth: 1824, innerHeight: 980 });
   let seen = {};
-  const Probe = () => { seen = useInView({ x: 1096, y: 106, width: 480, height: 400 }); return null; };
+  const Probe = () => { seen = useInView({ x: 1096, y: 106, width: 480, height: 700 }, 320, 280); return null; };
   const root = createRoot(document.createElement("div"));
   act(() => root.render(createElement(Probe)));
-  for (const [innerWidth, x] of [[1200, 720], [1824, 1096]]) {
-    Object.assign(window, { innerWidth });
+  const at = (innerWidth: number, innerHeight: number) => {
+    Object.assign(window, { innerWidth, innerHeight });
     act(() => { window.dispatchEvent(new Event("resize")); });
-    expect(seen).toEqual({ x, y: 106, width: 480, height: 400 });
-  }
+    return seen;
+  };
+  expect(at(1200, 980)).toEqual({ x: 720, y: 106, width: 480, height: 700 });
+  expect(at(400, 500)).toEqual({ x: 0, y: 0, width: 400, height: 500 });
+  expect(at(100, 100)).toEqual({ x: 0, y: 0, width: 320, height: 280 });
+  expect(at(1824, 980)).toEqual({ x: 1096, y: 106, width: 480, height: 700 });
+
+  // The screen has no room for the whole window: then the dock gets a place of its own.
+  act(() => useAppStore.setState({ dashboardPlace: { x: 48, y: 26, width: 1824, height: 980 } }));
+  expect(at(1824, 980)).toMatchObject({ y: 106, height: 700 });
+  expect(at(960, 516)).toEqual({ x: 480, y: 0, width: 480, height: 516 - BOTTOM });
+  expect(at(1824, 850)).toMatchObject({ y: 850 - BOTTOM - 700, height: 700 });
   act(() => root.unmount());
 });
 
@@ -101,6 +115,31 @@ describe("the dashboard window", () => {
     change({ x: -200, y: 300 });
     await placeDashboard();
     expect(os.rect).toEqual({ ...START, x: 0, y: 52 });
+  });
+
+  it("is not cut back when the user stretched it across both monitors", async () => {
+    const wide = { x: 0, y: 20, width: 3400, height: 900 };
+    change(wide);
+    await placeDashboard();
+    expect(os.rect).toEqual(wide);
+    await size(2);
+    expect(os).toMatchObject({ rect: { ...wide, y: 0, height: 1032 }, zoom: 2 });
+    await size(1);
+    expect(os.rect).toEqual(wide);
+    // Only big at 1x, so it was never stretched.
+    await size(0.5);
+    change({ width: 1500 });
+    await placeDashboard();
+    await size(1);
+    expect(os.rect.width).toBe(1920);
+  });
+
+  it("keeps a move made just before quitting", async () => {
+    change({ x: 5, y: 5 });
+    let kept;
+    vi.mocked(saveWindowState).mockImplementation(async () => { kept = store().dashboardPlace; });
+    await quitApp();
+    expect(kept).toMatchObject({ x: 5, y: 5 });
   });
 
   it("does nothing while minimized", async () => {
@@ -154,6 +193,11 @@ describe("the dashboard window", () => {
       store().setFitToScreen(true);
       await placeDashboard();
       expect(os.zoom).toBeCloseTo(816 / 1032);
+    });
+    it("is no bigger than it with the setting off", async () => {
+      store().setFitToScreen(false);
+      await to({ x: 1980, y: 30 });
+      expect(os).toMatchObject({ zoom: 1, rect: B.box });
     });
     it("takes over a resize there, in the units of home", async () => {
       await to({ x: 1980, y: 30 });
