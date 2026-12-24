@@ -3,6 +3,7 @@ import {
   IDLE, advance, describeFocus, parseFocus, pause, restore, resume, start, stop,
   type FocusEvent, type FocusState, type FocusTask, type Step,
 } from "../utils/focusTimer";
+import { playChime } from "../utils/chime";
 import { notify } from "../utils/notify";
 import { logAction } from "./db";
 import { useAppStore } from "./useAppStore";
@@ -19,6 +20,8 @@ interface FocusStore {
   breakMin: number;
   /** Shrink the dashboard to the pill when a session starts. */
   autoMini: boolean;
+  /** Chime at the end of a session and of a break. */
+  sound: boolean;
   /** False when a session was already in progress (it is left alone). */
   begin: (task: FocusTask | null) => boolean;
   tick: () => void;
@@ -28,12 +31,13 @@ interface FocusStore {
   reset: () => void;
   setLengths: (focusMin: number, breakMin: number) => void;
   setAutoMini: (on: boolean) => void;
+  setSound: (on: boolean) => void;
 }
 
 /* Kept out of useAppStore on purpose: that store writes its whole state to
  * localStorage on every set(), and this one changes every second. */
 
-function load(): Pick<FocusStore, "timer" | "focusMin" | "breakMin" | "autoMini"> {
+function load(): Pick<FocusStore, "timer" | "focusMin" | "breakMin" | "autoMini" | "sound"> {
   let saved: Record<string, unknown> = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {}; } catch { /* use defaults */ }
   const minutes = (v: unknown, max: number, fallback: number) =>
@@ -43,13 +47,15 @@ function load(): Pick<FocusStore, "timer" | "focusMin" | "breakMin" | "autoMini"
     focusMin: minutes(saved.focusMin, MAX_FOCUS_MIN, 25),
     breakMin: minutes(saved.breakMin, MAX_BREAK_MIN, 5),
     autoMini: saved.autoMini !== false,
+    sound: saved.sound !== false,
   };
 }
 
 let savedAt = 0;
 
-/** Log and toast for a finished step. Best-effort: the timer never waits for it. */
-async function report(event: FocusEvent, breakMin: number): Promise<void> {
+/** Log, toast and chime for a finished step. Best-effort: the timer never waits for it. */
+async function report(event: FocusEvent, breakMin: number, sound: boolean): Promise<void> {
+  if (sound && (event.type === "focus-done" || event.type === "break-done")) playChime(event.type);
   if (event.type === "focus-done") {
     const what = event.task ? `"${event.task.title}", ` : "";
     void notify("Focus done", `${what}${event.minutes} min. Take a ${breakMin} min break.`);
@@ -68,14 +74,14 @@ async function report(event: FocusEvent, breakMin: number): Promise<void> {
 
 export const useFocusStore = create<FocusStore>()((set, get) => {
   const save = () => {
-    const { timer, focusMin, breakMin, autoMini } = get();
+    const { timer, focusMin, breakMin, autoMini, sound } = get();
     savedAt = Date.now();
-    try { localStorage.setItem(KEY, JSON.stringify({ timer, focusMin, breakMin, autoMini })); } catch { /* best-effort */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ timer, focusMin, breakMin, autoMini, sound })); } catch { /* best-effort */ }
   };
   const apply = ({ state, event }: Step) => {
     set({ timer: state });
     save();
-    if (event) void report(event, get().breakMin);
+    if (event) void report(event, get().breakMin, get().sound);
   };
   return {
     ...load(),
@@ -101,5 +107,6 @@ export const useFocusStore = create<FocusStore>()((set, get) => {
     reset: () => apply({ state: IDLE, event: null }),
     setLengths: (focusMin, breakMin) => { set({ focusMin, breakMin }); save(); },
     setAutoMini: (autoMini) => { set({ autoMini }); save(); },
+    setSound: (sound) => { set({ sound }); save(); },
   };
 });

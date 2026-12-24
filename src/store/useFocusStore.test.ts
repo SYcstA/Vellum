@@ -6,6 +6,8 @@ const notify = vi.fn(async (_title: string, _body: string) => {});
 vi.mock("./db", () => ({ logAction }));
 vi.mock("./useAppStore", () => ({ useAppStore: { getState: () => ({ refreshLogs }) } }));
 vi.mock("../utils/notify", () => ({ notify }));
+const playChime = vi.fn((_kind: string) => {});
+vi.mock("../utils/chime", () => ({ playChime }));
 
 const T0 = new Date("2026-12-24T09:00:00").getTime();
 const task = { id: "t7", title: "Write report" };
@@ -40,6 +42,43 @@ describe("useFocusStore", () => {
     expect(notify.mock.calls[1]).toEqual(["Break over", "Ready for the next session."]);
     expect(s.getState().timer).toMatchObject({ phase: "idle", task });
     expect(logAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("chimes once at the end of focus and once, differently, at the end of the break", async () => {
+    const s = await launch();
+    s.getState().begin(null);
+    seconds(s, 25 * 60 - 1);
+    expect(playChime.mock.calls).toEqual([]);
+    seconds(s, 1);
+    s.getState().tick();
+    expect(playChime.mock.calls).toEqual([["focus-done"]]);
+    seconds(s, 5 * 60);
+    expect(playChime.mock.calls).toEqual([["focus-done"], ["break-done"]]);
+  });
+
+  it("no chime on stop or skip, and none with sound off (kept after a restart)", async () => {
+    let s = await launch();
+    expect(s.getState().sound).toBe(true);
+    s.getState().begin(null);
+    seconds(s, 120);
+    s.getState().stop();
+    s.getState().setSound(false);
+    s = await launch();
+    expect(s.getState().sound).toBe(false);
+    s.getState().begin(null);
+    seconds(s, 30 * 60);
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(playChime).not.toHaveBeenCalled();
+  });
+
+  it("no chime when the PC slept through the end", async () => {
+    const s = await launch();
+    s.getState().begin(null);
+    seconds(s, 60);
+    vi.advanceTimersByTime(3 * 3600_000);
+    s.getState().tick();
+    expect(s.getState().timer.running).toBe(false);
+    expect(playChime.mock.calls).toEqual([]);
   });
 
   it("a failed log write does not stop the timer or the toast", async () => {

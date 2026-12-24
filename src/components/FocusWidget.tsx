@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Rnd } from "react-rnd";
-import { Check, Pause, Play, PictureInPicture2, SkipForward, Square } from "lucide-react";
+import { Check, Pause, Play, PictureInPicture2, SkipForward, Square, Volume2, VolumeX } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { MAX_BREAK_MIN, MAX_FOCUS_MIN, useFocusStore } from "../store/useFocusStore";
 import { useLocalToday } from "../utils/date";
+import { playChime } from "../utils/chime";
 import { clampMinutes, focusToday, formatClock, formatTotal } from "../utils/focusTimer";
 import { glassStyle } from "../utils/glass";
 import { shrinkToPill, startSession } from "../utils/useMiniSync";
@@ -38,7 +39,7 @@ function FocusWidget() {
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
-  const { timer, focusMin, breakMin, autoMini, setLengths, setAutoMini, pause, resume, stop } = useFocusStore();
+  const { timer, focusMin, breakMin, autoMini, sound, setLengths, setAutoMini, setSound, pause, resume, stop } = useFocusStore();
   useWidgetBoundaryClamp("focus", widgetPos, setWidgetPos);
 
   useEffect(() => { refreshLogs().catch((err) => console.error("Loading the log failed:", err)); }, [refreshLogs]);
@@ -58,6 +59,7 @@ function FocusWidget() {
 
   const primary = `flex-1 flex items-center justify-center gap-1.5 text-xs font-medium text-white transition-colors px-3 py-2 rounded-lg ${RING} ${isLight ? "bg-indigo-600 hover:bg-indigo-700" : "bg-indigo-500/60 hover:bg-indigo-500/80"}`;
   const secondary = `flex items-center justify-center gap-1.5 text-xs font-medium text-white/70 bg-white/5 hover:bg-white/10 transition-colors px-3 py-2 rounded-lg ${RING}`;
+  const icon = `flex items-center text-white/50 hover:text-white/90 rounded transition-colors ${RING}`;
   const save = (x: number, y: number, width: number, height: number) => {
     const c = clampWidgetPosition(x, y, width, height);
     setWidgetPos("focus", { x: c.x, y: c.y, width, height });
@@ -76,12 +78,17 @@ function FocusWidget() {
       <div className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col" style={glassStyle(widgetThemeColor, widgetOpacity)}>
         <div className="drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b border-white/8 select-none cursor-move">
           <span className={`text-[13px] font-semibold tracking-tight ${isLight ? "text-gray-800" : "text-white/90"}`}>Focus</span>
-          {phase !== "idle" && (
-            <button onClick={shrinkToPill} aria-label="Shrink to pill" title="Shrink to pill"
-              className={`flex items-center text-white/50 hover:text-white/90 rounded transition-colors ${RING}`}>
-              <PictureInPicture2 size={14} strokeWidth={1.75} />
+          <div className="flex items-center gap-2.5">
+            {phase !== "idle" && (
+              <button onClick={shrinkToPill} aria-label="Shrink to pill" title="Shrink to pill" className={icon}>
+                <PictureInPicture2 size={14} strokeWidth={1.75} />
+              </button>
+            )}
+            <button role="switch" aria-checked={sound} aria-label="Sound" title={sound ? "Sound on" : "Sound off"} className={icon}
+              onClick={() => { setSound(!sound); if (!sound) playChime("focus-done"); }}>
+              {sound ? <Volume2 size={14} strokeWidth={1.75} /> : <VolumeX size={14} strokeWidth={1.75} />}
             </button>
-          )}
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col">

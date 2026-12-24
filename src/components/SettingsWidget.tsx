@@ -3,7 +3,8 @@ import { Rnd } from "react-rnd";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
+import { sendReminder } from "../utils/notify";
 import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
 import { glassStyle } from "../utils/glass";
@@ -212,7 +213,7 @@ function SettingsWidget() {
     try {
       const ok = (await isPermissionGranted()) || (await requestPermission()) === "granted";
       if (!ok) { setReminderError("Notifications are blocked for Vellum."); return; }
-      sendNotification({ title: "Vellum", body: "Test: your deadline reminders will look like this." });
+      sendReminder({ title: "Vellum", body: "Test: your deadline reminders will look like this." });
       setReminderError("");
       setReminderInfo("Test sent. If nothing appeared: Windows Settings → System → Notifications → turn on Vellum, and switch Do Not Disturb / Focus off.");
     } catch (err) {

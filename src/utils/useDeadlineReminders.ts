@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
+import { sendReminder } from "./notify";
 import { useAppStore } from "../store/useAppStore";
 import { localDateStr } from "./date";
 import { decideReminder } from "./reminders";
@@ -40,7 +41,7 @@ async function doCheck(time: string): Promise<void> {
       const answer = await requestPermission();
       if (answer !== "granted") record(`permission answer was "${answer}"; sending anyway`);
     }
-    sendNotification(decision.summary);
+    sendReminder(decision.summary);
     localStorage.setItem(LAST_KEY, localDateStr());
     record(`sent: ${decision.summary.body}`);
   } catch (err) {
