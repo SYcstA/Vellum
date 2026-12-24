@@ -8,7 +8,10 @@ vi.mock("./store/shared", async (original) => ({ ...(await original<object>()), 
 vi.mock("./utils/floatWindows", () => ({ widgetReady: async (name: string) => { seen.push(`ready ${name}`); } }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ destroy: async () => {}, show: async () => {} }) }));
 vi.mock("./components/ToDoWidget", () => ({
-  default: () => { useEffect(() => { seen.push("content"); return () => { seen.push("saved"); }; }, []); return "rows"; },
+  default: () => {
+    useEffect(() => { seen.push("content"); return () => { seen.push("saved"); }; }, []);
+    return createElement("p", { onBlur: () => { seen.push("left the field"); } }, "rows", createElement("input"));
+  },
 }));
 
 import { useAppStore } from "./store/useAppStore";
@@ -17,7 +20,7 @@ import FloatingWidget from "./FloatingWidget";
 it("reports its content, passes the notes hotkeys on, and tidies up before the window goes", async () => {
   Object.defineProperty(window, "opener", { configurable: true, value: new EventTarget() });
   useAppStore.setState({ isNotesOpen: true });
-  const div = document.createElement("div");
+  const div = document.body.appendChild(document.createElement("div"));
   await act(async () => createRoot(div).render(createElement(Suspense, { fallback: null }, createElement(FloatingWidget))));
   await act(async () => { await vi.waitFor(() => expect(div.textContent).toBe("rows")); });
   expect(seen).toEqual(["content", "ready todo"]);
@@ -25,7 +28,9 @@ it("reports its content, passes the notes hotkeys on, and tidies up before the w
   act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true })); });
   expect(useAppStore.getState().pendingNoteAction).toBe("new");
 
+  // A title being edited is saved when its field loses the focus.
+  act(() => div.querySelector("input")!.focus());
   // Not in act(): the main window destroys this one right after the event.
   window.dispatchEvent(new Event("vellum-close"));
-  expect(seen).toEqual(["content", "ready todo", "saved"]);
+  expect(seen).toEqual(["content", "ready todo", "left the field", "saved"]);
 });

@@ -46,7 +46,8 @@ function NotesWidget() {
     return v ? parseInt(v, 10) : 140;
   });
   const splitDragRef = useRef<{ startX: number; startW: number } | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Typed, but not saved yet. */
+  const pendingRef = useRef<{ noteId: string; html: string; timer: ReturnType<typeof setTimeout> } | null>(null);
 
   const highlightRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -89,12 +90,20 @@ function NotesWidget() {
     }
   }, [highlightedNoteId, noteSelectionEpoch]);
 
+  const savePending = () => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingRef.current = null;
+    if (useAppStore.getState().notes.some((n) => n.id === pending.noteId)) saveNoteContent(numericNoteId(pending.noteId), pending.html);
+  };
+
   useEffect(() => {
-    if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null; }
+    savePending();
     if (selectedNote) setContentValue(noteContentToHtml(selectedNote.text));
   }, [selectedNote?.id]);
 
-  useEffect(() => () => { if (debounceRef.current) clearTimeout(debounceRef.current); }, []);
+  useEffect(() => savePending, []);
 
   const linkedTagsForNote = (noteId: string): string[] => {
     const taskIds = noteTaskLinks.filter((l) => l.noteId === noteId).map((l) => l.taskId);
@@ -116,10 +125,9 @@ function NotesWidget() {
 
   const handleContentChange = useCallback((value: string) => {
     setContentValue(value);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (selectedNote) {
-      debounceRef.current = setTimeout(() => saveNoteContent(numericNoteId(selectedNote.id), value), 600);
-    }
+    if (!selectedNote) return;
+    clearTimeout(pendingRef.current?.timer);
+    pendingRef.current = { noteId: selectedNote.id, html: value, timer: setTimeout(savePending, 600) };
   }, [selectedNote, saveNoteContent]);
 
   const handleTagToggle = async (tagName: string) => {

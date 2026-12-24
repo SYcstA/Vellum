@@ -27,10 +27,14 @@ export default function FloatingWidget() {
 
   useNoteHotkeys();
 
-  // Closing a window runs no cleanup of its page, and Notes saves its draft there.
+  // Closing a window runs no cleanup of its page, and Notes saves what is typed there.
+  // Neither does it blur, on which titles and numbers being edited are saved.
   const [closing, setClosing] = useState(false);
   useEffect(() => {
-    const leave = () => flushSync(() => setClosing(true));
+    const leave = () => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      flushSync(() => setClosing(true));
+    };
     window.addEventListener("vellum-close", leave);
     return () => window.removeEventListener("vellum-close", leave);
   }, []);
