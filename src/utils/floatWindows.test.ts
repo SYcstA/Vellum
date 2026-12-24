@@ -48,6 +48,7 @@ import type { Screen } from "./zoom";
 const screen = (name: string, x: number, y: number, width: number, height: number, scale = 1): Screen => ({ name, x, y, width, height, scale });
 const laptop = screen("A", 0, 0, 1920, 1032);
 const right = screen("B", 1920, 40, 2560, 1400, 1.5);
+const HOME = { width: 1920, height: 1032 };
 
 describe("floatPlacement (logical, saved from the work area's corner) → physical", () => {
   const saved = { x: 100, y: 50, width: 400, height: 300 };
@@ -87,6 +88,15 @@ describe("floatPlacement (logical, saved from the work area's corner) → physic
     expect(small.zoom).toBeCloseTo(816 / 1032);
     expect(Math.abs(small.x - (1536 - small.x - small.width))).toBeLessThanOrEqual(1);
   });
+  it("grows a window that was never moved with the size, instead of making it tidy for less room", () => {
+    const at = (size: number, screens = [laptop], home = HOME) => (["todo", "calendar", "notes", "log", "focus", "sound", "settings"] as const).map((n) => {
+      const { width, height, zoom } = floatPlacement(n, undefined, screens, { size, fit: true }, home)!;
+      return [width / zoom, height / zoom].map(Math.round);
+    });
+    for (const size of [1.25, 1.5, 2]) expect(at(size)).toEqual(at(1));
+    expect(floatPlacement("todo", undefined, [laptop], { size: 2, fit: true }, HOME)).toMatchObject({ width: 840, height: 800, zoom: 2 });
+    expect(at(1, [screen("L", 0, 0, 2560, 1392)])).toEqual(at(1));
+  });
   it("survives having no screen info", () => {
     expect(floatPlacement("todo", undefined, [])).toBeNull();
   });
@@ -108,7 +118,6 @@ describe("floatRecord (physical → logical)", () => {
   });
 });
 
-const HOME = { width: 1920, height: 1032 };
 const store = () => useAppStore.getState();
 const emit = (name: string, payload?: unknown) => { for (const cb of [...(native.listeners.get(name) ?? [])]) cb({ payload }); };
 /** Everything the controller started has run; `ready` are the windows whose page has loaded since. */
@@ -386,18 +395,23 @@ describe("in floating mode", () => {
       await vi.advanceTimersByTimeAsync(700);
       expect(placed()).toHaveLength(n + 1);
     };
-    beforeEach(async () => {
-      native.monitors = [monitor(laptop), monitor(small)];
-      useAppStore.setState({ floatPositions: { todo: place }, isToDoOpen: false });
+    const openAt = async (todo: Partial<typeof place>) => {
+      vi.useRealTimers();
+      useAppStore.setState({ floatPositions: { todo }, isToDoOpen: false });
       await settle();
       useAppStore.setState({ isToDoOpen: true });
       await settle("todo");
       take();
       vi.useFakeTimers();
+    };
+    beforeEach(async () => {
+      native.monitors = [monitor(laptop), monitor(small)];
+      await openAt(place);
     });
     afterEach(() => { native.dragging = false; vi.useRealTimers(); });
 
-    it("keeps its share of the screen, and comes back exactly", async () => {
+    it.each([["", HOME], [", also from a place saved by v0.4", undefined]])("keeps its share of the screen, and comes back exactly%s", async (_, home) => {
+      await openAt({ ...place, home });
       const zoom = 816 / 1032;
       for (let i = 0; i < 3; i++) {
         await drop(2000 + i, 100, 625, 500);

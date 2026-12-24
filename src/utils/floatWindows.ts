@@ -34,10 +34,13 @@ function spot(name: WidgetName, saved: FloatPosition | undefined, screens: Scree
   const s = screens.find((a) => a.name === saved?.monitor) ?? screens[0];
   if ([saved?.x, saved?.y, saved?.width, saved?.height].every(Number.isFinite)) {
     const { pin: _, ...place } = saved as Place & { pin?: boolean };
-    return { s, place: name === "dock" ? { ...place, ...DOCK } : place };
+    // Saved by v0.4, so made for the screen it was on.
+    return { s, place: { ...place, home: place.home ?? areaOf(s), ...(name === "dock" && DOCK) } };
   }
   const area = areaOf(s);
-  const zoom = zoomOn(area, home ?? area, { width: 0, height: 0 }, look);
+  let zoom = zoomOn(area, home ?? area, { width: 0, height: 0 }, look);
+  // A bigger size makes the widgets bigger, not the room for them smaller.
+  if (name !== "dock") zoom /= Math.max(look.size, 1);
   const w = area.width / zoom, h = area.height / zoom;
   const at = name === "dock" ? { x: (w - DOCK.width) / 2, y: h - DOCK.height - DOCK_MARGIN, ...DOCK } : tidyLayout(w, h)[name];
   const of = home ?? area;
