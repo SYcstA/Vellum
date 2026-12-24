@@ -55,6 +55,7 @@ export function useMiniSync(): void {
       if (a.phase !== b.phase || a.running !== b.running || a.task !== b.task) send();
     });
     const unsubscribeApp = useAppStore.subscribe((s, prev) => {
+      if (s.widgetThemeColor !== prev.widgetThemeColor) send();
       // The other mode has the whole Focus widget in view.
       if (s.displayMode !== prev.displayMode) destroyPill().catch((err) => console.error("Closing the pill failed:", err));
       // Focus clicked in the dock: its window is the pill now.

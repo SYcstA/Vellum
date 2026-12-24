@@ -67,6 +67,13 @@ describe("the pill in floating mode", () => {
     expect(pill.exitMini).not.toHaveBeenCalled();
   });
 
+  it("tells the pill about a new theme", () => {
+    useAppStore.setState({ widgetThemeColor: "dark" });
+    pill.sendView.mockClear();
+    useAppStore.setState({ widgetThemeColor: "light" });
+    expect(pill.sendView.mock.calls).toEqual([[expect.objectContaining({ theme: "light" })]]);
+  });
+
   it("tells the pill what its expand button brings back", () => {
     listeners.get("mini-ready")!({ payload: null });
     expect(pill.sendView).toHaveBeenLastCalledWith(expect.objectContaining({ floating: true }));
