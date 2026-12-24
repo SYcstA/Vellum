@@ -1,0 +1,293 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Rnd } from "react-rnd";
+import { open } from "@tauri-apps/plugin-dialog";
+import { Check, ChevronDown, Pause, Play, Plus, Shuffle, SkipBack, SkipForward, Volume2, X } from "lucide-react";
+import { useAppStore } from "../store/useAppStore";
+import { AMBIENT, useSoundStore } from "../store/useSoundStore";
+import { glassStyle } from "../utils/glass";
+import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
+
+const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
+/** Solid, or the controls underneath show through the list. */
+const MENU_BG: Record<string, string> = { dark: "#1e2030", light: "#ffffff", "pure-black": "#0c0c0e" };
+const TABS = ["Music", "Ambient"] as const;
+type Tab = (typeof TABS)[number];
+
+/** Right of Focus when the screen is wide enough, else where Settings (mostly closed) goes. */
+export const soundDefault = (screenWidth: number) => ({ x: screenWidth >= 1650 ? 1330 : 100, y: 470, width: 360, height: 300 });
+
+/** 0:00, and h:mm:ss only past an hour. */
+function clock(seconds: number): string {
+  const s = Math.floor(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor(s / 60) % 60;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+const folderName = (path: string) => path.replace(/\\+$/, "").split(/[\\/]/).pop() || path;
+
+async function pickFolder(): Promise<void> {
+  try {
+    const picked = await open({ directory: true });
+    if (typeof picked === "string") await useSoundStore.getState().addFolder(picked);
+  } catch (err) {
+    console.error("Picking a music folder failed:", err);
+  }
+}
+
+/** Range input whose filled part follows the thumb. */
+function Slider({ value, max, className = "", ...rest }: { value: number; max: number } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "max">) {
+  return (
+    <input type="range" value={value} max={max} {...rest} style={{ "--at": `${(value / max) * 100}%` } as React.CSSProperties}
+      className={`vellum-range h-4 min-w-0 cursor-pointer rounded disabled:opacity-40 disabled:cursor-default ${RING} ${className}`} />
+  );
+}
+
+const ROW = `w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left hover:bg-white/10 transition-colors cursor-pointer ${RING} focus-visible:ring-inset`;
+
+/** A button that opens a list over the panel. `children` gets the function that closes it. */
+function ListButton({ button, children, ...rest }: { button: ReactNode; children: (close: () => void) => ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "children">) {
+  const theme = useAppStore((s) => s.widgetThemeColor);
+  const [isOpen, setIsOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    box.current?.querySelector("[aria-current=true]")?.scrollIntoView({ block: "center" });
+    const outside = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setIsOpen(false); };
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
+  }, [isOpen]);
+
+  const close = () => { setIsOpen(false); trigger.current?.focus(); };
+  return (
+    // Not positioned: the list hangs from the widget itself, so the scrolling panel can't clip it.
+    <div ref={box} className="min-w-0"
+      onKeyDown={(e) => { if (e.key === "Escape" && isOpen) { e.stopPropagation(); close(); } }}
+      onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setIsOpen(false); }}>
+      <button ref={trigger} onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} {...rest}>{button}</button>
+      {isOpen && (
+        <div className="absolute left-4 right-4 top-[121px] max-h-[calc(100%-129px)] overflow-y-auto rounded-xl z-20 py-1"
+          style={{ ...glassStyle(theme, 1), background: MENU_BG[theme] ?? MENU_BG.dark }}>
+          {children(close)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Choice({ name, title, chosen, onClick }: { name: string; title: string; chosen: boolean; onClick: () => void }) {
+  return (
+    <button className={`${ROW} ${chosen ? "text-indigo-300" : "text-white/80"}`} aria-current={chosen} title={title} onClick={onClick}>
+      <span className="flex-1 truncate">{name}</span>
+      {chosen && <Check size={13} strokeWidth={2.5} className="shrink-0" />}
+    </button>
+  );
+}
+
+function AlbumPicker() {
+  const { folders, albums, missing, albumPath, selectAlbum, removeFolder } = useSoundStore();
+  const current = albums.find((a) => a.path === albumPath)?.name ?? "No album";
+  return (
+    <ListButton aria-label={`Album: ${current}`} title={current}
+      className={`w-full flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white/80 hover:border-white/20 transition-colors cursor-pointer ${RING}`}
+      button={<>
+        <span className="flex-1 text-left truncate">{current}</span>
+        {missing.length > 0 && <span className="text-[10px] text-amber-300 shrink-0">Folder not found</span>}
+        <ChevronDown size={13} strokeWidth={2} className="text-white/50 shrink-0" />
+      </>}>
+      {(close) => <>
+        {albums.map((a) => <Choice key={a.path} name={a.name} title={a.path} chosen={a.path === albumPath} onClick={() => { selectAlbum(a.path); close(); }} />)}
+        <p className="px-3 pt-1.5 pb-0.5 mt-1 border-t border-white/10 text-[10px] font-medium text-white/50">Folders</p>
+        {folders.map((folder) => (
+          <div key={folder} className="flex items-center gap-2 px-3 py-1">
+            <span className="flex-1 min-w-0 truncate text-xs text-white/60" title={folder}>{folderName(folder)}</span>
+            {missing.includes(folder) && <span className="text-[10px] text-amber-300 shrink-0">Folder not found</span>}
+            <button onClick={() => { removeFolder(folder); close(); }} aria-label={`Remove folder ${folderName(folder)}`} title="Remove folder"
+              className={`shrink-0 p-0.5 rounded text-white/50 hover:text-red-300 hover:bg-white/10 cursor-pointer ${RING}`}>
+              <X size={13} strokeWidth={1.75} />
+            </button>
+          </div>
+        ))}
+        <button className={`${ROW} mt-1 border-t border-white/10 text-indigo-300`} onClick={() => { close(); void pickFolder(); }}>
+          <Plus size={13} strokeWidth={2} />Add folder
+        </button>
+      </>}
+    </ListButton>
+  );
+}
+
+function MusicPanel() {
+  const { folders, albums, albumPath, trackPath, playing, musicOpen, shuffle, volume, position, length, error, play, pause, next, prev, seek, selectTrack, setVolume, setShuffle } = useSoundStore();
+  const isLight = useAppStore((s) => s.widgetThemeColor) === "light";
+  /** The thumb's place while the pointer holds it, so playback can't pull it away. */
+  const [drag, setDrag] = useState<number | null>(null);
+  const holding = useRef(false);
+
+  const alert = error && <p role="alert" title={error} className="text-[11px] text-red-300 text-center truncate shrink-0">{error}</p>;
+  const primary = `flex items-center justify-center text-white transition-colors rounded-lg cursor-pointer disabled:opacity-40 disabled:cursor-default ${RING} ${isLight ? "bg-indigo-600 hover:bg-indigo-700" : "bg-indigo-500/60 hover:bg-indigo-500/80"}`;
+
+  if (folders.length === 0) {
+    return (
+      <div className="my-auto flex flex-col items-center gap-2.5">
+        <p className="text-xs text-white/60">No music yet</p>
+        <button className={`${primary} gap-1.5 text-xs font-medium px-3 py-2`} onClick={() => void pickFolder()}>
+          <Plus size={13} strokeWidth={2} />Add folder
+        </button>
+        {alert}
+      </div>
+    );
+  }
+
+  const tracks = albums.find((a) => a.path === albumPath)?.tracks ?? [];
+  const track = tracks.find((t) => t.path === trackPath);
+  const at = Math.min(drag ?? position, length);
+  const sounding = playing && musicOpen;
+  const icon = `flex items-center justify-center w-7 h-7 shrink-0 rounded-lg transition-colors cursor-pointer hover:bg-white/10 disabled:opacity-40 disabled:cursor-default ${RING}`;
+  const release = () => {
+    holding.current = false;
+    if (drag !== null) { seek(drag); setDrag(null); }
+  };
+
+  return (
+    <div className="flex-1 flex flex-col">
+      <AlbumPicker />
+      <div className="my-auto pt-1.5 flex flex-col gap-2">
+        <ListButton aria-label={`Track: ${track?.name ?? "none"}`} title={track?.name} disabled={!track}
+          className={`mx-auto max-w-full flex items-center gap-1 px-1.5 rounded text-[13px] font-medium text-white/90 enabled:hover:text-white enabled:cursor-pointer ${RING}`}
+          button={<><span className="truncate">{track?.name ?? "No track"}</span>{track && <ChevronDown size={12} strokeWidth={2} className="text-white/50 shrink-0" />}</>}>
+          {(close) => tracks.map((t) => <Choice key={t.path} name={t.name} title={t.name} chosen={t.path === trackPath} onClick={() => { selectTrack(t.path); close(); }} />)}
+        </ListButton>
+        <div className="flex items-center gap-2 text-[10px] font-mono text-white/60">
+          <span>{clock(at)}</span>
+          <Slider className="flex-1" min={0} max={length || 1} step="any" value={at} disabled={length === 0}
+            aria-label="Seek" aria-valuetext={`${clock(at)} of ${clock(length)}`}
+            onPointerDown={() => { holding.current = true; }}
+            onPointerUp={release} onPointerCancel={release}
+            onKeyDown={(e) => {
+              // step="any" would move an arrow key by a hundredth of the track.
+              const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 5 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -5 : 0;
+              if (by) { e.preventDefault(); seek(Math.max(0, Math.min(length, position + by))); }
+            }}
+            onChange={(e) => { const v = Number(e.target.value); if (holding.current) setDrag(v); else seek(v); }} />
+          <span>{clock(length)}</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <button className={`${icon} ${shuffle ? "text-emerald-300 bg-emerald-500/20" : "text-white/60"}`} aria-pressed={shuffle} aria-label="Shuffle" title="Shuffle" onClick={() => setShuffle(!shuffle)}>
+            <Shuffle size={14} strokeWidth={1.75} />
+          </button>
+          <button className={`${icon} text-white/80`} disabled={!track} aria-label="Previous track" title="Previous" onClick={prev}>
+            <SkipBack size={15} strokeWidth={1.75} />
+          </button>
+          <button className={`${primary} w-9 h-8 shrink-0`} disabled={!track} aria-label={sounding ? "Pause" : "Play"} title={sounding ? "Pause" : "Play"} onClick={sounding ? pause : play}>
+            {sounding ? <Pause size={15} strokeWidth={2} /> : <Play size={15} strokeWidth={2} />}
+          </button>
+          <button className={`${icon} text-white/80`} disabled={!track} aria-label="Next track" title="Next" onClick={next}>
+            <SkipForward size={15} strokeWidth={1.75} />
+          </button>
+          <Volume2 size={14} strokeWidth={1.75} className="ml-2 shrink-0 text-white/50" aria-hidden="true" />
+          <Slider className="flex-1" min={0} max={1} step={0.05} value={volume}
+            aria-label="Music volume" aria-valuetext={percent(volume)} onChange={(e) => setVolume(Number(e.target.value))} />
+        </div>
+        {playing && !musicOpen && <p className="text-[11px] text-amber-300 text-center">Waiting for focus</p>}
+        {alert}
+      </div>
+    </div>
+  );
+}
+
+function AmbientPanel() {
+  const ambient = useSoundStore((s) => s.ambient);
+  const setAmbient = useSoundStore((s) => s.setAmbient);
+  return (
+    <div className="my-auto grid grid-cols-2 gap-x-3 gap-y-1.5">
+      {AMBIENT.map(({ id, name }) => {
+        const { on, volume } = ambient[id];
+        return (
+          <div key={id} className="flex items-center gap-1.5 min-w-0">
+            <button role="switch" aria-checked={on} onClick={() => setAmbient(id, !on)}
+              className={`w-[82px] shrink-0 truncate text-[11px] font-medium px-1 py-1 rounded-lg border transition-colors cursor-pointer ${RING} ${on ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : "bg-white/5 text-white/60 border-white/10 hover:bg-white/10"}`}>
+              {name}
+            </button>
+            <Slider className={`flex-1 w-0 ${on ? "" : "invisible"}`} min={0.05} max={1} step={0.05} value={volume} disabled={!on}
+              aria-label={`${name} volume`} aria-valuetext={percent(volume)} onChange={(e) => setAmbient(id, true, Number(e.target.value))} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function SoundWidget() {
+  const widgetPos = useAppStore((s) => s.widgetPositions.sound) ?? soundDefault(window.innerWidth);
+  const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
+  const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
+  const widgetOpacity = useAppStore((s) => s.widgetOpacity);
+  const onlyFocus = useSoundStore((s) => s.onlyFocus);
+  const setOnlyFocus = useSoundStore((s) => s.setOnlyFocus);
+  const [tab, setTab] = useState<Tab>("Music");
+  useWidgetBoundaryClamp("sound", widgetPos, setWidgetPos);
+
+  const isLight = widgetThemeColor === "light";
+  const save = (x: number, y: number, width: number, height: number) => {
+    const c = clampWidgetPosition(x, y, width, height);
+    setWidgetPos("sound", { x: c.x, y: c.y, width, height });
+  };
+  const arrows = (e: React.KeyboardEvent) => {
+    const i = TABS.indexOf(tab);
+    const to = e.key === "ArrowRight" ? TABS[(i + 1) % TABS.length]
+      : e.key === "ArrowLeft" ? TABS[(i + TABS.length - 1) % TABS.length]
+      : e.key === "Home" ? TABS[0]
+      : e.key === "End" ? TABS[TABS.length - 1]
+      : null;
+    if (!to) return;
+    e.preventDefault();
+    setTab(to);
+    document.getElementById(`sound-tab-${to}`)?.focus();
+  };
+
+  return (
+    <Rnd
+      position={{ x: widgetPos.x, y: widgetPos.y }}
+      size={{ width: widgetPos.width, height: widgetPos.height }}
+      minWidth={280} minHeight={260}
+      bounds="window"
+      dragHandleClassName="drag-header"
+      onDragStop={(_e: any, d: { x: number; y: number }) => save(d.x, d.y, widgetPos.width, widgetPos.height)}
+      onResizeStop={(_e: any, _dir: any, ref: any, _delta: any, p: { x: number; y: number }) => save(p.x, p.y, parseInt(ref.style.width, 10), parseInt(ref.style.height, 10))}
+    >
+      <div className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col" style={{ ...glassStyle(widgetThemeColor, widgetOpacity), ...(isLight && { "--range-rest": "rgb(0 0 0 / 0.15)" }) } as React.CSSProperties}>
+        <div className="drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b border-white/8 select-none cursor-move">
+          <span className={`text-[13px] font-semibold tracking-tight ${isLight ? "text-gray-800" : "text-white/90"}`}>Sound</span>
+        </div>
+
+        <div role="tablist" aria-label="Sound" className="flex gap-1 px-4 pt-2" onKeyDown={arrows}>
+          {TABS.map((t) => (
+            <button key={t} id={`sound-tab-${t}`} role="tab" aria-selected={tab === t} aria-controls={`sound-panel-${t}`} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}
+              className={`flex-1 text-xs font-medium px-3 py-1 rounded-lg transition-colors cursor-pointer ${RING} ${tab === t ? "bg-white/10 text-white/90" : "text-white/50 hover:text-white/80"}`}>
+              {t}
+            </button>
+          ))}
+        </div>
+
+        {TABS.map((t) => (
+          <div key={t} id={`sound-panel-${t}`} role="tabpanel" aria-labelledby={`sound-tab-${t}`} hidden={tab !== t}
+            className={tab === t ? "flex-1 min-h-0 overflow-y-auto px-4 py-1.5 flex flex-col" : ""}>
+            {t === "Music" ? <MusicPanel /> : <AmbientPanel />}
+          </div>
+        ))}
+
+        <div className="px-4 pb-3 pt-1">
+          <button role="switch" aria-checked={onlyFocus} onClick={() => setOnlyFocus(!onlyFocus)}
+            className={`w-full flex items-center justify-center gap-1.5 text-xs font-medium transition-colors px-3 py-1.5 rounded-lg border cursor-pointer ${RING} ${onlyFocus ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : "bg-white/5 text-white/60 border-white/10"}`}>
+            {onlyFocus && <Check size={13} strokeWidth={2.5} />}Only while focusing
+          </button>
+        </div>
+      </div>
+    </Rnd>
+  );
+}
+
+export default SoundWidget;

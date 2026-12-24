@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { glassStyle } from "../utils/glass";
 import QuitModal from "./QuitModal";
-import { ListTodo, CalendarDays, NotebookPen, ScrollText, Settings, Power, Minimize2, Timer } from "lucide-react";
+import { ListTodo, CalendarDays, NotebookPen, ScrollText, Settings, Power, Minimize2, Timer, Music } from "lucide-react";
 
 const dockItems = [
   { icon: ListTodo, name: "To-Do" as const },
@@ -10,6 +10,7 @@ const dockItems = [
   { icon: NotebookPen, name: "Notes" as const },
   { icon: ScrollText, name: "Log" as const },
   { icon: Timer, name: "Focus" as const },
+  { icon: Music, name: "Sound" as const },
 ];
 
 function MasterDock() {
@@ -18,6 +19,7 @@ function MasterDock() {
   const toggleNotes = useAppStore((s) => s.toggleNotes);
   const toggleLog = useAppStore((s) => s.toggleLog);
   const toggleFocus = useAppStore((s) => s.toggleFocus);
+  const toggleSound = useAppStore((s) => s.toggleSound);
   const toggleSettings = useAppStore((s) => s.toggleSettings);
   const hideWindow = useAppStore((s) => s.hideWindow);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
@@ -30,6 +32,7 @@ function MasterDock() {
     Notes: toggleNotes,
     Log: toggleLog,
     Focus: toggleFocus,
+    Sound: toggleSound,
   };
 
   return (

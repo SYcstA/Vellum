@@ -128,6 +128,38 @@ it("shows the position and starts a new track at zero", async () => {
   expect(s.getState()).toMatchObject({ position: 0, length: 0 });
 });
 
+it("choosing another track while paused shows no old times", async () => {
+  const s = await withMusic();
+  s.getState().play();
+  on.time(61, 200);
+  s.getState().pause();
+  expect(s.getState().position).toBe(61); // the paused track keeps its place
+  s.getState().next();
+  expect(s.getState()).toMatchObject({ trackPath: "C:\\m\\b.mp3", position: 0, length: 0 });
+  s.getState().play();
+  s.getState().pause();
+  s.getState().selectAlbum("C:\\m\\Lo-Fi");
+  expect(s.getState()).toMatchObject({ position: 0, length: 0 });
+});
+
+it("a chosen track starts right away", async () => {
+  const s = await withMusic();
+  s.getState().selectTrack("C:\\m\\c.mp3");
+  expect(lastLoaded()).toBe("C:\\m\\c.mp3");
+  expect(musicOn()).toBe(true);
+});
+
+it("a broken file does nothing while paused, and is skipped on Play", async () => {
+  const s = await withMusic();
+  s.getState().next();
+  on.failed();
+  expect(s.getState()).toMatchObject({ trackPath: "C:\\m\\b.mp3", playing: false, error: "" });
+  s.getState().play();
+  expect(lastLoaded()).toBe("C:\\m\\b.mp3"); // tried again
+  on.failed();
+  expect(s.getState().trackPath).toBe("C:\\m\\c.mp3");
+});
+
 describe("only while focusing", () => {
   it("plays with the session and stops for pause and break", async () => {
     const s = await withMusic();

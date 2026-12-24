@@ -261,3 +261,19 @@ a,
   background-color: #27272a !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
 }
+
+/* Range slider in Vellum's colours; the browser's own track is bright white on dark glass. */
+.vellum-range { appearance: none; background: transparent; }
+.vellum-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, #818cf8 var(--at, 0%), var(--range-rest, rgb(255 255 255 / 0.18)) var(--at, 0%));
+}
+.vellum-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #818cf8;
+}

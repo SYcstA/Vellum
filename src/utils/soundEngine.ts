@@ -32,7 +32,7 @@ export function onMusic(e: MusicEvents): void {
   audio.onplaying = e.started;
   audio.onended = e.ended;
   audio.onerror = e.failed;
-  audio.ontimeupdate = () => e.time(audio.currentTime, Number.isFinite(audio.duration) ? audio.duration : 0);
+  audio.ontimeupdate = audio.onloadedmetadata = () => e.time(audio.currentTime, Number.isFinite(audio.duration) ? audio.duration : 0);
 }
 
 /* ─── Ambient ─── */

@@ -8,6 +8,7 @@ import CalendarWidget from "./components/CalendarWidget";
 import NotesWidget from "./components/NotesWidget";
 import LogWidget from "./components/LogWidget";
 import FocusWidget from "./components/FocusWidget";
+import SoundWidget, { soundDefault } from "./components/SoundWidget";
 import SettingsWidget from "./components/SettingsWidget";
 import WindowControls from "./components/WindowControls";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -19,6 +20,7 @@ import { useAppHotkeys } from "./utils/hotkeys";
 import { useDeadlineReminders } from "./utils/useDeadlineReminders";
 import { useFocusTimer } from "./utils/useFocusTimer";
 import { useMiniSync } from "./utils/useMiniSync";
+import { useSoundSync } from "./utils/useSoundSync";
 import "./App.css";
 
 function App() {
@@ -26,6 +28,7 @@ function App() {
   useDeadlineReminders();
   useFocusTimer();
   useMiniSync();
+  useSoundSync();
   const requestNoteAction = useAppStore((s) => s.requestNoteAction);
   const noteNewKey = useAppStore((s) => s.noteNewKey);
   const noteSearchKey = useAppStore((s) => s.noteSearchKey);
@@ -38,6 +41,7 @@ function App() {
   const isNotesOpen = useAppStore((s) => s.isNotesOpen);
   const isLogOpen = useAppStore((s) => s.isLogOpen);
   const isFocusOpen = useAppStore((s) => s.isFocusOpen);
+  const isSoundOpen = useAppStore((s) => s.isSoundOpen);
   const isSettingsOpen = useAppStore((s) => s.isSettingsOpen);
   const loading = useAppStore((s) => s.loading);
   const loadData = useAppStore((s) => s.loadData);
@@ -108,6 +112,7 @@ function App() {
           const h = Math.floor(monitor.workArea.size.height * 0.95);
           await appWindow.setSize(new PhysicalSize(w, h));
           await appWindow.center();
+          setWidgetPosition("sound", soundDefault(w / monitor.scaleFactor));
           // tauri-plugin-window-state only auto-tracks USER drag/resize events.
           // Programmatic setSize/center never reach its listener, so the 95%
           // ratio would vanish on next launch. Flush to disk explicitly.
@@ -176,6 +181,7 @@ function App() {
       {isNotesOpen && <NotesWidget />}
       {isLogOpen && <LogWidget />}
       {isFocusOpen && <FocusWidget />}
+      {isSoundOpen && <SoundWidget />}
       {isSettingsOpen && <SettingsWidget />}
 
       {/* Vellum brand mark — fixed top-center, decorative. pointer-events-none

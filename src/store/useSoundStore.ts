@@ -107,8 +107,13 @@ export const useSoundStore = create<SoundStore>()((set, get) => {
   /** Bring the speakers in line with the state. */
   const sync = () => {
     const { playing, musicOpen, ambientOpen, ambient, trackPath } = get();
+    // The file is always the shown one, also while paused: its length and Seek must be right.
+    if (loaded !== trackPath) {
+      loaded = trackPath;
+      set({ position: 0, length: 0 });
+      if (index() >= 0) engine.music.load(trackPath!);
+    }
     if (playing && musicOpen && index() >= 0) {
-      if (loaded !== trackPath) { engine.music.load(trackPath!); loaded = trackPath; set({ position: 0, length: 0 }); }
       engine.music.play();
     } else {
       engine.music.pause();
@@ -141,7 +146,8 @@ export const useSoundStore = create<SoundStore>()((set, get) => {
     started: () => { failures = 0; if (get().error) set({ error: "" }); },
     ended: () => step(nextIndex),
     failed: () => {
-      loaded = null;
+      loaded = null; // so that Play tries it again
+      if (!get().playing) return;
       if (++failures >= (album()?.tracks.length ?? 0)) {
         failures = 0;
         apply({ playing: false, error: "None of these files can be played" });

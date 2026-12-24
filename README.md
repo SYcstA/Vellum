@@ -41,12 +41,21 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 ## What's New in v0.4.0
 
 ### Focus Timer
-Open **Focus** from the dock and press **Start focus**; no task needed. The default is 25 minutes of focus and a 5 minute break; both can be changed. To focus on a specific task, use the timer button on its row in the To-Do list. When a session or a break ends you hear a short chime and get a Windows notification (the speaker icon turns the sound off), the break starts by itself, and the session is written to the Activity Log. The widget shows how many sessions and minutes you finished today.
+Open **Focus** from the dock and press **Start focus**; no task needed. The default is 25 minutes of focus and a 5 minute break; both can be changed. To focus on a specific task, use the timer button on its row in the To-Do list. When a session or a break ends you hear a short chime and get a Windows notification (pick another sound, or none, from the speaker icon), the break starts by itself, and the session is written to the Activity Log. The widget shows how many sessions and minutes you finished today.
 
 If the PC sleeps or Vellum is closed during a session, the timer comes back paused. That time isn't counted.
 
 ### Mini Mode
 While you focus, the dashboard shrinks to a small pill that stays on top of other apps. It shows the time and the task, and has buttons to pause and to bring the dashboard back. Drag it anywhere; it remembers its place. Turn off **Shrink on Start** if you prefer to keep the dashboard open.
+
+### Sound
+Open **Sound** from the dock. **Music** plays your own files: add a folder and every subfolder in it becomes an album (mp3, m4a, ogg, opus, flac, wav). Nothing is copied or changed. **Ambient** has rain, storm, waves, wind, fireplace, cafe, birds, night and brown noise; mix as many as you like, each with its own volume. With **Only while focusing** on, sound plays during a focus session and stops for breaks and pauses. Sound credits: [CREDITS.md](src/assets/sounds/CREDITS.md).
+
+### Repeating Tasks
+Give a task a **Repeat**: daily, weekdays, weekly, monthly or yearly. Check it off and the next one appears, with the same tags, linked notes and reminder distance. Missed ones never pile up, and unchecking takes the new one back. Yearly plus "Remind me on" works well for birthdays.
+
+### Reminder Sound in Do Not Disturb
+Deadline reminders now make a sound. **Settings → Deadline Reminder → Play sound in Do Not Disturb** keeps them audible while Windows is in Do Not Disturb. The pop-up itself still follows your Windows settings.
 
 ---
 
