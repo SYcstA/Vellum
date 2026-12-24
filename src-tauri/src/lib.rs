@@ -10,6 +10,8 @@ use tauri::{
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
+mod albums;
+
 struct ToggleMenuItem(Mutex<MenuItem<Wry>>);
 struct GhostMenuItem(Mutex<MenuItem<Wry>>);
 struct GhostState(Mutex<bool>);
@@ -122,6 +124,8 @@ pub fn run() {
                 MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&toggle_item, &ghost_item, &quit_item])?;
 
+            albums::remove_leftovers(app.handle());
+
             app.manage(ToggleMenuItem(Mutex::new(toggle_item.clone())));
             app.manage(GhostMenuItem(Mutex::new(ghost_item.clone())));
             app.manage(GhostState(Mutex::new(false)));
@@ -228,7 +232,11 @@ pub fn run() {
             launched_for_reminder,
             set_reminder_task,
             set_focus_alarm,
-            list_audio
+            list_audio,
+            albums::download_album,
+            albums::cancel_download,
+            albums::delete_album,
+            albums::album_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -577,10 +585,10 @@ mod tests {
     use std::path::PathBuf;
 
     /// A folder of its own per test, removed again on drop.
-    struct TempDir(PathBuf);
+    pub(crate) struct TempDir(pub(crate) PathBuf);
 
     impl TempDir {
-        fn new(tag: &str) -> Self {
+        pub(crate) fn new(tag: &str) -> Self {
             let nanos = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
             let dir =
                 std::env::temp_dir().join(format!("vellum-{tag}-{}-{nanos}", std::process::id()));

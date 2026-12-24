@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Rnd } from "react-rnd";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronDown, Pause, Play, Plus, Shuffle, SkipBack, SkipForward, Volume2, X } from "lucide-react";
+import { Check, ChevronDown, Download, Pause, Play, Plus, Shuffle, SkipBack, SkipForward, Volume2, X } from "lucide-react";
+import FreeAlbums from "./FreeAlbums";
+import { useAlbumStore } from "../store/useAlbumStore";
 import { useAppStore } from "../store/useAppStore";
 import { useSoundStore } from "../store/useSoundStore";
 import { AMBIENT } from "../utils/ambientSounds";
@@ -87,11 +89,11 @@ function Choice({ name, title, chosen, onClick }: { name: string; title: string;
   );
 }
 
-function AlbumPicker() {
+function AlbumPicker({ onFree }: { onFree: () => void }) {
   const { folders, albums, missing, albumPath, selectAlbum, removeFolder } = useSoundStore();
   const current = albums.find((a) => a.path === albumPath)?.name ?? "No album";
   return (
-    <ListButton aria-label={`Album: ${current}`} title={current}
+    <ListButton id="sound-album" aria-label={`Album: ${current}`} title={current}
       className={`w-full flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white/80 hover:border-white/20 transition-colors cursor-pointer ${RING}`}
       button={<>
         <span className="flex-1 text-left truncate">{current}</span>
@@ -111,9 +113,15 @@ function AlbumPicker() {
             </button>
           </div>
         ))}
-        <button className={`${ROW} mt-1 border-t border-white/10 text-indigo-300`} onClick={() => { close(); void pickFolder(); }}>
-          <Plus size={13} strokeWidth={2} />Add folder
-        </button>
+        {/* Stays in view: in a short widget the list is only a few rows high. */}
+        <div className="sticky -bottom-1 -mb-1 pb-1 mt-1 border-t border-white/10" style={{ background: "inherit" }}>
+          <button className={`${ROW} text-indigo-300`} onClick={() => { close(); void pickFolder(); }}>
+            <Plus size={13} strokeWidth={2} />Add folder
+          </button>
+          <button className={`${ROW} text-indigo-300`} onClick={() => { close(); onFree(); }}>
+            <Download size={13} strokeWidth={2} />Get free albums
+          </button>
+        </div>
       </>}
     </ListButton>
   );
@@ -125,9 +133,18 @@ function MusicPanel() {
   /** The thumb's place while the pointer holds it, so playback can't pull it away. */
   const [drag, setDrag] = useState<number | null>(null);
   const holding = useRef(false);
+  /** The free albums are shown in place of the player. */
+  const [free, setFree] = useState(false);
+  const wasFree = useRef(false);
+  useEffect(() => {
+    if (wasFree.current && !free) (document.getElementById("sound-album") ?? document.getElementById("sound-get-free"))?.focus({ preventScroll: true });
+    wasFree.current = free;
+  }, [free]);
 
   const alert = error && <p role="alert" title={error} className="text-[11px] text-red-300 text-center truncate shrink-0">{error}</p>;
   const primary = `flex items-center justify-center text-white transition-colors rounded-lg cursor-pointer disabled:opacity-40 disabled:cursor-default ${RING} ${isLight ? "bg-indigo-600 hover:bg-indigo-700" : "bg-indigo-500/60 hover:bg-indigo-500/80"}`;
+
+  if (free) return <FreeAlbums onBack={() => setFree(false)} />;
 
   if (folders.length === 0) {
     return (
@@ -135,6 +152,9 @@ function MusicPanel() {
         <p className="text-xs text-white/60">No music yet</p>
         <button className={`${primary} gap-1.5 text-xs font-medium px-3 py-2`} onClick={() => void pickFolder()}>
           <Plus size={13} strokeWidth={2} />Add folder
+        </button>
+        <button id="sound-get-free" className={`flex items-center gap-1.5 text-[11px] font-medium px-2 py-1 rounded-lg text-white/60 hover:text-white/90 hover:bg-white/10 transition-colors cursor-pointer ${RING}`} onClick={() => setFree(true)}>
+          <Download size={12} strokeWidth={2} />Get free albums
         </button>
         {alert}
       </div>
@@ -153,7 +173,7 @@ function MusicPanel() {
 
   return (
     <div className="flex-1 flex flex-col">
-      <AlbumPicker />
+      <AlbumPicker onFree={() => setFree(true)} />
       <div className="my-auto pt-1.5 flex flex-col gap-2">
         <ListButton aria-label={`Track: ${track?.name ?? "none"}`} title={track?.name} disabled={!track}
           className={`mx-auto max-w-full flex items-center gap-1 px-1.5 rounded text-[13px] font-medium text-white/90 enabled:hover:text-white enabled:cursor-pointer ${RING}`}
@@ -290,6 +310,7 @@ function SoundWidget() {
   const onlyFocus = useSoundStore((s) => s.onlyFocus);
   const setOnlyFocus = useSoundStore((s) => s.setOnlyFocus);
   const [tab, setTab] = useState<Tab>("Music");
+  const note = useAlbumStore((s) => s.note);
   useWidgetBoundaryClamp("sound", widgetPos, setWidgetPos);
   // A drive that was missing at start may be back.
   useEffect(() => { if (useSoundStore.getState().missing.length > 0) void useSoundStore.getState().refresh(); }, []);
@@ -323,6 +344,7 @@ function SoundWidget() {
       onResizeStop={(_e: any, _dir: any, ref: any, _delta: any, p: { x: number; y: number }) => save(p.x, p.y, parseInt(ref.style.width, 10), parseInt(ref.style.height, 10))}
     >
       <div className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col" style={{ ...glassStyle(widgetThemeColor, widgetOpacity), ...(isLight && { "--range-rest": "rgb(0 0 0 / 0.15)" }) } as React.CSSProperties}>
+        <p role="status" className="sr-only">{note}</p>
         <div className="drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b border-white/8 select-none cursor-move">
           <span className={`text-[13px] font-semibold tracking-tight ${isLight ? "text-gray-800" : "text-white/90"}`}>Sound</span>
         </div>

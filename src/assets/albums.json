@@ -1,0 +1,118 @@
+[
+  {
+    "id": "lofi",
+    "name": "Lo-Fi",
+    "artist": "Loyalty Freak Music",
+    "tracks": [
+      {
+        "title": "Placeholder 1",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-01-placeholder.m4a",
+        "bytes": 1000000,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "licence": "CC0",
+        "source": "https://example.com/lofi/1"
+      },
+      {
+        "title": "Placeholder 2",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-02-placeholder.m4a",
+        "bytes": 2000000,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "licence": "CC0",
+        "source": "https://example.com/lofi/2"
+      }
+    ]
+  },
+  {
+    "id": "lofi-chill",
+    "name": "Lo-Fi Chill",
+    "artist": "Loyalty Freak Music",
+    "tracks": [
+      {
+        "title": "Placeholder 1",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-chill-01-placeholder.m4a",
+        "bytes": 1000000,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "licence": "CC0",
+        "source": "https://example.com/lofi-chill/1"
+      },
+      {
+        "title": "Placeholder 2",
+        "artist": "Loyalty Freak Music",
+        "file": "lofi-chill-02-placeholder.m4a",
+        "bytes": 2000000,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "licence": "CC0",
+        "source": "https://example.com/lofi-chill/2"
+      }
+    ]
+  },
+  {
+    "id": "cafe-jazz",
+    "name": "Cafe Jazz",
+    "artist": "Kevin MacLeod",
+    "tracks": [
+      {
+        "title": "Placeholder 1",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-01-placeholder.m4a",
+        "bytes": 1000000,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "licence": "CC BY 4.0",
+        "source": "https://example.com/cafe-jazz/1"
+      },
+      {
+        "title": "Placeholder 2",
+        "artist": "Kevin MacLeod",
+        "file": "cafe-jazz-02-placeholder.m4a",
+        "bytes": 2000000,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "licence": "CC BY 4.0",
+        "source": "https://example.com/cafe-jazz/2"
+      }
+    ]
+  },
+  {
+    "id": "piano",
+    "name": "Piano",
+    "artist": "Kimiko Ishizaka, Musopen",
+    "tracks": [
+      {
+        "title": "Placeholder 1",
+        "artist": "Kimiko Ishizaka, Musopen",
+        "file": "piano-01-placeholder.m4a",
+        "bytes": 1000000,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "licence": "CC0",
+        "source": "https://example.com/piano/1"
+      },
+      {
+        "title": "Placeholder 2",
+        "artist": "Kimiko Ishizaka, Musopen",
+        "file": "piano-02-placeholder.m4a",
+        "bytes": 2000000,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "licence": "CC0",
+        "source": "https://example.com/piano/2"
+      }
+    ]
+  },
+  {
+    "id": "christmas",
+    "name": "Christmas",
+    "artist": "Kevin MacLeod",
+    "tracks": [
+      {
+        "title": "Placeholder 1",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-01-placeholder.m4a",
+        "bytes": 1000000,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "licence": "CC BY 4.0",
+        "source": "https://example.com/christmas/1"
+      }
+    ]
+  }
+]

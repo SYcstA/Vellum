@@ -5212,6 +5212,7 @@ version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
@@ -5223,6 +5224,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-sql",
  "tauri-plugin-window-state",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
