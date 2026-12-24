@@ -22,6 +22,12 @@ export default function FloatingWidget() {
   const theme = useAppStore((s) => s.widgetThemeColor);
   useEffect(() => { document.documentElement.dataset.theme = theme === "light" ? "light" : "dark"; }, [theme]);
 
+  useEffect(() => {
+    void getCurrentWindow().title().then((title) => { document.title = title; });
+    // The backdrop of a dialog fills the window, which is square.
+    document.body.style.clipPath = "inset(0 round 1rem)";
+  }, []);
+
   // Effects wait for the lazy content, so the window never shows empty.
   useEffect(() => { void widgetReady(floating!); }, []);
 
@@ -40,12 +46,14 @@ export default function FloatingWidget() {
   }, []);
 
   // The stores here belong to the main window's page and die with it (reload).
+  // `closing`: a listener left there would keep the page of a closed window in memory.
   useEffect(() => {
+    if (closing) return;
     const main = window.opener as Window;
     const close = () => void getCurrentWindow().destroy();
     main.addEventListener("pagehide", close);
     return () => main.removeEventListener("pagehide", close);
-  }, []);
+  }, [closing]);
 
   const Content = CONTENT[floating!];
   return closing ? null : <Content />;

@@ -499,4 +499,7 @@ function ToDoWidget() {
   );
 }
 
-export default ToDoWidget;
+/** Starts over when all data was replaced: its dialogs hold IDs. */
+export default function ToDo() {
+  return <ToDoWidget key={useAppStore((s) => s.dataEpoch)} />;
+}

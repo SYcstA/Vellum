@@ -29,6 +29,7 @@ const setDisplayMode = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useAppStore.setState({ ghost: false });
   useAppStore.setState({ toggleToDo, setDisplayMode, displayMode: "dashboard" } as never);
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -57,6 +58,15 @@ describe("DockWindow", () => {
     expect(startDragging).not.toHaveBeenCalled();
     down(host.firstElementChild!);
     expect(startDragging).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that Ghost Mode is on instead of offering buttons that take no clicks", () => {
+    useAppStore.setState({ ghost: true });
+    render(DockWindow);
+    expect(labels()).toEqual([]);
+    expect(host.textContent).toBe("Ghost Mode ON · press Ctrl + Alt + G or use tray to exit");
+    act(() => useAppStore.setState({ ghost: false }));
+    expect(labels()).toContain("To-Do");
   });
 
   it("asks to quit inside the dock, not in a full-screen modal", async () => {

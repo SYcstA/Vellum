@@ -270,6 +270,13 @@ fn widget_name<'a>(url: &'a Url, home: &Url) -> Option<&'a str> {
     (url.origin() == home.origin() && url.path() == "/" && WIDGETS.contains(&name)).then_some(name)
 }
 
+fn widget_title(name: &str) -> String {
+    match name {
+        "todo" => "Vellum - To-Do".into(),
+        _ => format!("Vellum - {}{}", name[..1].to_uppercase(), &name[1..]),
+    }
+}
+
 /// Answers `window.open` in the main window. The new page keeps `window.opener`, and
 /// through it the main window's stores. Other addresses get no window, as without a
 /// handler; links reach the browser through the opener plugin.
@@ -291,7 +298,8 @@ fn open_widget(
     let blank = WebviewUrl::External("about:blank".parse().unwrap());
     let window = WebviewWindowBuilder::new(app, format!("w-{name}"), blank)
         .window_features(features)
-        .title("Vellum")
+        .title(widget_title(name))
+        .focused(false)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -382,23 +390,35 @@ struct Place {
     pin: bool,
 }
 
-/// Show a widget window in front, at `place` if given.
+/// Show a widget window in front, at `place` if given. Only with `focus` does it get the keyboard.
 #[tauri::command]
-fn show_widget(app: tauri::AppHandle, name: String, place: Option<Place>) {
+fn show_widget(app: tauri::AppHandle, name: String, place: Option<Place>, focus: bool) {
     let Some(window) = app.get_webview_window(&format!("w-{name}")) else {
         return;
     };
+    let mut pin = window.is_always_on_top().unwrap_or(false);
     if let Some(p) = place {
         let _ = window.set_min_size(Some(LogicalSize::new(p.min.0, p.min.1)));
+        let size = PhysicalSize::new(p.width, p.height);
+        // Before the move, so the window is wholly on its new screen; and after it, as a
+        // screen with another scale resizes the window by itself.
+        let _ = window.set_size(size);
         let _ = window.set_position(PhysicalPosition::new(p.x, p.y));
-        // After the move: a screen with another scale resizes the window by itself.
-        let _ = window.set_size(PhysicalSize::new(p.width, p.height));
-        let _ = window.set_always_on_top(p.pin);
+        let _ = window.set_size(size);
+        pin = p.pin;
     }
     // Win+D or Win+M may have minimized it, and it has no taskbar button.
     let _ = window.unminimize();
+    // Showing a window activates it, except while it can't be focused.
+    let _ = window.set_focusable(false);
     let _ = window.show();
-    let _ = window.set_focus();
+    // Switching "always on top" is what brings it to the front without activating it.
+    let _ = window.set_always_on_top(!pin);
+    let _ = window.set_always_on_top(pin);
+    let _ = window.set_focusable(true);
+    if focus {
+        let _ = window.set_focus();
+    }
 }
 
 #[tauri::command]
@@ -821,6 +841,13 @@ mod tests {
                 (a.name.as_str(), tracks)
             })
             .collect()
+    }
+
+    #[test]
+    fn widget_titles_tell_the_windows_apart() {
+        let titles: Vec<_> = WIDGETS.iter().map(|n| widget_title(n)).collect();
+        assert_eq!(titles[..3], ["Vellum - To-Do", "Vellum - Calendar", "Vellum - Notes"]);
+        assert_eq!(titles[7], "Vellum - Dock");
     }
 
     #[test]

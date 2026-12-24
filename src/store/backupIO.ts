@@ -45,17 +45,20 @@ async function applyBackup(backup: BackupV1): Promise<string> {
 
 /** Apply a backup and reload the stores. The main window does it: a Settings window closed halfway would leave half the data. */
 export const importBackup = fromMain("importBackup", () => async (backup: BackupV1): Promise<string> => {
-  const { loadData, refreshLogs } = useAppStore.getState();
+  const reload = async () => {
+    await useAppStore.getState().loadData();
+    useAppStore.setState((s) => ({ dataEpoch: s.dataEpoch + 1 }));
+  };
   try {
     const safetyPath = await applyBackup(backup);
-    await loadData();
-    await refreshLogs();
+    await reload();
+    await useAppStore.getState().refreshLogs();
     useFocusStore.getState().reset(); // its task ID may now be another task
     // IDs changed: drop selections/filters that may point at rows that no longer exist.
     useAppStore.setState({ highlightedNoteId: null, activeCategoryFilter: "", activeDateFilter: "" });
     return safetyPath;
   } catch (err) {
-    try { await loadData(); } catch { /* the first error is the one to report */ }
+    try { await reload(); } catch { /* the first error is the one to report */ }
     throw err;
   }
 });

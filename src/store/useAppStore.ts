@@ -148,6 +148,10 @@ export interface AppState {
   tags: string[];
   loading: boolean;
   loaded: boolean;
+  /** Goes up when all data was replaced: an ID a widget still holds may be another row now. */
+  dataEpoch: number;
+  /** Click-through mode, as Rust reports it. */
+  ghost: boolean;
 
   /* Actions */
   loadData: () => Promise<void>;
@@ -395,6 +399,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       tags: [],
       loading: false,
       loaded: false,
+      dataEpoch: 0,
+      ghost: false,
 
       loadData: async () => {
         set({ loading: true });
@@ -613,12 +619,13 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         await factoryReset();
         // True blank slate — wipe every data slice AND any filter state that
         // could still reference vanished categories/dates.
-        set({
+        set((s) => ({
           tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [],
           highlightedNoteId: null,
           activeCategoryFilter: "",
           activeDateFilter: "",
-        });
+          dataEpoch: s.dataEpoch + 1,
+        }));
       },
 
       refreshLogs: async () => { const logs = await fetchLogs(); set({ logs }); },

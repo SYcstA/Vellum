@@ -100,6 +100,17 @@ function CategoryCombobox() {
     }
   };
 
+  // The list sits at the end of <body>, so Tab has to be brought back to its button.
+  const handlePanelKeyDown = (e: React.KeyboardEvent) => {
+    const last = [...panelRef.current!.querySelectorAll("button, input")].pop();
+    const back = e.key === "Tab" && e.shiftKey && e.target === inputRef.current;
+    if (!(e.key === "Escape" && !editingCat) && !back && !(e.key === "Tab" && !e.shiftKey && e.target === last)) return;
+    if (e.key === "Escape" || back) e.preventDefault();
+    setIsOpen(false);
+    setSearch("");
+    containerRef.current?.querySelector("button")?.focus();
+  };
+
   const toggleOpen = () => {
     setIsOpen(!isOpen);
     if (!isOpen) {
@@ -126,7 +137,7 @@ function CategoryCombobox() {
 
         {/* Dropdown */}
         {isOpen && !confirmDelete && createPortal(
-          <div ref={panelRef} className="glass-noise fixed z-[1000] flex flex-col rounded-xl overflow-hidden" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}>
+          <div ref={panelRef} onKeyDown={handlePanelKeyDown} className="glass-noise fixed z-[1000] flex flex-col rounded-xl overflow-hidden" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}>
             {/* Search input */}
             <div className="p-2 border-b border-white/10">
               <input

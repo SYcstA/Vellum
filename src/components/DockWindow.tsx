@@ -5,6 +5,7 @@ import { pillStyle } from "../utils/glass";
 import { DockButton, DockButtons } from "./MasterDock";
 import { quitApp } from "./QuitModal";
 import { dragWindow } from "./WidgetFrame";
+import { ghostLine } from "./WindowControls";
 
 const ANSWER = "text-xs font-medium transition-colors px-4 py-1.5 rounded-lg cursor-pointer";
 
@@ -12,6 +13,8 @@ const ANSWER = "text-xs font-medium transition-colors px-4 py-1.5 rounded-lg cur
 export default function DockWindow() {
   const theme = useAppStore((s) => s.widgetThemeColor);
   const setDisplayMode = useAppStore((s) => s.setDisplayMode);
+  const ghost = useAppStore((s) => s.ghost);
+  const ghostShortcut = useAppStore((s) => s.ghostShortcut);
   // The window is too small for QuitModal, so the question replaces the buttons.
   const [asking, setAsking] = useState(false);
 
@@ -25,7 +28,9 @@ export default function DockWindow() {
   return (
     <div onMouseDown={dragWindow} style={pillStyle(theme)}
       className="relative glass-noise w-screen h-screen rounded-2xl overflow-hidden flex items-center justify-center gap-1 px-3 py-2 select-none cursor-move [&_button]:outline-none [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-indigo-400">
-      {asking ? (
+      {ghost ? (
+        <span className="text-xs font-mono text-sky-200 animate-pulse">{ghostLine(ghostShortcut)}</span>
+      ) : asking ? (
         <>
           <span className={`text-[13px] font-semibold mr-2 ${theme === "light" ? "text-gray-900" : "text-white/90"}`}>Quit?</span>
           <button autoFocus onClick={quitApp} className={`${ANSWER} text-white bg-red-500/70 hover:bg-red-500/90`}>Yes</button>

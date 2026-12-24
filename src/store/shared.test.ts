@@ -179,6 +179,6 @@ describe("Vellum's own stores in a widget window", () => {
     const empty = { categories: [], tasks: [], taskTags: [], notes: [], noteTaskTags: [], logs: [] };
     const path = await child.backup.importBackup({ app: "vellum", version: 1, exportedAt: "", ...empty } as any);
     expect(path).toMatch(/^app\/backups\//);
-    expect(main.app.getState()).toMatchObject({ activeCategoryFilter: "", highlightedNoteId: null });
+    expect(main.app.getState()).toMatchObject({ activeCategoryFilter: "", highlightedNoteId: null, dataEpoch: 1 });
   });
 });

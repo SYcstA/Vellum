@@ -1,9 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   getCurrentWindow,
 } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { useAppStore } from "../store/useAppStore";
 import { glassStyle } from "../utils/glass";
 import { fakeMaximize, restoreWindow, isFakeMaximized } from "../utils/window";
@@ -11,18 +10,15 @@ import QuitModal from "./QuitModal";
 import { prettyShortcut } from "../utils/shortcut";
 import { Ghost, Minus, Square, Copy, X } from "lucide-react";
 
+export const ghostLine = (shortcut: string) => `Ghost Mode ON · press ${prettyShortcut(shortcut)} or use tray to exit`;
+
 function WindowControls() {
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
   const ghostShortcut = useAppStore((s) => s.ghostShortcut);
   const [showQuitModal, setShowQuitModal] = useState(false);
   const [isMaximized, setIsMaximized] = useState(isFakeMaximized());
-  const [ghost, setGhost] = useState(false);
-
-  useEffect(() => {
-    const unlisten = listen<boolean>("ghost-mode-changed", (e) => setGhost(e.payload));
-    return () => { unlisten.then((un) => un()); };
-  }, []);
+  const ghost = useAppStore((s) => s.ghost);
 
   const isLight = widgetThemeColor === "light";
   const txtBtn = isLight ? "text-gray-600 hover:text-gray-900" : "text-white/50 hover:text-white";
@@ -81,7 +77,7 @@ function WindowControls() {
       {ghost && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[9999] pointer-events-none select-none">
           <div className="glass-noise relative rounded-full px-4 py-2 text-xs font-mono text-sky-200 animate-pulse" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}>
-            Ghost Mode ON · press {prettyShortcut(ghostShortcut)} or use tray to exit
+            {ghostLine(ghostShortcut)}
           </div>
         </div>
       )}

@@ -89,3 +89,9 @@ it("remembers the Sound widget and the reminder sound choice", () => {
   s().setReminderSoundInDnd(true);
   expect(JSON.parse(localStorage.getItem("productivity-app-storage")!).state).toMatchObject({ isSoundOpen: true, reminderSoundInDnd: true });
 });
+
+it("a factory reset tells the widgets that every ID is void", async () => {
+  const { dataEpoch } = s();
+  await s().resetAllData();
+  expect(s()).toMatchObject({ tasks: [], dataEpoch: dataEpoch + 1 });
+});

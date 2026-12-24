@@ -54,6 +54,13 @@ it("saves it to the note it was typed in when another one is opened sooner", asy
   expect(saveNoteContent.mock.calls).toEqual([[1, "<p>x</p>"]]);
 });
 
+it("drops the text when the notes were replaced, as its ID is another note now", () => {
+  act(() => type.body("<p>x</p>"));
+  act(() => useAppStore.setState((s) => ({ dataEpoch: s.dataEpoch + 1 })));
+  vi.advanceTimersByTime(600);
+  expect(saveNoteContent).not.toHaveBeenCalled();
+});
+
 it("drops the text of a deleted note", async () => {
   act(() => type.body("<p>x</p>"));
   await act(async () => useAppStore.setState({ notes: [{ id: "n2", title: "Two", text: "b" }], highlightedNoteId: null }));

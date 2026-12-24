@@ -104,6 +104,8 @@ const settle = async (...ready: Parameters<typeof widgetReady>[0][]) => {
   await new Promise((r) => setTimeout(r));
 };
 const take = () => calls.splice(0);
+/** The windows that were given the keyboard, in order. */
+const focused = () => invoke.mock.calls.filter(([c, a]) => c === "show_widget" && a.focus).map(([, a]) => a.name);
 const ui = { dashboard: vi.fn((on: boolean) => { calls.push(on ? "dashboard on" : "dashboard off"); }), notice: vi.fn() };
 let stop = () => {};
 const monitor = (s: Screen) => ({ name: s.name, scaleFactor: s.scale, workArea: { position: { x: s.x, y: s.y }, size: { width: s.width, height: s.height } } });
@@ -148,6 +150,7 @@ describe("switching the display mode", () => {
     store().setDisplayMode("floating");
     await settle("dock", "todo");
     expect(take()).toEqual(["set_floating true", "dashboard off", "open dock", "open todo", "main hide", "update_tray_text Hide Widgets", "show_widget dock", "show_widget todo"]);
+    expect(focused()).toEqual(["dock"]);
 
     store().setDisplayMode("dashboard");
     await settle();
@@ -158,8 +161,12 @@ describe("switching the display mode", () => {
   it("starts in floating mode without ever showing the dashboard", async () => {
     store().setDisplayMode("floating");
     await start();
+    await settle("dock", "todo");
     const seen = take();
     expect(seen).toContain("open todo");
+    expect(seen).toContain("show_widget dock");
+    // The windows come one by one, for seconds; the user may be typing elsewhere by then.
+    expect(focused()).toEqual([]);
     expect(seen).not.toContain("main show");
     expect(seen).not.toContain("dashboard on");
   });
@@ -214,6 +221,7 @@ describe("in floating mode", () => {
     store().toggleNotes();
     await settle("notes");
     expect(take()).toEqual(["open notes", "show_widget notes"]);
+    expect(focused()).toEqual(["notes"]);
     store().toggleNotes();
     await settle();
     expect(take()).toEqual(["flush notes", "close_widgets notes"]);
@@ -229,10 +237,13 @@ describe("in floating mode", () => {
   });
 
   it("raises a widget that is asked for while open", async () => {
-    store().setActiveDateFilter("2026-12-24");
+    useAppStore.setState({ isFocusOpen: true });
+    await settle("focus");
+    take();
+    store().openFocus();
     await settle();
-    expect(take()).toEqual(["show_widget todo"]);
-    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: null });
+    expect(take()).toEqual(["show_widget focus"]);
+    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "focus", place: null, focus: true });
   });
 
   it("remembers where a window was put, but not where it was pulled back to", async () => {
@@ -261,7 +272,7 @@ describe("in floating mode", () => {
     expect(store().floatPositions.todo).toEqual({ monitor: "A", x: 10, y: 20, width: 500, height: 400, pin: true });
     store().toggleToDo();
     await settle("todo");
-    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, min: [320, 280], pin: true } });
+    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, min: [320, 280], pin: true }, focus: true });
   });
 
   it("hides everything from the dock and brings it back from the tray", async () => {
@@ -291,6 +302,39 @@ describe("in floating mode", () => {
     expect(places().map((p) => p?.x)).toEqual([expect.any(Number), (1280 - DOCK.width) / 2]);
   });
 
+  it("does not save where Windows put a window whose own monitor went away", async () => {
+    store().setFloatPosition("todo", { monitor: "B", x: 10, y: 20, width: 500, height: 400 });
+    native.monitors = [monitor(laptop), monitor(right)];
+    useAppStore.setState({ isToDoOpen: false });
+    await settle();
+    useAppStore.setState({ isToDoOpen: true });
+    await settle("todo");
+    const saved = store().floatPositions.todo;
+    const move = async (x: number) => { emit("widget-moved", ["todo", x, 200, 750, 600]); await vi.advanceTimersByTimeAsync(400); };
+    vi.useFakeTimers();
+    // Another monitor may come or go: moving this window is still the user's doing.
+    native.monitors = [monitor(right)];
+    await move(2220);
+    expect(store().floatPositions.todo).toMatchObject({ monitor: "B", x: 200 });
+    store().setFloatPosition("todo", saved!);
+
+    native.monitors = [monitor(laptop)];
+    invoke.mockClear();
+    await move(300);
+    expect(store().floatPositions.todo).toEqual(saved);
+    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, min: [320, 280], pin: false }, focus: false });
+    await move(300);
+    expect(store().floatPositions.todo).toMatchObject({ monitor: "A", x: 300 });
+    vi.useRealTimers();
+  });
+
+  it("knows when Ghost Mode is on", () => {
+    emit("ghost-mode-changed", true);
+    expect(store().ghost).toBe(true);
+    emit("ghost-mode-changed", false);
+    expect(store().ghost).toBe(false);
+  });
+
   it("does not show a window that finished loading after everything was hidden", async () => {
     store().toggleNotes();
     await store().hideWindow();
@@ -305,6 +349,7 @@ describe("in floating mode", () => {
     emit("floating", "show");
     await settle();
     expect(take()).toEqual(["show_widget todo", "show_widget dock"]);
+    expect(focused()).toEqual(["dock"]);
   });
 
   it("Alt+F4 on the dock hides instead of leaving nothing to click", async () => {
@@ -324,6 +369,7 @@ describe("started by the reminder task", () => {
     emit("floating", "show");
     await settle("dock", "todo");
     expect(take()).toEqual(["open dock", "open todo", "main hide", "update_tray_text Hide Widgets", "show_widget dock", "show_widget todo"]);
+    expect(focused()).toEqual(["dock"]);
   });
 
   it("opens them when the user was faster than this page", async () => {

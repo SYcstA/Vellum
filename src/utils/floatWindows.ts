@@ -86,6 +86,8 @@ type OpenWindow = {
   page: Window;
   /** Its content is there, so it may be shown. */
   ready: boolean;
+  /** The user asked for it, so it may take the keyboard when it first shows. */
+  focus: boolean;
   /** The screens it was last placed for. */
   screens?: string;
   /** Where we put it. Not saved: it may only be there because its own monitor is gone. */
@@ -99,23 +101,23 @@ const windows = new Map<WidgetName, OpenWindow>();
 /** Is this widget's window on screen? */
 export const isWidgetShown = (name: WidgetName): boolean => !hidden && windows.get(name)?.ready === true;
 
-async function show(name: WidgetName): Promise<void> {
+async function show(name: WidgetName, focus: boolean): Promise<void> {
   const screens = await getScreens();
   const w = windows.get(name);
   if (!w || hidden) return;
   // Still where the user left it, unless a monitor came or went.
-  if (w.screens === JSON.stringify(screens)) { await invoke("show_widget", { name, place: null }); return; }
+  if (w.screens === JSON.stringify(screens)) { await invoke("show_widget", { name, place: null, focus }); return; }
   const saved = useAppStore.getState().floatPositions[name];
   const rect = floatPlacement(name, saved, screens);
   w.screens = JSON.stringify(screens);
   w.placed = rect;
-  await invoke("show_widget", { name, place: rect && { ...rect, min: MIN[name], pin: saved?.pin ?? false } });
+  await invoke("show_widget", { name, place: rect && { ...rect, min: MIN[name], pin: saved?.pin ?? false }, focus });
 }
 
 async function showAll(): Promise<void> {
   const ready = [...windows.keys()].filter((n) => windows.get(n)?.ready);
-  // The dock last, so nothing covers it.
-  for (const name of ready.sort((a, b) => Number(a === "dock") - Number(b === "dock"))) await show(name);
+  // The dock last, so nothing covers it and it has the keyboard.
+  for (const name of ready.sort((a, b) => Number(a === "dock") - Number(b === "dock"))) await show(name, name === "dock");
 }
 
 /** A widget window calls this once its content is there. */
@@ -123,8 +125,15 @@ export const widgetReady = fromMain("widgetReady", () => async (name: WidgetName
   const w = windows.get(name);
   if (!w) return;
   w.ready = true;
-  if (!hidden) await show(name).catch((err) => console.error(`Showing "${name}" failed:`, err));
+  if (!hidden) await show(name, w.focus).catch((err) => console.error(`Showing "${name}" failed:`, err));
 });
+
+/** Is the monitor this window was placed on gone or rescaled? Then Windows moved it, not the user. */
+function homeLost(name: WidgetName, w: OpenWindow, screens: Screen[]): boolean {
+  const before: Screen[] = JSON.parse(w.screens ?? "[]");
+  const home = before.find((s) => s.name === useAppStore.getState().floatPositions[name]?.monitor) ?? before[0];
+  return home !== undefined && !screens.some((s) => s.name === home.name && s.scale === home.scale);
+}
 
 async function savePlace(name: WidgetName): Promise<void> {
   const w = windows.get(name);
@@ -132,9 +141,11 @@ async function savePlace(name: WidgetName): Promise<void> {
   if (!w?.moved) return;
   const { moved, placed } = w;
   w.moved = undefined;
+  const screens = await getScreens();
+  if (homeLost(name, w, screens)) return show(name, false);
   if (placed && (["x", "y", "width", "height"] as const).every((k) => placed[k] === moved[k])) return;
   w.placed = undefined;
-  const pos = floatRecord(moved, await getScreens());
+  const pos = floatRecord(moved, screens);
   if (pos) useAppStore.getState().setFloatPosition(name, pos);
 }
 
@@ -165,6 +176,8 @@ let dashboard = true;
 let hidden = false;
 /** Started by the reminder task: no windows until the user launches Vellum. */
 let asleep = false;
+/** Starting up by itself: the windows come one by one and must not take the keyboard. */
+let starting = false;
 let onDashboard: (on: boolean) => void = () => {};
 let onNotice: (text: string) => void = () => {};
 
@@ -204,7 +217,7 @@ async function pass(): Promise<void> {
       s.setDisplayMode("dashboard");
       return;
     }
-    windows.set(name, { page, ready: false });
+    windows.set(name, { page, ready: false, focus: first ? name === "dock" && !starting : true });
   }
   dashboard = false;
   if (first) await getCurrentWindow().hide();
@@ -240,18 +253,18 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
   onDashboard = dashboardOn;
   onNotice = notice;
   dashboard = useAppStore.getState().displayMode !== "floating";
-  asleep = true;
+  asleep = starting = true;
 
   const unsubscribe = useAppStore.subscribe((s, prev) => {
-    if (s.displayMode !== prev.displayMode) asleep = false;
+    if (s.displayMode !== prev.displayMode) asleep = starting = false;
     if (s.raised !== prev.raised && s.raised && isWidgetShown(s.raised.name)) {
-      invoke("show_widget", { name: s.raised.name, place: null }).catch((err) => console.error("Raising a window failed:", err));
+      invoke("show_widget", { name: s.raised.name, place: null, focus: true }).catch((err) => console.error("Raising a window failed:", err));
     }
     if (s.displayMode !== prev.displayMode || s.widgetsHidden !== prev.widgetsHidden || String(wantedWindows(s)) !== String(wantedWindows(prev))) void syncWindows();
   });
   const wake = (hide: boolean) => {
     const asked = !asleep && useAppStore.getState().widgetsHidden === hide;
-    asleep = false;
+    asleep = starting = false;
     useAppStore.setState({ widgetsHidden: hide });
     if (asked) showAll().catch((err) => console.error("Raising the windows failed:", err));
     else void syncWindows();
@@ -259,6 +272,7 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
   const unlisteners = [
     // Tray and second launch.
     listen<"toggle" | "show">("floating", (e) => wake(e.payload === "toggle" && !asleep && !useAppStore.getState().widgetsHidden)),
+    listen<boolean>("ghost-mode-changed", (e) => useAppStore.setState({ ghost: e.payload })),
     listen<WidgetName>("widget-closed", (e) => closeWidget(e.payload)),
     listen<[WidgetName, number, number, number, number]>("widget-moved", (e) => onMoved(e.payload)),
   ];

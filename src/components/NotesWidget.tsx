@@ -46,6 +46,7 @@ function NotesWidget() {
     return v ? parseInt(v, 10) : 140;
   });
   const splitDragRef = useRef<{ startX: number; startW: number } | null>(null);
+  const [epoch] = useState(() => useAppStore.getState().dataEpoch);
   /** Typed, but not saved yet. */
   const pendingRef = useRef<{ noteId: string; html: string; timer: ReturnType<typeof setTimeout> } | null>(null);
 
@@ -95,7 +96,8 @@ function NotesWidget() {
     if (!pending) return;
     clearTimeout(pending.timer);
     pendingRef.current = null;
-    if (useAppStore.getState().notes.some((n) => n.id === pending.noteId)) saveNoteContent(numericNoteId(pending.noteId), pending.html);
+    const { notes, dataEpoch } = useAppStore.getState();
+    if (dataEpoch === epoch && notes.some((n) => n.id === pending.noteId)) saveNoteContent(numericNoteId(pending.noteId), pending.html);
   };
 
   useEffect(() => {
@@ -377,4 +379,7 @@ function NotesWidget() {
   );
 }
 
-export default NotesWidget;
+/** Starts over when all data was replaced: its dialogs hold IDs. */
+export default function Notes() {
+  return <NotesWidget key={useAppStore((s) => s.dataEpoch)} />;
+}
