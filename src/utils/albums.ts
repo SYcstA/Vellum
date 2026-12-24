@@ -10,6 +10,13 @@ export const FREE_ALBUMS = albums as FreeAlbum[];
 
 export const albumBytes = (a: FreeAlbum): number => a.tracks.reduce((sum, t) => sum + t.bytes, 0);
 
+/** The catalog entry of a downloaded song, going by the names Rust gives the folder and the file. */
+export const freeTrack = (album: string, name: string): AlbumTrack | undefined =>
+  FREE_ALBUMS.find((a) => a.name === album)?.tracks.find((t, i) => {
+    const title = t.title.replace(/[<>:"/\\|?*]/g, "_");
+    return name === title || name === `${String(i + 1).padStart(2, "0")} ${title}`;
+  });
+
 export const creditLine = (t: AlbumTrack): string => `"${t.title}" by ${t.artist}, ${t.licence}, ${t.source}`;
 
 /** Resolves to the album's folder; rejects with a short message (a plain string).

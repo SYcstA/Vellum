@@ -34,10 +34,7 @@ export const useAlbumStore = create<AlbumStore>()((set, get) => {
   };
 
   const add = async (folder: string) => {
-    const player = useSoundStore.getState();
-    // Listed already but gone before: only a new scan finds it again.
-    if (player.folders.includes(folder)) await player.refresh();
-    else await player.addFolder(folder);
+    await useSoundStore.getState().addFolder(folder);
     const after = useSoundStore.getState();
     if (!after.folders.includes(folder) || after.missing.includes(folder)) throw after.error || "Couldn't add the album";
   };
@@ -113,9 +110,7 @@ export const useAlbumStore = create<AlbumStore>()((set, get) => {
       if (!folder) return;
       const player = useSoundStore.getState();
       const album = player.albums.find((a) => a.path === folder || a.path.startsWith(folder + "\\"));
-      if (!album) return;
-      player.selectAlbum(album.path);
-      player.play();
+      if (album) player.playAlbum(album.path);
     },
   };
 });

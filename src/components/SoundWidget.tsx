@@ -3,9 +3,11 @@ import { Rnd } from "react-rnd";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, Download, Pause, Play, Plus, Shuffle, SkipBack, SkipForward, Volume2, X } from "lucide-react";
 import FreeAlbums from "./FreeAlbums";
+import SongList, { Box } from "./SongList";
 import { useAlbumStore } from "../store/useAlbumStore";
 import { useAppStore } from "../store/useAppStore";
-import { useSoundStore } from "../store/useSoundStore";
+import { albumList, currentSong, FAVORITES, songList, useSoundStore } from "../store/useSoundStore";
+import { freeTrack } from "../utils/albums";
 import { AMBIENT } from "../utils/ambientSounds";
 import { glassStyle } from "../utils/glass";
 import { clampWidgetPosition, useWidgetBoundaryClamp } from "../utils/window";
@@ -27,6 +29,8 @@ function clock(seconds: number): string {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }
 const percent = (v: number) => `${Math.round(v * 100)}%`;
+/** In the smallest widget the message is below the fold. */
+const reveal = (el: HTMLElement | null) => { el?.scrollIntoView({ block: "nearest" }); };
 const folderName = (path: string) => path.replace(/\\+$/, "").split(/[\\/]/).pop() || path;
 
 async function pickFolder(): Promise<void> {
@@ -80,18 +84,12 @@ function ListButton({ button, children, ...rest }: { button: ReactNode; children
   );
 }
 
-function Choice({ name, title, chosen, onClick }: { name: string; title: string; chosen: boolean; onClick: () => void }) {
-  return (
-    <button className={`${ROW} ${chosen ? "text-indigo-300" : "text-white/80"}`} aria-current={chosen} title={title} onClick={onClick}>
-      <span className="flex-1 truncate">{name}</span>
-      {chosen && <Check size={13} strokeWidth={2.5} className="shrink-0" />}
-    </button>
-  );
-}
-
 function AlbumPicker({ onFree }: { onFree: () => void }) {
-  const { folders, albums, missing, albumPath, selectAlbum, removeFolder } = useSoundStore();
-  const current = albums.find((a) => a.path === albumPath)?.name ?? "No album";
+  const { folders, albums, starred, missing, checked, toggleAlbum, removeFolder } = useSoundStore();
+  const list = albumList({ albums, starred });
+  // Favorites keeps its check while it has no songs (a missing folder), but doesn't count then.
+  const on = list.filter((a) => checked.includes(a.path) && (a.path !== FAVORITES || a.tracks.length > 0));
+  const current = on.length > 2 ? `${on.length} albums` : on.map((a) => a.name).join(" & ") || "No album";
   return (
     <ListButton id="sound-album" aria-label={`Album: ${current}`} title={current}
       className={`w-full flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white/80 hover:border-white/20 transition-colors cursor-pointer ${RING}`}
@@ -101,7 +99,16 @@ function AlbumPicker({ onFree }: { onFree: () => void }) {
         <ChevronDown size={13} strokeWidth={2} className="text-white/50 shrink-0" />
       </>}>
       {(close) => <>
-        {albums.map((a) => <Choice key={a.path} name={a.name} title={a.path} chosen={a.path === albumPath} onClick={() => { selectAlbum(a.path); close(); }} />)}
+        {list.map((a) => {
+          const none = a.path === FAVORITES && a.tracks.length === 0;
+          return (
+            <label key={a.path} title={a.path === FAVORITES ? undefined : a.path} className={`${ROW} ${none ? "text-white/40 !cursor-default" : "text-white/80"}`}>
+              <Box checked={on.includes(a)} disabled={none} onChange={() => toggleAlbum(a.path)} aria-label={`${a.name}, ${a.tracks.length} ${a.tracks.length === 1 ? "song" : "songs"}`} />
+              <span className="flex-1 truncate">{a.name}</span>
+              <span className="text-[10px] text-white/50 shrink-0">{a.tracks.length}</span>
+            </label>
+          );
+        })}
         <p className="px-3 pt-1.5 pb-0.5 mt-1 border-t border-white/10 text-[10px] font-medium text-white/50">Folders</p>
         {folders.map((folder) => (
           <div key={folder} className="flex items-center gap-2 px-3 py-1">
@@ -114,11 +121,11 @@ function AlbumPicker({ onFree }: { onFree: () => void }) {
           </div>
         ))}
         {/* Stays in view: in a short widget the list is only a few rows high. */}
-        <div className="sticky -bottom-1 -mb-1 pb-1 mt-1 border-t border-white/10" style={{ background: "inherit" }}>
-          <button className={`${ROW} text-indigo-300`} onClick={() => { close(); void pickFolder(); }}>
+        <div className="sticky -bottom-1 -mb-1 pb-1 mt-1 flex justify-between border-t border-white/10" style={{ background: "inherit" }}>
+          <button className={`${ROW} !w-auto whitespace-nowrap text-indigo-300`} onClick={() => { close(); void pickFolder(); }}>
             <Plus size={13} strokeWidth={2} />Add folder
           </button>
-          <button className={`${ROW} text-indigo-300`} onClick={() => { close(); onFree(); }}>
+          <button className={`${ROW} !w-auto whitespace-nowrap text-indigo-300`} onClick={() => { close(); onFree(); }}>
             <Download size={13} strokeWidth={2} />Get free albums
           </button>
         </div>
@@ -128,7 +135,7 @@ function AlbumPicker({ onFree }: { onFree: () => void }) {
 }
 
 function MusicPanel() {
-  const { folders, albums, albumPath, trackPath, playing, musicOpen, shuffle, volume, position, length, error, play, pause, next, prev, seek, selectTrack, setVolume, setShuffle } = useSoundStore();
+  const { folders, albums, starred, checked, trackPath, playing, musicOpen, shuffle, volume, position, length, error, play, pause, next, prev, seek, setVolume, setShuffle } = useSoundStore();
   const isLight = useAppStore((s) => s.widgetThemeColor) === "light";
   /** The thumb's place while the pointer holds it, so playback can't pull it away. */
   const [drag, setDrag] = useState<number | null>(null);
@@ -141,7 +148,7 @@ function MusicPanel() {
     wasFree.current = free;
   }, [free]);
 
-  const alert = error && <p role="alert" title={error} className="text-[11px] text-red-300 text-center truncate shrink-0">{error}</p>;
+  const alert = error && <p ref={reveal} role="alert" title={error} className="text-[11px] text-red-300 text-center truncate shrink-0">{error}</p>;
   const primary = `flex items-center justify-center text-white transition-colors rounded-lg cursor-pointer disabled:opacity-40 disabled:cursor-default ${RING} ${isLight ? "bg-indigo-600 hover:bg-indigo-700" : "bg-indigo-500/60 hover:bg-indigo-500/80"}`;
 
   if (free) return <FreeAlbums onBack={() => setFree(false)} />;
@@ -161,8 +168,10 @@ function MusicPanel() {
     );
   }
 
-  const tracks = albums.find((a) => a.path === albumPath)?.tracks ?? [];
-  const track = tracks.find((t) => t.path === trackPath);
+  const tracks = songList({ albums, starred, checked });
+  const track = currentSong({ albums, trackPath });
+  const album = albums.find((a) => a.tracks.some((t) => t.path === trackPath));
+  const title = track && ((album && freeTrack(album.name, track.name)?.title) ?? track.name);
   const at = Math.min(drag ?? position, length);
   const sounding = playing && musicOpen;
   const icon = `flex items-center justify-center w-7 h-7 shrink-0 rounded-lg transition-colors cursor-pointer hover:bg-white/10 disabled:opacity-40 disabled:cursor-default ${RING}`;
@@ -175,10 +184,10 @@ function MusicPanel() {
     <div className="flex-1 flex flex-col">
       <AlbumPicker onFree={() => setFree(true)} />
       <div className="my-auto pt-1.5 flex flex-col gap-2">
-        <ListButton aria-label={`Track: ${track?.name ?? "none"}`} title={track?.name} disabled={!track}
+        <ListButton aria-label={`Track: ${title ?? "none"}`} title={title} disabled={tracks.length === 0}
           className={`mx-auto max-w-full flex items-center gap-1 px-1.5 rounded text-[13px] font-medium text-white/90 enabled:hover:text-white enabled:cursor-pointer ${RING}`}
-          button={<><span className="truncate">{track?.name ?? "No track"}</span>{track && <ChevronDown size={12} strokeWidth={2} className="text-white/50 shrink-0" />}</>}>
-          {(close) => tracks.map((t) => <Choice key={t.path} name={t.name} title={t.name} chosen={t.path === trackPath} onClick={() => { selectTrack(t.path); close(); }} />)}
+          button={<><span className="truncate">{title ?? "No track"}</span>{tracks.length > 0 && <ChevronDown size={12} strokeWidth={2} className="text-white/50 shrink-0" />}</>}>
+          {(close) => <SongList close={close} />}
         </ListButton>
         <div className="flex items-center gap-2 text-[10px] font-mono text-white/60">
           <span>{clock(at)}</span>
@@ -201,7 +210,7 @@ function MusicPanel() {
           <button className={`${icon} text-white/80`} disabled={!track} aria-label="Previous track" title="Previous" onClick={prev}>
             <SkipBack size={15} strokeWidth={1.75} />
           </button>
-          <button className={`${primary} w-9 h-8 shrink-0`} disabled={!track} aria-label={sounding ? "Pause" : "Play"} title={sounding ? "Pause" : "Play"} onClick={sounding ? pause : play}>
+          <button className={`${primary} w-9 h-8 shrink-0`} aria-label={sounding ? "Pause" : "Play"} title={sounding ? "Pause" : "Play"} onClick={sounding ? pause : play}>
             {sounding ? <Pause size={15} strokeWidth={2} /> : <Play size={15} strokeWidth={2} />}
           </button>
           <button className={`${icon} text-white/80`} disabled={!track} aria-label="Next track" title="Next" onClick={next}>

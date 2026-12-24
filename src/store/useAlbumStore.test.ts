@@ -27,11 +27,9 @@ beforeEach(async () => {
   h.runs = []; h.calls = []; h.deleteFails = false;
   h.player = {
     folders: [] as string[], missing: [] as string[], albums: [] as { path: string }[], error: "",
-    addFolder: async (f: string) => { h.calls.push(`add ${f}`); h.player.folders = [...h.player.folders, f]; },
+    addFolder: async (f: string) => { h.calls.push(`add ${f}`); h.player.folders = [...new Set([...h.player.folders, f])]; h.player.missing = []; },
     removeFolder: async (f: string) => { h.calls.push(`removeFolder ${f}`); h.player.folders = h.player.folders.filter((x: string) => x !== f); },
-    refresh: async () => { h.calls.push("refresh"); h.player.missing = []; },
-    selectAlbum: (p: string) => h.calls.push(`select ${p}`),
-    play: () => h.calls.push("play"),
+    playAlbum: (p: string) => h.calls.push(`play ${p}`),
   };
   vi.resetModules();
   store = (await import("./useAlbumStore")).useAlbumStore;
@@ -93,12 +91,12 @@ describe("free album downloads", () => {
     expect(get().paths.a).toBe("C:\\music\\a");
   });
 
-  it("scans again when the folder was already listed but missing", async () => {
+  it("adds it again when the folder was already listed but missing", async () => {
     h.player.folders = ["C:\\music\\a"]; h.player.missing = ["C:\\music\\a"];
     get().download("a");
     h.runs[0].resolve("C:\\music\\a"); await flush();
-    expect(h.calls).toContain("refresh");
-    expect(h.calls.filter((c) => c.startsWith("add"))).toEqual([]);
+    expect(h.calls).toContain("add C:\\music\\a");
+    expect(get().jobs.a).toBeUndefined();
   });
 
   it("shows the player's reason when the folder can't be added", async () => {
@@ -125,6 +123,6 @@ describe("free album downloads", () => {
     await get().locate();
     h.player.albums = [{ path: "C:\\music\\b" }];
     get().play("b");
-    expect(h.calls).toEqual(["select C:\\music\\b", "play"]);
+    expect(h.calls).toEqual(["play C:\\music\\b"]);
   });
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { albumBytes, albumFolder, cancelDownload, creditLine, deleteAlbum, downloadAlbum, FREE_ALBUMS, type AlbumTrack, type FreeAlbum } from "./albums";
+import { albumBytes, albumFolder, cancelDownload, creditLine, deleteAlbum, downloadAlbum, FREE_ALBUMS, freeTrack, type AlbumTrack, type FreeAlbum } from "./albums";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -93,5 +93,17 @@ describe("the Rust commands", () => {
       ["delete_album", { id: "piano" }],
       ["album_folder", { id: "piano" }],
     ]);
+  });
+});
+
+describe("freeTrack", () => {
+  const [a, b] = FREE_ALBUMS[0].tracks;
+  it("finds a downloaded song by folder name and number or title", () => {
+    expect(freeTrack(FREE_ALBUMS[0].name, `01 ${a.title}`)).toBe(a);
+    expect(freeTrack(FREE_ALBUMS[0].name, b.title)).toBe(b);
+  });
+  it("knows nothing about the user's own files", () => {
+    expect(freeTrack("My mix", `01 ${a.title}`)).toBeUndefined();
+    expect(freeTrack(FREE_ALBUMS[0].name, "01 Something else")).toBeUndefined();
   });
 });
