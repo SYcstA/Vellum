@@ -6,8 +6,8 @@ const notify = vi.fn(async (_title: string, _body: string) => {});
 vi.mock("./db", () => ({ logAction }));
 vi.mock("./useAppStore", () => ({ useAppStore: { getState: () => ({ refreshLogs }) } }));
 vi.mock("../utils/notify", () => ({ notify }));
-const playChime = vi.fn((_kind: string) => {});
-vi.mock("../utils/chime", () => ({ playChime }));
+const playChime = vi.fn((_kind: string, _sound: string) => {});
+vi.mock("../utils/chime", async (original) => ({ ...(await original<typeof import("../utils/chime")>()), playChime }));
 
 const T0 = new Date("2026-12-24T09:00:00").getTime();
 const task = { id: "t7", title: "Write report" };
@@ -51,24 +51,38 @@ describe("useFocusStore", () => {
     expect(playChime.mock.calls).toEqual([]);
     seconds(s, 1);
     s.getState().tick();
-    expect(playChime.mock.calls).toEqual([["focus-done"]]);
+    expect(playChime.mock.calls).toEqual([["focus-done", "bell"]]);
     seconds(s, 5 * 60);
-    expect(playChime.mock.calls).toEqual([["focus-done"], ["break-done"]]);
+    expect(playChime.mock.calls).toEqual([["focus-done", "bell"], ["break-done", "bell"]]);
   });
 
   it("no chime on stop or skip, and none with sound off (kept after a restart)", async () => {
     let s = await launch();
-    expect(s.getState().sound).toBe(true);
+    expect(s.getState().sound).toBe("bell");
     s.getState().begin(null);
     seconds(s, 120);
     s.getState().stop();
-    s.getState().setSound(false);
+    s.getState().setSound("off");
     s = await launch();
-    expect(s.getState().sound).toBe(false);
+    expect(s.getState().sound).toBe("off");
     s.getState().begin(null);
     seconds(s, 30 * 60);
     expect(notify).toHaveBeenCalledTimes(2);
-    expect(playChime).not.toHaveBeenCalled();
+    expect(playChime.mock.calls).toEqual([["focus-done", "off"], ["break-done", "off"]]);
+  });
+
+  it("plays the chosen sound, also after a restart", async () => {
+    let s = await launch();
+    s.getState().setSound("gong");
+    s = await launch();
+    s.getState().begin(null);
+    seconds(s, 25 * 60);
+    expect(playChime.mock.calls).toEqual([["focus-done", "gong"]]);
+  });
+
+  it.each([[true, "bell"], [false, "off"], ["marimba", "marimba"], ["airhorn", "bell"], [undefined, "bell"]])("reads a saved sound of %j as %s", async (saved, expected) => {
+    localStorage.setItem("vellum_focus", JSON.stringify({ sound: saved }));
+    expect((await launch()).getState().sound).toBe(expected);
   });
 
   it("no chime when the PC slept through the end", async () => {

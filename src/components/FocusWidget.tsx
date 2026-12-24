@@ -4,7 +4,7 @@ import { Check, Pause, Play, PictureInPicture2, SkipForward, Square, Volume2, Vo
 import { useAppStore } from "../store/useAppStore";
 import { MAX_BREAK_MIN, MAX_FOCUS_MIN, useFocusStore } from "../store/useFocusStore";
 import { useLocalToday } from "../utils/date";
-import { playChime } from "../utils/chime";
+import { CHIMES, playChime, type ChimeId } from "../utils/chime";
 import { clampMinutes, focusToday, formatClock, formatTotal } from "../utils/focusTimer";
 import { glassStyle } from "../utils/glass";
 import { shrinkToPill, startSession } from "../utils/useMiniSync";
@@ -48,6 +48,7 @@ function FocusWidget() {
 
   const isLight = widgetThemeColor === "light";
   const { phase, running } = timer;
+  const chimeName = CHIMES.find((c) => c.id === sound)?.name;
 
   const [status, tone] =
     phase === "idle" ? ["Ready", "text-white/60"]
@@ -84,10 +85,15 @@ function FocusWidget() {
                 <PictureInPicture2 size={14} strokeWidth={1.75} />
               </button>
             )}
-            <button role="switch" aria-checked={sound} aria-label="Sound" title={sound ? "Sound on" : "Sound off"} className={icon}
-              onClick={() => { setSound(!sound); if (!sound) playChime("focus-done"); }}>
-              {sound ? <Volume2 size={14} strokeWidth={1.75} /> : <VolumeX size={14} strokeWidth={1.75} />}
-            </button>
+            {/* The dropdown lies invisible over the icon, so it opens, reads and works like any other. */}
+            <label title={`Sound: ${chimeName}`} className="relative flex items-center rounded text-white/50 hover:text-white/90 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-400">
+              {sound === "off" ? <VolumeX size={14} strokeWidth={1.75} /> : <Volume2 size={14} strokeWidth={1.75} />}
+              <select aria-label="Sound when a session or break ends" value={sound}
+                onChange={(e) => { const next = e.target.value as ChimeId; setSound(next); playChime("focus-done", next); }}
+                className={`absolute -inset-1.5 opacity-0 cursor-pointer text-xs ${isLight ? "[&>option]:bg-white [&>option]:text-gray-900" : "[&>option]:bg-zinc-900 [&>option]:text-white"}`}>
+                {CHIMES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
           </div>
         </div>
 

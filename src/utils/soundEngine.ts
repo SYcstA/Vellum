@@ -1,0 +1,124 @@
+/** The speakers: one music player and the ambient loops. No state, no rules (see useSoundStore). */
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { brownNoise, loopChannel } from "./ambient";
+
+/** What the player reports back. */
+export type MusicEvents = { started: () => void; ended: () => void; failed: () => void; time: (seconds: number, length: number) => void };
+
+/** Music and ambient drop to this while a chime rings. */
+const DUCKED = 0.25;
+let ducked = false;
+let duckTimer: ReturnType<typeof setTimeout> | undefined;
+
+/* Volume goes through the element itself: sending files from disk through Web
+ * Audio plays silence when the cross-origin headers are not exactly right. */
+const audio = new Audio();
+audio.preload = "metadata";
+let volume = 1;
+/** Ears hear loudness on a curve, so a straight slider feels all-or-nothing. */
+const loudness = (v: number) => v * v;
+const applyVolume = () => { audio.volume = loudness(volume) * (ducked ? DUCKED : 1); };
+
+export const music = {
+  load: (path: string) => { audio.src = convertFileSrc(path); },
+  // A broken file reports through "error"; the promise only repeats that.
+  play: () => { if (audio.paused) audio.play().catch(() => {}); },
+  pause: () => audio.pause(),
+  seek: (seconds: number) => { audio.currentTime = seconds; },
+  setVolume: (v: number) => { volume = v; applyVolume(); },
+};
+
+export function onMusic(e: MusicEvents): void {
+  audio.onplaying = e.started;
+  audio.onended = e.ended;
+  audio.onerror = e.failed;
+  audio.ontimeupdate = () => e.time(audio.currentTime, Number.isFinite(audio.duration) ? audio.duration : 0);
+}
+
+/* ─── Ambient ─── */
+
+const FILES = import.meta.glob<string>("../assets/sounds/*.m4a", { eager: true, query: "?url", import: "default" });
+export const soundFile = (name: string): string => FILES[`../assets/sounds/${name}.m4a`];
+
+const LOOP_FADE_S = 2;
+/** Volume changes glide, a hard cut clicks. */
+const GLIDE_S = 0.25;
+type Loop = { level: number; gain: GainNode; source?: AudioBufferSourceNode };
+const loops = new Map<string, Loop>();
+let ctx: AudioContext | undefined;
+let master: GainNode;
+
+function context(): AudioContext {
+  if (!ctx) {
+    // 32 kHz is plenty for rain and saves a third of the memory.
+    ctx = new AudioContext({ sampleRate: 32_000 });
+    master = ctx.createGain();
+    master.gain.value = ducked ? DUCKED : 1;
+    master.connect(ctx.destination);
+  }
+  return ctx;
+}
+
+async function loopBuffer(c: AudioContext, id: string): Promise<AudioBuffer> {
+  let channels: Float32Array[];
+  if (id === "brown") {
+    channels = [brownNoise(c.sampleRate * 20)];
+  } else {
+    const recording = await c.decodeAudioData(await (await fetch(soundFile(id))).arrayBuffer());
+    channels = Array.from({ length: recording.numberOfChannels }, (_, i) => recording.getChannelData(i));
+  }
+  channels = channels.map((x) => loopChannel(x, LOOP_FADE_S * c.sampleRate));
+  const buffer = c.createBuffer(channels.length, channels[0].length, c.sampleRate);
+  channels.forEach((x, i) => buffer.getChannelData(i).set(x));
+  return buffer;
+}
+
+/** Level 0–1; 0 stops the sound and frees its memory (about 15 MB each). */
+export function setAmbient(id: string, level: number): void {
+  const loop = loops.get(id);
+  if (level === (loop?.level ?? 0)) return;
+  const c = context();
+  if (level === 0) {
+    loops.delete(id);
+    loop!.gain.gain.setTargetAtTime(0, c.currentTime, GLIDE_S / 3);
+    loop!.source?.stop(c.currentTime + GLIDE_S * 2);
+    // An idle context keeps the sound card, and so the laptop, awake.
+    setTimeout(() => { if (loops.size === 0) void c.suspend(); }, GLIDE_S * 3000);
+    return;
+  }
+  void c.resume();
+  if (loop) {
+    loop.level = level;
+    loop.gain.gain.setTargetAtTime(loudness(level), c.currentTime, GLIDE_S / 3);
+    return;
+  }
+  const started: Loop = { level, gain: c.createGain() };
+  started.gain.gain.value = 0;
+  started.gain.connect(master);
+  loops.set(id, started);
+  loopBuffer(c, id).then((buffer) => {
+    if (loops.get(id) !== started) return; // turned off while loading
+    const source = c.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(started.gain);
+    source.start();
+    started.source = source;
+    started.gain.gain.setTargetAtTime(loudness(started.level), c.currentTime, GLIDE_S / 3);
+  }).catch((err) => {
+    if (loops.get(id) === started) loops.delete(id);
+    console.error(`Ambient sound "${id}" failed:`, err);
+  });
+}
+
+/** Turn music and ambient down for `seconds`, so a chime is heard. */
+export function duck(seconds: number): void {
+  const set = (on: boolean) => {
+    ducked = on;
+    applyVolume();
+    if (ctx) master.gain.setTargetAtTime(on ? DUCKED : 1, ctx.currentTime, GLIDE_S / 3);
+  };
+  set(true);
+  clearTimeout(duckTimer);
+  duckTimer = setTimeout(() => set(false), seconds * 1000);
+}

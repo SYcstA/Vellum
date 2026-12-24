@@ -9,8 +9,3 @@ export async function notify(title: string, body: string): Promise<void> {
     console.error("Notification failed:", err);
   }
 }
-
-/** Deadline reminder toast. Windows shows a toast silently unless a sound is named. */
-export function sendReminder(toast: { title: string; body: string }): void {
-  sendNotification({ ...toast, sound: "Default" });
-}

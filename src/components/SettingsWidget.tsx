@@ -4,7 +4,7 @@ import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
-import { sendReminder } from "../utils/notify";
+import { sendReminder } from "../utils/reminderToast";
 import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
 import { glassStyle } from "../utils/glass";
@@ -159,6 +159,8 @@ function SettingsWidget() {
   const reminderLeadDays = useAppStore((s) => s.reminderLeadDays);
   const setReminderLeadDays = useAppStore((s) => s.setReminderLeadDays);
   const setReminderWhenClosed = useAppStore((s) => s.setReminderWhenClosed);
+  const reminderSoundInDnd = useAppStore((s) => s.reminderSoundInDnd);
+  const setReminderSoundInDnd = useAppStore((s) => s.setReminderSoundInDnd);
   const setReminderTime = useAppStore((s) => s.setReminderTime);
   const [reminderError, setReminderError] = useState("");
   const loadData = useAppStore((s) => s.loadData);
@@ -215,7 +217,7 @@ function SettingsWidget() {
       if (!ok) { setReminderError("Notifications are blocked for Vellum."); return; }
       sendReminder({ title: "Vellum", body: "Test: your deadline reminders will look like this." });
       setReminderError("");
-      setReminderInfo("Test sent. If nothing appeared: Windows Settings → System → Notifications → turn on Vellum, and switch Do Not Disturb / Focus off.");
+      setReminderInfo("Test sent. If nothing appeared: Windows Settings → System → Notifications → turn on Vellum, and switch Do Not Disturb / Focus off, or add Vellum there under Set priority notifications.");
     } catch (err) {
       setReminderError(String(err));
     }
@@ -403,6 +405,12 @@ function SettingsWidget() {
               {remindersEnabled && (
                 <button onClick={handleToggleWhenClosed} className={`mt-1.5 w-full flex items-center justify-center gap-1.5 text-xs font-medium transition-colors px-3 py-1.5 rounded-lg border ${reminderWhenClosed ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : `${isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10 hover:border-white/30"}`}`}>
                   {reminderWhenClosed && <Check size={13} strokeWidth={2.5} />}Also remind when Vellum is closed
+                </button>
+              )}
+              {remindersEnabled && (
+                <button role="switch" aria-checked={reminderSoundInDnd} onClick={() => setReminderSoundInDnd(!reminderSoundInDnd)}
+                  className={`mt-1.5 w-full flex items-center justify-center gap-1.5 text-xs font-medium transition-colors px-3 py-1.5 rounded-lg border ${reminderSoundInDnd ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10 hover:border-white/30"}`}>
+                  {reminderSoundInDnd && <Check size={13} strokeWidth={2.5} />}Play sound in Do Not Disturb
                 </button>
               )}
               {remindersEnabled && (

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
-import { sendReminder } from "./notify";
+import { sendReminder } from "./reminderToast";
 import { useAppStore } from "../store/useAppStore";
 import { localDateStr } from "./date";
 import { decideReminder } from "./reminders";
@@ -91,7 +91,7 @@ export function useDeadlineReminders(): void {
       const { remindersEnabled, reminderTime } = useAppStore.getState();
       if (remindersEnabled) await checkAndNotify(reminderTime);
       // reminder_exit does nothing if the user opened Vellum in the meantime.
-      setTimeout(() => { void invoke("reminder_exit"); }, 4000);
+      setTimeout(() => { void invoke("reminder_exit"); }, 5000); // the longest chime takes 4 s
     }).catch(() => { /* not in Tauri */ });
     return () => { stopped = true; };
   }, [loaded]);

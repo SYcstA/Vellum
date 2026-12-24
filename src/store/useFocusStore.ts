@@ -3,7 +3,7 @@ import {
   IDLE, advance, describeFocus, parseFocus, pause, restore, resume, start, stop,
   type FocusEvent, type FocusState, type FocusTask, type Step,
 } from "../utils/focusTimer";
-import { playChime } from "../utils/chime";
+import { CHIMES, playChime, type ChimeId } from "../utils/chime";
 import { notify } from "../utils/notify";
 import { logAction } from "./db";
 import { useAppStore } from "./useAppStore";
@@ -21,7 +21,7 @@ interface FocusStore {
   /** Shrink the dashboard to the pill when a session starts. */
   autoMini: boolean;
   /** Chime at the end of a session and of a break. */
-  sound: boolean;
+  sound: ChimeId;
   /** False when a session was already in progress (it is left alone). */
   begin: (task: FocusTask | null) => boolean;
   tick: () => void;
@@ -31,7 +31,7 @@ interface FocusStore {
   reset: () => void;
   setLengths: (focusMin: number, breakMin: number) => void;
   setAutoMini: (on: boolean) => void;
-  setSound: (on: boolean) => void;
+  setSound: (sound: ChimeId) => void;
 }
 
 /* Kept out of useAppStore on purpose: that store writes its whole state to
@@ -47,15 +47,16 @@ function load(): Pick<FocusStore, "timer" | "focusMin" | "breakMin" | "autoMini"
     focusMin: minutes(saved.focusMin, MAX_FOCUS_MIN, 25),
     breakMin: minutes(saved.breakMin, MAX_BREAK_MIN, 5),
     autoMini: saved.autoMini !== false,
-    sound: saved.sound !== false,
+    // Until 0.4 was finished this was on/off.
+    sound: saved.sound === false ? "off" : CHIMES.find((c) => c.id === saved.sound)?.id ?? "bell",
   };
 }
 
 let savedAt = 0;
 
 /** Log, toast and chime for a finished step. Best-effort: the timer never waits for it. */
-async function report(event: FocusEvent, breakMin: number, sound: boolean): Promise<void> {
-  if (sound && (event.type === "focus-done" || event.type === "break-done")) playChime(event.type);
+async function report(event: FocusEvent, breakMin: number, sound: ChimeId): Promise<void> {
+  if (event.type === "focus-done" || event.type === "break-done") playChime(event.type, sound);
   if (event.type === "focus-done") {
     const what = event.task ? `"${event.task.title}", ` : "";
     void notify("Focus done", `${what}${event.minutes} min. Take a ${breakMin} min break.`);
