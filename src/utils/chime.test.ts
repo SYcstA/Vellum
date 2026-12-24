@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHIMES, playChime } from "./chime";
+import { AMBIENT } from "./ambientSounds";
 import { soundFile } from "./soundEngine";
 
 const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
@@ -21,4 +22,10 @@ describe("playChime", () => {
     playChime("focus-done", "off");
     expect(play).not.toHaveBeenCalled();
   });
+});
+
+it("every ambient level has its recording", () => {
+  const made = ["white", "pink", "brown"];
+  const missing = AMBIENT.flatMap((a) => a.levels.map((l) => l.file)).filter((f) => !made.includes(f) && !soundFile(f));
+  expect(missing).toEqual([]);
 });

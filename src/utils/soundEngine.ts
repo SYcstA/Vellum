@@ -47,8 +47,8 @@ export function onMusic(e: MusicEvents): void {
 
 /* ─── Ambient ─── */
 
-const FILES = import.meta.glob<string>("../assets/sounds/*.m4a", { eager: true, query: "?url", import: "default" });
-export const soundFile = (name: string): string => FILES[`../assets/sounds/${name}.m4a`];
+const FILES = import.meta.glob<string>("../assets/sounds/*.{ogg,m4a}", { eager: true, query: "?url", import: "default" });
+export const soundFile = (name: string): string => FILES[`../assets/sounds/${name}.ogg`] ?? FILES[`../assets/sounds/${name}.m4a`];
 
 const NOISE = new Set<string>(["white", "pink", "brown"] satisfies NoiseKind[]);
 const LOOP_FADE_S = 2;

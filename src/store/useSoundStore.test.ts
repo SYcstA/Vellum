@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AMBIENT } from "../utils/ambientSounds";
 import type { MusicEvents } from "../utils/soundEngine";
 
 const T = (name: string) => ({ name, path: `C:\\m\\${name}.mp3` });
@@ -38,7 +39,8 @@ async function withMusic() {
 const last = <T,>(list: T[]): T | undefined => list[list.length - 1];
 const musicOn = () => (last(engine.music.play.mock.invocationCallOrder) ?? 0) > (last(engine.music.pause.mock.invocationCallOrder) ?? 0);
 const lastLoaded = () => last(engine.music.load.mock.calls)?.[0];
-const ambientOn = (id: string) => (last(engine.setAmbient.mock.calls.filter((c) => c[0] === id))?.[1] ?? 0) > 0;
+const fileOn = (file: string) => (last(engine.setAmbient.mock.calls.filter((c) => c[0] === file))?.[1] ?? 0) > 0;
+const ambientOn = (id: string) => AMBIENT.find((a) => a.id === id)!.levels.some((l) => fileOn(l.file));
 
 beforeEach(() => {
   localStorage.clear();
@@ -301,6 +303,36 @@ describe("only while focusing", () => {
   });
 });
 
+describe("ambient levels", () => {
+  it("plays one level at a time, switches while playing, and keeps the volume", async () => {
+    const s = await launch();
+    s.getState().setAmbient("rain-car", true, 0.4);
+    expect(["rain-car-1", "rain-car-2", "rain-car-3"].map(fileOn)).toEqual([false, true, false]);
+    s.getState().setAmbientLevel("rain-car", 2);
+    expect(["rain-car-1", "rain-car-2", "rain-car-3"].map(fileOn)).toEqual([false, false, true]);
+    expect(last(engine.setAmbient.mock.calls.filter((c) => c[0] === "rain-car-3"))![1]).toBe(0.4);
+  });
+
+  it("choosing a level of a silent sound does not start it, and is remembered", async () => {
+    let s = await launch();
+    s.getState().setAmbientLevel("birds", 2);
+    expect(ambientOn("birds")).toBe(false);
+    s = await launch();
+    expect(s.getState().ambient.birds).toEqual({ on: false, volume: 0.6, level: 2 });
+  });
+
+  it.each([[7], [-1], [1.5], ["2"], [null]])("a damaged level (%j) becomes the usual one", async (level) => {
+    localStorage.setItem("vellum_sound", JSON.stringify({ ambient: { rain: { volume: 0.5, level } } }));
+    expect((await launch()).getState().ambient.rain).toEqual({ on: false, volume: 0.5, level: 1 });
+  });
+
+  it("every level has its own file name and every sound a usual level that exists", () => {
+    const files = AMBIENT.flatMap((a) => a.levels.map((l) => l.file));
+    expect(new Set(files).size).toBe(files.length);
+    expect(AMBIENT.every((a) => a.levels[a.usual] !== undefined)).toBe(true);
+  });
+});
+
 describe("after a restart", () => {
   it("keeps album, track and volumes but starts silent and off", async () => {
     let s = await withMusic();
@@ -311,7 +343,7 @@ describe("after a restart", () => {
     vi.clearAllMocks();
     s = await launch();
     expect(s.getState()).toMatchObject({ albumPath: "C:\\m\\Jazz", trackPath: "C:\\m\\b.mp3", volume: 0.3, playing: false });
-    expect(s.getState().ambient.rain).toEqual({ on: false, volume: 0.8 });
+    expect(s.getState().ambient.rain).toEqual({ on: false, volume: 0.8, level: 1 });
     expect([musicOn(), ambientOn("rain")]).toEqual([false, false]);
   });
 
@@ -330,7 +362,7 @@ describe("after a restart", () => {
     localStorage.setItem("vellum_sound", '{"folders":"x","volume":9,"ambient":{"rain":{"on":true,"volume":-1},"hack":1},"shuffle":"yes"}');
     const s = await launch();
     expect(s.getState()).toMatchObject({ folders: [], volume: 0.6, shuffle: false, playing: false });
-    expect(s.getState().ambient.rain).toEqual({ on: false, volume: 0.6 });
+    expect(s.getState().ambient.rain).toEqual({ on: false, volume: 0.6, level: 1 });
     expect(Object.keys(s.getState().ambient)).not.toContain("hack");
   });
 });

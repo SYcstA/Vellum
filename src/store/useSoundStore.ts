@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { AMBIENT } from "../utils/ambientSounds";
 import { nextIndex, prevIndex, shuffleOrder } from "../utils/playlist";
 import * as engine from "../utils/soundEngine";
 
@@ -8,19 +9,8 @@ const DEFAULT_VOLUME = 0.6;
 
 export type Track = { name: string; path: string };
 export type Album = { name: string; path: string; tracks: Track[] };
-export const AMBIENT = [
-  { id: "rain", name: "Rain" },
-  { id: "storm", name: "Storm" },
-  { id: "waves", name: "Waves" },
-  { id: "wind", name: "Wind" },
-  { id: "fire", name: "Fireplace" },
-  { id: "cafe", name: "Cafe" },
-  { id: "birds", name: "Birds" },
-  { id: "night", name: "Night" },
-  { id: "brown", name: "Brown noise" },
-] as const;
-export type AmbientId = (typeof AMBIENT)[number]["id"];
-type Ambient = Record<AmbientId, { on: boolean; volume: number }>;
+/** By sound id; `level` is an index into its levels. */
+type Ambient = Record<string, { on: boolean; volume: number; level: number }>;
 
 interface Saved {
   folders: string[];
@@ -58,7 +48,8 @@ interface SoundStore extends Saved {
   setVolume: (volume: number) => void;
   setShuffle: (on: boolean) => void;
   setOnlyFocus: (on: boolean) => void;
-  setAmbient: (id: AmbientId, on: boolean, volume?: number) => void;
+  setAmbient: (id: string, on: boolean, volume?: number) => void;
+  setAmbientLevel: (id: string, level: number) => void;
   /** Called when a focus session starts, pauses, resumes or ends. */
   setFocusing: (focusing: boolean) => void;
 }
@@ -83,10 +74,10 @@ function load(): Saved {
     shuffle: s.shuffle === true,
     onlyFocus,
     playing: onlyFocus && s.playing === true,
-    ambient: Object.fromEntries(AMBIENT.map(({ id }) => {
+    ambient: Object.fromEntries(AMBIENT.map(({ id, levels, usual }) => {
       const a = s.ambient?.[id];
-      return [id, { on: onlyFocus && a?.on === true, volume: volume(a?.volume) }];
-    })) as Ambient,
+      return [id, { on: onlyFocus && a?.on === true, volume: volume(a?.volume), level: levels[a?.level] && Number.isInteger(a.level) ? a.level : usual }];
+    })),
   };
 }
 
@@ -122,7 +113,10 @@ export const useSoundStore = create<SoundStore>()((set, get) => {
     } else {
       engine.music.pause();
     }
-    for (const { id } of AMBIENT) engine.setAmbient(id, ambientOpen && ambient[id].on ? ambient[id].volume : 0);
+    for (const { id, levels } of AMBIENT) {
+      const { on, volume, level } = ambient[id];
+      levels.forEach(({ file }, i) => engine.setAmbient(file, ambientOpen && on && i === level ? volume : 0));
+    }
   };
   const apply = (change: Partial<SoundStore>) => { set(change); save(); sync(); };
   const step = (pick: typeof nextIndex) => {
@@ -219,9 +213,10 @@ export const useSoundStore = create<SoundStore>()((set, get) => {
     setOnlyFocus: (onlyFocus) => apply({ onlyFocus, musicOpen: !onlyFocus || focusing, ambientOpen: !onlyFocus || focusing }),
     setAmbient: (id, on, volume) =>
       apply({
-        ambient: { ...get().ambient, [id]: { on, volume: volume ?? get().ambient[id].volume } },
+        ambient: { ...get().ambient, [id]: { ...get().ambient[id], on, ...(volume !== undefined && { volume }) } },
         ...(on && !get().ambient[id].on ? { ambientOpen: true } : {}),
       }),
+    setAmbientLevel: (id, level) => apply({ ambient: { ...get().ambient, [id]: { ...get().ambient[id], level } } }),
     setFocusing: (now) => {
       if (now === focusing) return;
       focusing = now;
