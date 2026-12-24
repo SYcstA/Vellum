@@ -52,6 +52,6 @@ export function shared<S extends UseBoundStore<StoreApi<any>>>(name: string, mak
 
 // The notes editor replaces window.open to send links to the browser.
 const nativeOpen = window.open;
-/** Main window only. The window shows itself once its content is there. */
+/** Main window only. The window stays hidden until `show_widget` (see utils/floatWindows.ts). */
 export const openWidget = (name: WidgetName, features: string): Window | null =>
   nativeOpen.call(window, `/?w=${name}`, `w-${name}`, features);

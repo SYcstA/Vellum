@@ -287,8 +287,9 @@ function SettingsWidget() {
   };
 
   const handleFactoryReset = async () => {
-    await resetAllData();
+    // First: a floating Settings window may be closed before the wipe is done.
     useFocusStore.getState().reset();
+    await resetAllData();
     setShowResetConfirm(false);
     toggleSettings();
   };
@@ -296,7 +297,7 @@ function SettingsWidget() {
   const isLight = widgetThemeColor === "light";
   const textPrimary = isLight ? "text-gray-900" : "text-white/90";
   const textSecondary = isLight ? "text-gray-500" : "text-white/50";
-  // Wallpaper and tidying belong to the Dashboard.
+  // Wallpaper, tidying and see-through widgets belong to the Dashboard.
   const inFloating = displayMode === "floating" || isFloating();
   const choice = (on: boolean) => `flex-1 text-xs font-medium transition-colors px-2 py-1.5 rounded-lg border ${on ? "bg-indigo-500/30 text-indigo-200 border-indigo-400/40" : `${isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10"} hover:border-white/30`}`;
 
@@ -336,11 +337,13 @@ function SettingsWidget() {
               )}
             </div>
             {/* Widget Opacity */}
-            <div>
-              <p className={`text-xs ${textSecondary} mb-2`}>Widget Opacity</p>
-              <input type="range" min={0.1} max={1.0} step={0.05} value={widgetOpacity} onChange={(e) => setWidgetOpacity(Number(e.target.value))} className="w-full accent-indigo-500" title="Adjust widget opacity" />
-              <div className="flex justify-between text-[10px] mt-0.5"><span className={isLight ? "text-gray-400" : "text-white/30"}>Transparent</span><span className={`font-mono ${textPrimary}`}>{Math.round(widgetOpacity * 100)}%</span><span className={isLight ? "text-gray-400" : "text-white/30"}>Solid</span></div>
-            </div>
+            {!inFloating && (
+              <div>
+                <p className={`text-xs ${textSecondary} mb-2`}>Widget Opacity</p>
+                <input type="range" min={0.1} max={1.0} step={0.05} value={widgetOpacity} onChange={(e) => setWidgetOpacity(Number(e.target.value))} className="w-full accent-indigo-500" title="Adjust widget opacity" />
+                <div className="flex justify-between text-[10px] mt-0.5"><span className={isLight ? "text-gray-400" : "text-white/30"}>Transparent</span><span className={`font-mono ${textPrimary}`}>{Math.round(widgetOpacity * 100)}%</span><span className={isLight ? "text-gray-400" : "text-white/30"}>Solid</span></div>
+              </div>
+            )}
             {/* Wallpaper */}
             {!inFloating && (
               <div>

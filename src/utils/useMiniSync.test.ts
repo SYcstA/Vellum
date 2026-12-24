@@ -73,11 +73,31 @@ describe("the pill in floating mode", () => {
     expect(store()).toMatchObject({ focusShrunk: false, isFocusOpen: true });
     expect(pill.destroyPill).toHaveBeenCalledTimes(1);
   });
+
+  it("stays when Floating is picked again, and goes with the mode", async () => {
+    useAppStore.setState({ focusShrunk: true });
+    await act(async () => store().setDisplayMode("floating"));
+    expect(store().focusShrunk).toBe(true);
+    expect(pill.destroyPill).not.toHaveBeenCalled();
+    await act(async () => store().setDisplayMode("dashboard"));
+    expect(store().focusShrunk).toBe(false);
+    expect(pill.destroyPill).toHaveBeenCalledTimes(1);
+  });
+
+  it("is no longer wanted when the mode changed while it was loading", () => {
+    startSession(null);
+    shrinkToPill();
+    const wanted = pill.enterMini.mock.calls[0][0] as () => boolean;
+    expect(wanted()).toBe(true);
+    store().setDisplayMode("dashboard");
+    expect(wanted()).toBe(false);
+  });
 });
 
 describe("the pill in dashboard mode", () => {
   it("still swaps with the whole dashboard", async () => {
     useAppStore.setState({ displayMode: "dashboard" });
+    pill.destroyPill.mockClear(); // the switch itself closes one
     shrinkToPill();
     expect(pill.enterMini).toHaveBeenCalledWith(expect.any(Function), undefined);
     await answer(true);

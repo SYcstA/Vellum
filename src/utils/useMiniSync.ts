@@ -17,7 +17,7 @@ export const shrinkToPill = fromMain("shrinkToPill", () => (): void => {
   const floating = isFloating();
   // Opened by this very click (To-Do's play button): it would only flash.
   if (floating && !isWidgetShown("focus")) setShrunk(true);
-  void enterMini(() => useFocusStore.getState().timer.phase !== "idle", floating ? async () => setShrunk(true) : undefined)
+  void enterMini(() => useFocusStore.getState().timer.phase !== "idle" && isFloating() === floating, floating ? async () => setShrunk(true) : undefined)
     .then((ok) => { if (floating && !ok) setShrunk(false); });
 });
 
@@ -53,7 +53,9 @@ export function useMiniSync(): void {
       const a = s.timer, b = prev.timer;
       if (a.phase !== b.phase || a.running !== b.running || a.task !== b.task) send();
     });
-    const unsubscribeDock = useAppStore.subscribe((s, prev) => {
+    const unsubscribeApp = useAppStore.subscribe((s, prev) => {
+      // The other mode has the whole Focus widget in view.
+      if (s.displayMode !== prev.displayMode) destroyPill().catch((err) => console.error("Closing the pill failed:", err));
       // Focus clicked in the dock: its window is the pill now.
       if (s.focusShrunk && prev.focusShrunk && s.isFocusOpen !== prev.isFocusOpen) expand();
     });
@@ -65,6 +67,6 @@ export function useMiniSync(): void {
         if (payload) closePill().catch((err) => console.error("Closing the pill failed:", err));
       }),
     ];
-    return () => { unsubscribe(); unsubscribeDock(); unlisteners.forEach((u) => void u.then((un) => un())); };
+    return () => { unsubscribe(); unsubscribeApp(); unlisteners.forEach((u) => void u.then((un) => un())); };
   }, []);
 }

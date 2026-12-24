@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { placePopup } from "./popup";
+import { act, createElement, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+import { placePopup, usePlacedPopup } from "./popup";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const view = { width: 400, height: 500 };
 const popup = { width: 220, height: 250 };
@@ -41,5 +45,30 @@ describe("placePopup", () => {
 describe("placePopup with a scrollable popup", () => {
   it("prefers showing it whole above to shrinking it below", () => {
     expect(placePopup({ top: 300, bottom: 330, left: 20 }, popup, view, 120)).toEqual({ top: 46, left: 20, maxHeight: 250 });
+  });
+});
+
+describe("usePlacedPopup", () => {
+  it("follows its anchor when the window is resized or scrolled, but not when the popup itself scrolls", () => {
+    const failed = vi.fn((e: ErrorEvent) => e.preventDefault());
+    window.addEventListener("error", failed);
+    const div = document.body.appendChild(document.createElement("div"));
+    act(() => createRoot(div).render(createElement(() => {
+      const anchor = useRef<HTMLButtonElement>(null), popup = useRef<HTMLDivElement>(null);
+      usePlacedPopup(true, anchor, popup, {}, []);
+      return createElement("p", null, createElement("button", { ref: anchor }), createElement("div", { ref: popup }));
+    })));
+    const popup = div.querySelector("div")!;
+    const moveTo = (bottom: number) => { div.querySelector("button")!.getBoundingClientRect = () => ({ top: bottom - 30, bottom, left: 20, width: 100 }) as DOMRect; };
+    moveTo(50);
+    window.dispatchEvent(new Event("resize"));
+    expect(popup.style.top).toBe("54px");
+    moveTo(90);
+    popup.dispatchEvent(new Event("scroll"));
+    expect(popup.style.top).toBe("54px");
+    document.dispatchEvent(new Event("scroll"));
+    expect(popup.style.top).toBe("94px");
+    expect(failed).not.toHaveBeenCalled();
+    window.removeEventListener("error", failed);
   });
 });

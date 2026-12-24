@@ -395,6 +395,8 @@ fn show_widget(app: tauri::AppHandle, name: String, place: Option<Place>) {
         let _ = window.set_size(PhysicalSize::new(p.width, p.height));
         let _ = window.set_always_on_top(p.pin);
     }
+    // Win+D or Win+M may have minimized it, and it has no taskbar button.
+    let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
 }

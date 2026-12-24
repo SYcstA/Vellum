@@ -40,7 +40,7 @@ export function usePlacedPopup(
     const place = (e?: Event) => {
       const anchor = anchorRef.current;
       const popup = popupRef.current;
-      if (!anchor || !popup || (e && popup.contains(e.target as Node))) return;
+      if (!anchor || !popup || (e?.target instanceof Node && popup.contains(e.target))) return;
       const rect = anchor.getBoundingClientRect();
       const width = Math.max(minWidth, rect.width);
       Object.assign(popup.style, { width: `${width}px`, maxHeight: "" });

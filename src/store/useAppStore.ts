@@ -339,7 +339,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         })),
       displayMode: "dashboard" as const,
       floatPositions: {},
-      setDisplayMode: (mode) => set({ displayMode: mode, widgetsHidden: false, focusShrunk: false }),
+      setDisplayMode: (mode) => { if (mode !== get().displayMode) set({ displayMode: mode, widgetsHidden: false, focusShrunk: false }); },
       setFloatPosition: (widget, pos) =>
         set((s) => ({ floatPositions: { ...s.floatPositions, [widget]: { ...s.floatPositions[widget], ...pos } } })),
       setWidgetThemeColor: (color) => set({ widgetThemeColor: color }),
