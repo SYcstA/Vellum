@@ -6,6 +6,7 @@ const CONTROLS = 48; // window controls, top right
 const BOTTOM = 92; // MasterDock: bottom-6 plus its height
 const GAP = 24;
 const MIN_GAP = 4;
+const MAX_NUDGE = 48; // furthest the group may leave the centre
 
 // One entry per column. `width` and `min` are [preferred, minimum] of the widest
 // widget in it; the heights are the two widgets' own minimums.
@@ -24,7 +25,7 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 /**
  * Widgets in centred columns of two, between the window controls and the dock.
  * Settings is mostly closed, so it goes to the right of the group and doesn't
- * push it off centre. Too small a window overlaps rather than spills out.
+ * push it off centre, except by a little when that keeps it clear. Too small a window overlaps rather than spills out.
  */
 export function tidyLayout(width: number, height: number): Record<WidgetName, Rect> {
   const freeW = width - 2 * SIDE;
@@ -40,7 +41,9 @@ export function tidyLayout(width: number, height: number): Record<WidgetName, Re
   const shrink = Math.max(0, Math.min(1, (freeW - gap * (COLUMNS.length - 1) - minW) / (prefW - minW)));
   const widths = COLUMNS.map((c) => Math.min(width, c.min + Math.floor((c.width - c.min) * shrink)));
   const groupW = sum(widths) + gap * (COLUMNS.length - 1);
-  const left = Math.max(0, Math.floor((width - groupW) / 2));
+  const centred = Math.max(0, Math.floor((width - groupW) / 2));
+  const over = centred + groupW + MIN_GAP + SETTINGS_WIDTH + SIDE - width;
+  const left = over > 0 && over <= Math.min(MAX_NUDGE, centred - SIDE) ? centred - over : centred;
 
   const both = Math.min(ROW.top + ROW.bottom, freeH - gap);
   const aligned = both >= ROW.topMin + ROW.bottomMin;

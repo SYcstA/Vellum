@@ -35,6 +35,11 @@ describe("tidyLayout", () => {
     });
   });
 
+  it("1920x1032: moves a little left so Settings does not cover Notes", () => {
+    const l = tidyLayout(1920, 1032);
+    expect([l.todo.x, l.notes.x + l.notes.width, l.settings.x, l.settings.x + l.settings.width]).toEqual([252, 1580, 1584, 1904]);
+  });
+
   it.each([[1297, 684], [1459, 775], [1824, 980], [2432, 1329]])("%ix%i: inside, apart, clear of dock and controls", (w, h) => {
     const l = tidyLayout(w, h);
     for (const [name, [mw, mh]] of Object.entries(MIN)) {

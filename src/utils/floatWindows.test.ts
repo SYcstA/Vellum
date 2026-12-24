@@ -64,10 +64,10 @@ describe("floatPlacement (logical, saved from the work area's corner) → physic
     expect(floatPlacement("calendar", { ...saved, width: 9000, height: 9000, monitor: "A" }, [laptop])).toEqual({ x: 0, y: 0, width: 1920, height: 1032 });
     expect(floatPlacement("calendar", { ...saved, monitor: "A" }, [screen("A", 0, 0, 280, 300)])).toEqual({ x: 0, y: 0, width: 280, height: 300 });
   });
-  it.each([undefined, { pin: true }, { x: NaN, y: 1, width: 400, height: 300 }])("starts at a tidy, centred place without a usable one (%j)", (junk) => {
+  it.each([undefined, { pin: true }, { x: NaN, y: 1, width: 400, height: 300 }])("starts at a tidy place without a usable one (%j)", (junk) => {
     const all = (["todo", "calendar", "notes", "log", "focus", "sound"] as const).map((n) => floatPlacement(n, junk, [laptop])!);
     const left = Math.min(...all.map((r) => r.x)), end = Math.max(...all.map((r) => r.x + r.width));
-    expect(Math.abs(left - (1920 - end))).toBeLessThanOrEqual(1);
+    expect(1920 - end - left).toBe(2 * 44); // 44 px left of centre, clear of Settings
     const dock = floatPlacement("dock", junk, [laptop])!;
     expect(dock).toEqual({ x: (1920 - DOCK.width) / 2, y: 1032 - DOCK.height - 16, ...DOCK });
     for (const r of all) expect(r.y + r.height).toBeLessThanOrEqual(dock.y);

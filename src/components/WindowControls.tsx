@@ -76,7 +76,7 @@ function WindowControls() {
           a non-interactive badge with the exit hint (tray menu also exits). */}
       {ghost && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[9999] pointer-events-none select-none">
-          <div className="glass-noise relative rounded-full px-4 py-2 text-xs font-mono text-sky-200 animate-pulse" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}>
+          <div className="glass-noise relative rounded-full px-4 py-2 text-xs font-mono text-sky-300" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}>
             {ghostLine(ghostShortcut)}
           </div>
         </div>

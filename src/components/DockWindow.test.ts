@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../store/useAppStore";
 import DockWindow from "./DockWindow";
 import MasterDock from "./MasterDock";
+import WindowControls from "./WindowControls";
 import SettingsWidget from "./SettingsWidget";
 
 const invoke = vi.hoisted(() => vi.fn(async (_cmd: string) => null));
@@ -81,6 +82,14 @@ describe("DockWindow", () => {
     expect(host.querySelector(".animate-pulse")).toBeNull();
     act(() => useAppStore.setState({ ghost: false }));
     expect(labels()).toContain("To-Do");
+  });
+
+  it("shows the same steady Ghost Mode line on the Dashboard", () => {
+    render(WindowControls);
+    act(() => useAppStore.setState({ ghost: true }));
+    const line = [...host.querySelectorAll("div")].find((d) => d.textContent === "Ghost Mode ON · press Ctrl + Alt + G or use tray to exit" && !d.children.length);
+    expect(line?.className).toContain("text-sky-300");
+    expect(line?.className).not.toContain("animate-pulse");
   });
 
   it("asks to quit inside the dock, not in a full-screen modal", async () => {
