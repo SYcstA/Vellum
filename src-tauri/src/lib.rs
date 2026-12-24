@@ -6,7 +6,8 @@ use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
     webview::{NewWindowFeatures, NewWindowResponse},
-    Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder, Wry,
+    Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent, Wry,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
@@ -14,6 +15,9 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 struct ToggleMenuItem(Mutex<MenuItem<Wry>>);
 struct GhostMenuItem(Mutex<MenuItem<Wry>>);
 struct GhostState(Mutex<bool>);
+/// Floating mode is on: the main window stays hidden and its page looks after the
+/// widget windows (src/utils/floatWindows.ts).
+struct Floating(AtomicBool);
 /// True when this process was started by the Windows scheduled task (`--reminder`):
 /// it should stay hidden, show the deadline toast and exit.
 struct ReminderLaunch(bool);
@@ -51,6 +55,9 @@ pub fn run() {
         if let Some(state) = app.try_state::<ReminderExitCancelled>() {
             state.0.store(true, Ordering::SeqCst);
         }
+        if ask_floating(app, "show") {
+            return;
+        }
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.unminimize();
             let _ = window.show();
@@ -75,11 +82,7 @@ pub fn run() {
                         .and_then(|s| s.0.lock().ok().map(|g| g.as_ref() == Some(shortcut)))
                         .unwrap_or(false);
                     if is_ghost {
-                        let current = app
-                            .try_state::<GhostState>()
-                            .and_then(|s| s.0.lock().ok().map(|g| *g))
-                            .unwrap_or(false);
-                        apply_ghost_mode(app, !current);
+                        apply_ghost_mode(app, !ghost_on(app));
                     }
                 })
                 .build(),
@@ -135,6 +138,7 @@ pub fn run() {
             app.manage(ToggleMenuItem(Mutex::new(toggle_item.clone())));
             app.manage(GhostMenuItem(Mutex::new(ghost_item.clone())));
             app.manage(GhostState(Mutex::new(false)));
+            app.manage(Floating(AtomicBool::new(false)));
             app.manage(ReminderLaunch(std::env::args().any(|a| a == "--reminder")));
             app.manage(ReminderExitCancelled(AtomicBool::new(false)));
             app.manage(GhostShortcut(Mutex::new(Some(ghost_default))));
@@ -159,6 +163,7 @@ pub fn run() {
                     if let Some(toggle_mi) = app.try_state::<ToggleMenuItem>() {
                         if let Ok(toggle) = toggle_mi.0.lock() {
                             match event.id.as_ref() {
+                                "toggle" if ask_floating(app, "toggle") => {}
                                 "toggle" => {
                                     if let Some(window) = app.get_webview_window("main") {
                                         // Treat a minimized window as "not shown" — on Windows a
@@ -178,11 +183,7 @@ pub fn run() {
                                     }
                                 }
                                 "ghost" => {
-                                    let current = app
-                                        .try_state::<GhostState>()
-                                        .and_then(|s| s.0.lock().ok().map(|g| *g))
-                                        .unwrap_or(false);
-                                    apply_ghost_mode(app, !current);
+                                    apply_ghost_mode(app, !ghost_on(app));
                                 }
                                 "quit" => {
                                     // Drop the menu-item mutex guard BEFORE the
@@ -204,15 +205,20 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                // Alt+F4 on a widget closes just that one; the main window keeps the books.
-                if let Some(name) = window.label().strip_prefix("w-") {
-                    let _ = window.app_handle().emit_to("main", "widget-closed", name);
-                    return;
-                }
+            if let Some(name) = window.label().strip_prefix("w-") {
+                widget_event(window, name, event);
+                return;
+            }
+            if let WindowEvent::CloseRequested { api, .. } = event {
                 // Alt+F4 on the focus pill: let it close and bring the dashboard
                 // back, or nothing of Vellum would be left on screen.
                 if window.label() == "mini" {
+                    if floating_on(window.app_handle()) {
+                        let _ = window
+                            .app_handle()
+                            .emit_to("main", "mini-command", "expand");
+                        return;
+                    }
                     if let Some(main) = window.app_handle().get_webview_window("main") {
                         let _ = main.unminimize();
                         let _ = main.show();
@@ -240,6 +246,10 @@ pub fn run() {
             reminder_exit,
             set_ghost_mode,
             set_ghost_shortcut,
+            set_floating,
+            show_widget,
+            hide_widgets,
+            close_widgets,
             launched_for_reminder,
             set_reminder_task,
             set_focus_alarm,
@@ -290,6 +300,7 @@ fn open_widget(
         // mishandles maximizing a transparent one.
         .minimizable(false)
         .maximizable(false)
+        .resizable(name != "dock")
         // Or dragging tasks and notes inside the page would not work.
         .disable_drag_drop_handler()
         // Not `visible(false)`: WebView2 then takes 5 to 15 s to start about one time in
@@ -297,15 +308,125 @@ fn open_widget(
         .build();
     match window {
         Ok(window) => {
-            // Nothing was drawn yet. The page shows itself once its content is there
-            // (src/FloatingWidget.tsx).
+            // Nothing was drawn yet. The main window's page shows it with `show_widget`
+            // once its content is there.
             let _ = window.hide();
+            if ghost_on(app) {
+                let _ = window.set_ignore_cursor_events(true);
+            }
             NewWindowResponse::Create { window }
         }
         Err(err) => {
             eprintln!("Widget window '{name}' failed: {err}");
             NewWindowResponse::Deny
         }
+    }
+}
+
+/// Alt+F4 closes just this widget, and a move or resize is remembered. The main
+/// window's page keeps the books for both.
+fn widget_event(window: &tauri::Window, name: &str, event: &WindowEvent) {
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            // Not yet: that page first lets the widget save what is typed.
+            api.prevent_close();
+            let _ = window.app_handle().emit_to("main", "widget-closed", name);
+        }
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+            if let (Ok(at), Ok(size)) = (window.outer_position(), window.inner_size()) {
+                let _ = window.app_handle().emit_to(
+                    "main",
+                    "widget-moved",
+                    (name, at.x, at.y, size.width, size.height),
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+/// In Floating mode, have the main window's page "show" or "toggle" the widget windows.
+/// False in Dashboard mode.
+fn ask_floating(app: &tauri::AppHandle, what: &str) -> bool {
+    let on = floating_on(app);
+    if on {
+        // The user is here, so a reminder-only process must stay.
+        if let Some(state) = app.try_state::<ReminderExitCancelled>() {
+            state.0.store(true, Ordering::SeqCst);
+        }
+        let _ = app.emit_to("main", "floating", what);
+    }
+    on
+}
+
+fn floating_on(app: &tauri::AppHandle) -> bool {
+    app.try_state::<Floating>()
+        .is_some_and(|f| f.0.load(Ordering::SeqCst))
+}
+
+#[tauri::command]
+fn set_floating(app: tauri::AppHandle, on: bool) {
+    if let Some(state) = app.try_state::<Floating>() {
+        state.0.store(on, Ordering::SeqCst);
+    }
+}
+
+/// Physical pixels, except the logical minimum size.
+#[derive(serde::Deserialize)]
+struct Place {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    min: (f64, f64),
+    pin: bool,
+}
+
+/// Show a widget window in front, at `place` if given.
+#[tauri::command]
+fn show_widget(app: tauri::AppHandle, name: String, place: Option<Place>) {
+    let Some(window) = app.get_webview_window(&format!("w-{name}")) else {
+        return;
+    };
+    if let Some(p) = place {
+        let _ = window.set_min_size(Some(LogicalSize::new(p.min.0, p.min.1)));
+        let _ = window.set_position(PhysicalPosition::new(p.x, p.y));
+        // After the move: a screen with another scale resizes the window by itself.
+        let _ = window.set_size(PhysicalSize::new(p.width, p.height));
+        let _ = window.set_always_on_top(p.pin);
+    }
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+#[tauri::command]
+fn hide_widgets(app: tauri::AppHandle) {
+    for (_, window) in widgets(&app) {
+        let _ = window.hide();
+    }
+}
+
+fn widgets(app: &tauri::AppHandle) -> impl Iterator<Item = (String, tauri::WebviewWindow)> {
+    app.webview_windows()
+        .into_iter()
+        .filter(|(label, _)| label.starts_with("w-"))
+}
+
+/// Destroy these widget windows and wait until their labels are free, so the same widget
+/// can be opened again right after. `async`: the main thread has to do the destroying.
+#[tauri::command(async)]
+fn close_widgets(app: tauri::AppHandle, names: Vec<String>) {
+    let open = || {
+        names
+            .iter()
+            .filter_map(|n| app.get_webview_window(&format!("w-{n}")))
+    };
+    open().for_each(|window| {
+        let _ = window.destroy();
+    });
+    let started = Instant::now();
+    while open().next().is_some() && started.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -344,12 +465,21 @@ fn reminder_only(app: &tauri::AppHandle) -> bool {
             .is_some_and(|s| !s.0.load(Ordering::SeqCst))
 }
 
-/// Apply ghost (click-through) mode to the main window, keeping the tray menu
+fn ghost_on(app: &tauri::AppHandle) -> bool {
+    app.try_state::<GhostState>()
+        .and_then(|s| s.0.lock().ok().map(|g| *g))
+        .unwrap_or(false)
+}
+
+/// Apply ghost (click-through) mode to the main and widget windows, keeping the tray menu
 /// label, the stored state, and the frontend in sync. Routed through here from
 /// BOTH the frontend toggle and the tray item so they can never disagree — and
 /// so the tray always has a clickable "Disable Ghost Mode" escape hatch.
 fn apply_ghost_mode(app: &tauri::AppHandle, enabled: bool) {
     if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_ignore_cursor_events(enabled);
+    }
+    for (_, window) in widgets(app) {
         let _ = window.set_ignore_cursor_events(enabled);
     }
     if let Some(state) = app.try_state::<GhostState>() {

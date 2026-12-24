@@ -3,6 +3,7 @@ import { useLocalToday } from "../utils/date";
 import { createPortal } from "react-dom";
 import { useAppStore } from "../store/useAppStore";
 import { glassStyle } from "../utils/glass";
+import { usePlacedPopup } from "../utils/popup";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
 type DatePickerProps = {
@@ -28,7 +29,7 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
   const [month, setMonth] = useState(now.getMonth());
   const btnRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
-  const [popupPos, setPopupPos] = useState({ top: 0, left: 0, width: 220 });
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const isLight = widgetThemeColor === "light";
 
@@ -63,13 +64,7 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
 
   const clearDate = () => { onChange(""); setOpen(false); };
 
-  const toggleOpen = () => {
-    if (!open && btnRef.current) {
-      const rect = btnRef.current.getBoundingClientRect();
-      setPopupPos({ top: rect.bottom + 4, left: rect.left, width: Math.max(220, rect.width) });
-    }
-    setOpen(!open);
-  };
+  usePlacedPopup(open, btnRef, panelRef, { minWidth: 220 }, [month, year, value]);
 
   const displayValue = value
     ? `${value.slice(8, 10)} ${MONTHS[parseInt(value.slice(5, 7), 10) - 1].slice(0, 3)} ${value.slice(0, 4)}`
@@ -98,7 +93,7 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
 
   return (
     <div className="relative" ref={popupRef}>
-      <button ref={btnRef} onClick={toggleOpen}
+      <button ref={btnRef} onClick={() => setOpen(!open)}
         className={`w-full flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border text-left ${isLight ? "bg-white/50 border-gray-300 text-gray-700" : "bg-white/5 border-white/10 text-white/70"} transition-colors`}
       >
         <CalendarDays size={13} strokeWidth={1.75} className="shrink-0" />
@@ -106,8 +101,9 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
       </button>
       {open && createPortal(
         <div
-          className="glass-noise fixed z-[9999] rounded-xl p-2"
-          style={{ ...glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92)), top: popupPos.top, left: popupPos.left, width: popupPos.width }}
+          ref={panelRef}
+          className="glass-noise fixed z-[9999] rounded-xl p-2 overflow-y-auto"
+          style={{ ...glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92)) }}
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between mb-1">

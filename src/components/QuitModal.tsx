@@ -3,6 +3,22 @@ import { invoke } from "@tauri-apps/api/core";
 import { saveWindowState, StateFlags } from "@tauri-apps/plugin-window-state";
 import { useAppStore } from "../store/useAppStore";
 import { glassStyle } from "../utils/glass";
+import { fromMain } from "../store/shared";
+
+/** Runs in the main window, also when a floating dock asks: only there may window state be saved. */
+export const quitApp = fromMain("quitApp", () => async () => {
+  try {
+    // Flush window-state BEFORE process exit. kill_app is a hard std::process::exit(0)
+    // that bypasses the plugin's normal CloseRequested save hook, so without this
+    // explicit save the next launch wouldn't remember the last size/position.
+    try { await saveWindowState(StateFlags.SIZE | StateFlags.POSITION); }
+    catch (err) { console.error("saveWindowState pre-quit failed:", err); }
+    await invoke("kill_app");
+  } catch {
+    // Ultimate fallback
+    window.close();
+  }
+});
 
 type QuitModalProps = {
   open: boolean;
@@ -31,20 +47,6 @@ function QuitModal({ open, onCancel }: QuitModalProps) {
 
   if (!open) return null;
 
-  const handleConfirm = async () => {
-    try {
-      // Flush window-state BEFORE process exit. kill_app is a hard std::process::exit(0)
-      // that bypasses the plugin's normal CloseRequested save hook, so without this
-      // explicit save the next launch wouldn't remember the last size/position.
-      try { await saveWindowState(StateFlags.SIZE | StateFlags.POSITION); }
-      catch (err) { console.error("saveWindowState pre-quit failed:", err); }
-      await invoke("kill_app");
-    } catch {
-      // Ultimate fallback
-      window.close();
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm">
       <div className="relative glass-noise rounded-2xl p-5 w-80" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))}>
@@ -63,7 +65,7 @@ function QuitModal({ open, onCancel }: QuitModalProps) {
           </button>
           <button
             ref={confirmRef}
-            onClick={handleConfirm}
+            onClick={quitApp}
             className="text-xs font-medium text-white bg-red-500/50 hover:bg-red-500/70 transition-colors px-4 py-1.5 rounded-lg"
           >
             Quit

@@ -54,7 +54,7 @@ function ConfirmModal({
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm">
-      <div className="relative glass-noise rounded-2xl p-5 w-80" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))}>
+      <div className="relative glass-noise rounded-2xl p-5 w-80 max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-y-auto break-words" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))}>
         <p className={`text-sm font-semibold mb-2 ${isLight ? "text-gray-900" : "text-white/90"}`}>{title}</p>
         <p className={`text-xs mb-4 ${isLight ? "text-gray-500" : "text-white/60"}`}>{message}</p>
         <div className="flex gap-2 justify-end">

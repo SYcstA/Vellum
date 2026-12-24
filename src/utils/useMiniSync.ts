@@ -5,12 +5,28 @@ import { fromMain } from "../store/shared";
 import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
 import { pendingTask, type FocusTask } from "./focusTimer";
-import { closePill, enterMini, exitMini, sendView, type MiniCommand } from "./miniWindow";
+import { isWidgetShown } from "./floatWindows";
+import { closePill, destroyPill, enterMini, exitMini, sendView, type MiniCommand } from "./miniWindow";
 
-/** Swap the dashboard for the pill while a session is on. The main window does it: it owns the pill. */
+const isFloating = () => useAppStore.getState().displayMode === "floating";
+const setShrunk = (on: boolean): void => { useAppStore.setState({ focusShrunk: on }); };
+
+/** Swap the dashboard, or in Floating mode just the Focus window, for the pill while a
+ *  session is on. The main window does it: it owns the pill. */
 export const shrinkToPill = fromMain("shrinkToPill", () => (): void => {
-  void enterMini(() => useFocusStore.getState().timer.phase !== "idle");
+  const floating = isFloating();
+  // Opened by this very click (To-Do's play button): it would only flash.
+  if (floating && !isWidgetShown("focus")) setShrunk(true);
+  void enterMini(() => useFocusStore.getState().timer.phase !== "idle", floating ? async () => setShrunk(true) : undefined)
+    .then((ok) => { if (floating && !ok) setShrunk(false); });
 });
+
+/** The pill's way back. */
+function expand(): void {
+  const leave = isFloating() ? destroyPill() : exitMini();
+  if (isFloating()) useAppStore.setState({ focusShrunk: false, isFocusOpen: true, widgetsHidden: false });
+  leave.catch((err) => console.error("Could not leave the pill:", err));
+}
 
 /** Start a session, shrinking to the pill if the user wants that. No-op while one runs. */
 export function startSession(task: FocusTask | null): void {
@@ -30,12 +46,16 @@ export function useMiniSync(): void {
       resume: () => useFocusStore.getState().resume(),
       skip: () => useFocusStore.getState().stop(),
       start: () => { const f = useFocusStore.getState(); f.begin(pendingTask(f.timer.task, useAppStore.getState().tasks)); },
-      expand: () => { exitMini().catch((err) => console.error("Could not reopen the dashboard:", err)); },
+      expand,
     };
     // The pill counts down by itself; it only needs to hear about real changes.
     const unsubscribe = useFocusStore.subscribe((s, prev) => {
       const a = s.timer, b = prev.timer;
       if (a.phase !== b.phase || a.running !== b.running || a.task !== b.task) send();
+    });
+    const unsubscribeDock = useAppStore.subscribe((s, prev) => {
+      // Focus clicked in the dock: its window is the pill now.
+      if (s.focusShrunk && prev.focusShrunk && s.isFocusOpen !== prev.isFocusOpen) expand();
     });
     const unlisteners = [
       listen("mini-ready", send),
@@ -45,6 +65,6 @@ export function useMiniSync(): void {
         if (payload) closePill().catch((err) => console.error("Closing the pill failed:", err));
       }),
     ];
-    return () => { unsubscribe(); unlisteners.forEach((u) => void u.then((un) => un())); };
+    return () => { unsubscribe(); unsubscribeDock(); unlisteners.forEach((u) => void u.then((un) => un())); };
   }, []);
 }

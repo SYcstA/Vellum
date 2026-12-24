@@ -1,11 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "widget",
-  "description": "A widget window: show, drag, pin and close itself, open links and pick a folder. Data, sound and toasts go through the main window",
+  "description": "A widget window: drag, pin and close itself, open links and pick a folder. Data, sound and toasts go through the main window",
   "windows": ["w-*"],
   "permissions": [
     "core:default",
-    "core:window:allow-show",
     "core:window:allow-destroy",
     "core:window:allow-start-dragging",
     "core:window:allow-set-always-on-top",

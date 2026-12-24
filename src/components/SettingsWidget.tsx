@@ -122,6 +122,8 @@ function TimeSelect24({ value, disabled, onChange, isLight }: {
 
 function SettingsWidget() {
   const toggleSettings = useAppStore((s) => s.toggleSettings);
+  const displayMode = useAppStore((s) => s.displayMode);
+  const setDisplayMode = useAppStore((s) => s.setDisplayMode);
   const resetAllData = useAppStore((s) => s.resetAllData);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const setWidgetThemeColor = useAppStore((s) => s.setWidgetThemeColor);
@@ -294,6 +296,9 @@ function SettingsWidget() {
   const isLight = widgetThemeColor === "light";
   const textPrimary = isLight ? "text-gray-900" : "text-white/90";
   const textSecondary = isLight ? "text-gray-500" : "text-white/50";
+  // Wallpaper and tidying belong to the Dashboard.
+  const inFloating = displayMode === "floating" || isFloating();
+  const choice = (on: boolean) => `flex-1 text-xs font-medium transition-colors px-2 py-1.5 rounded-lg border ${on ? "bg-indigo-500/30 text-indigo-200 border-indigo-400/40" : `${isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10"} hover:border-white/30`}`;
 
   return (
     <>
@@ -301,19 +306,30 @@ function SettingsWidget() {
         // A floating window already has its own Close button.
         headerExtra={isFloating() ? null : <button onClick={toggleSettings} className={`${isLight ? "text-gray-500 hover:text-gray-800" : "text-white/40 hover:text-white/80"} transition-colors flex items-center`} title="Close"><X size={14} strokeWidth={2} /></button>}>
           <div className="flex-1 p-4 space-y-4 overflow-y-auto">
+            {/* Display mode */}
+            <div>
+              <p className={`text-xs ${textSecondary} mb-2`}>Display</p>
+              <div className="flex gap-1" role="group" aria-label="Display">
+                {(["dashboard", "floating"] as const).map((mode) => (
+                  <button key={mode} aria-pressed={displayMode === mode} onClick={() => setDisplayMode(mode)}
+                    className={`${choice(displayMode === mode)} outline-none focus-visible:ring-2 focus-visible:ring-indigo-400`}>
+                    {mode === "dashboard" ? "Dashboard" : "Floating"}
+                  </button>
+                ))}
+              </div>
+            </div>
             {/* Widget Theme */}
             <div>
               <p className={`text-xs ${textSecondary} mb-2`}>Widget Theme</p>
               <div className="flex gap-1">
                 {(["dark", "light", "pure-black"] as const).map((c) => (
                   <button key={c} onClick={() => setWidgetThemeColor(c)}
-                    className={`flex-1 text-xs font-medium transition-colors px-2 py-1.5 rounded-lg border ${widgetThemeColor === c ? "bg-indigo-500/30 text-indigo-200 border-indigo-400/40" : `${isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10"} hover:border-white/30`}`}>
+                    className={choice(widgetThemeColor === c)}>
                     {c === "dark" ? "Glass" : c === "light" ? "Light" : "Pure Black"}
                   </button>
                 ))}
               </div>
-              {/* It tidies the Dashboard, whose size only the Dashboard knows. */}
-              {!isFloating() && (
+              {!inFloating && (
                 <button onClick={handleTidy} className={`mt-1.5 w-full text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
                   Tidy up widgets
                 </button>
@@ -326,22 +342,24 @@ function SettingsWidget() {
               <div className="flex justify-between text-[10px] mt-0.5"><span className={isLight ? "text-gray-400" : "text-white/30"}>Transparent</span><span className={`font-mono ${textPrimary}`}>{Math.round(widgetOpacity * 100)}%</span><span className={isLight ? "text-gray-400" : "text-white/30"}>Solid</span></div>
             </div>
             {/* Wallpaper */}
-            <div>
-              <p className={`text-xs ${textSecondary} mb-2`}>Wallpaper</p>
-              <div className="flex gap-1.5">
-                <button onClick={handleBrowseWallpaper} className={`flex-1 text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
-                  {wallpaperPath ? "Change Image…" : "Choose Image…"}
-                </button>
-                {wallpaperPath && (
-                  <button onClick={() => setWallpaperPath(null)} title="Remove custom wallpaper" className={`text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-500 border-gray-300 hover:text-gray-800" : "bg-white/5 text-white/50 border-white/10 hover:text-white/90 hover:border-white/30"}`}>
-                    Reset
+            {!inFloating && (
+              <div>
+                <p className={`text-xs ${textSecondary} mb-2`}>Wallpaper</p>
+                <div className="flex gap-1.5">
+                  <button onClick={handleBrowseWallpaper} className={`flex-1 text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
+                    {wallpaperPath ? "Change Image…" : "Choose Image…"}
                   </button>
+                  {wallpaperPath && (
+                    <button onClick={() => setWallpaperPath(null)} title="Remove custom wallpaper" className={`text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-500 border-gray-300 hover:text-gray-800" : "bg-white/5 text-white/50 border-white/10 hover:text-white/90 hover:border-white/30"}`}>
+                      Reset
+                    </button>
+                  )}
+                </div>
+                {wallpaperPath && (
+                  <p className={`text-[10px] mt-1.5 truncate ${isLight ? "text-gray-400" : "text-white/30"}`} title={wallpaperPath}>{wallpaperPath}</p>
                 )}
               </div>
-              {wallpaperPath && (
-                <p className={`text-[10px] mt-1.5 truncate ${isLight ? "text-gray-400" : "text-white/30"}`} title={wallpaperPath}>{wallpaperPath}</p>
-              )}
-            </div>
+            )}
             {/* Autostart */}
             <div>
               <p className={`text-xs ${textSecondary} mb-2`}>Startup</p>

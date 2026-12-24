@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import type Database from "@tauri-apps/plugin-sql";
-import { shared } from "./shared";
+import { shared, type WidgetName } from "./shared";
 import {
   fetchTasks,
   fetchNotes,
@@ -36,7 +36,7 @@ import {
 import { stripHtml } from "../utils/notes";
 import { repeatKind } from "../utils/repeat";
 import { DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
-import { tidyLayout } from "../utils/layout";
+import { tidyLayout, type Rect } from "../utils/layout";
 
 export type Task = {
   id: string;
@@ -76,7 +76,11 @@ export type WidgetPositions = {
   sound?: { x: number; y: number; width: number; height: number };
 };
 
-interface AppState {
+/** Logical pixels from the corner of that monitor's work area; no place yet if it was only pinned. */
+export type FloatPosition = Partial<Rect> & { monitor?: string; pin?: boolean };
+export type FloatPositions = Partial<Record<WidgetName, FloatPosition>>;
+
+export interface AppState {
   toggleToDo: () => void;
   toggleCalendar: () => void;
   toggleNotes: () => void;
@@ -105,6 +109,9 @@ interface AppState {
   activeCategoryFilter: string;
   activeDateFilter: string;
   widgetPositions: WidgetPositions;
+  /** "floating": every widget is a window of its own (see utils/floatWindows.ts). */
+  displayMode: "dashboard" | "floating";
+  floatPositions: FloatPositions;
   widgetThemeColor: "dark" | "light" | "pure-black";
   widgetOpacity: number;
   wallpaperPath: string | null;
@@ -128,6 +135,12 @@ interface AppState {
   setReminderSoundInDnd: (on: boolean) => void;
 
   /* Non-persisted data */
+  /** Floating mode: all windows are hidden to the tray. */
+  widgetsHidden: boolean;
+  /** Floating mode: the pill stands in for the Focus window. */
+  focusShrunk: boolean;
+  /** Floating mode: bring this window to the front, if open. A new object each time. */
+  raised: { name: WidgetName } | null;
   tasks: Task[];
   notes: Note[];
   logs: LogEntry[];
@@ -148,6 +161,8 @@ interface AppState {
   saveNoteContent: (noteId: number, content: string) => Promise<void>;
   hideWindow: () => Promise<void>;
   setWidgetPosition: (widget: string, pos: { x: number; y: number; width: number; height: number }) => void;
+  setDisplayMode: (mode: "dashboard" | "floating") => void;
+  setFloatPosition: (widget: WidgetName, pos: FloatPosition) => void;
   setHighlightedNoteId: (noteId: string | null) => void;
   setWidgetThemeColor: (color: "dark" | "light" | "pure-black") => void;
   setWidgetOpacity: (opacity: number) => void;
@@ -322,6 +337,11 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         set((s) => ({
           widgetPositions: { ...s.widgetPositions, [widget]: pos },
         })),
+      displayMode: "dashboard" as const,
+      floatPositions: {},
+      setDisplayMode: (mode) => set({ displayMode: mode, widgetsHidden: false, focusShrunk: false }),
+      setFloatPosition: (widget, pos) =>
+        set((s) => ({ floatPositions: { ...s.floatPositions, [widget]: { ...s.floatPositions[widget], ...pos } } })),
       setWidgetThemeColor: (color) => set({ widgetThemeColor: color }),
       setWidgetOpacity: (opacity) => set({ widgetOpacity: opacity }),
       setWallpaperPath: (path) => set({ wallpaperPath: path }),
@@ -336,10 +356,13 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       setHighlightedNoteId: (noteId) => set({ highlightedNoteId: noteId, noteSelectionEpoch: Date.now() }),
 
       /* ─── NON-PERSISTED STATE ─── */
+      widgetsHidden: false,
+      focusShrunk: false,
+      raised: null,
       highlightedNoteId: null,
       noteSelectionEpoch: 0,
       pendingNoteAction: null,
-      requestNoteAction: (action) => set((s) => (s.isNotesOpen ? { pendingNoteAction: action } : {})),
+      requestNoteAction: (action) => set((s) => (s.isNotesOpen ? { pendingNoteAction: action, raised: { name: "notes" } } : {})),
       clearNoteAction: () => set({ pendingNoteAction: null }),
 
       toggleToDo: () => set((s) => ({ isToDoOpen: !s.isToDoOpen })),
@@ -347,18 +370,19 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       toggleNotes: () => set((s) => ({ isNotesOpen: !s.isNotesOpen })),
       toggleLog: () => set((s) => ({ isLogOpen: !s.isLogOpen })),
       toggleFocus: () => set((s) => ({ isFocusOpen: !s.isFocusOpen })),
-      openFocus: () => set({ isFocusOpen: true }),
+      openFocus: () => set({ isFocusOpen: true, raised: { name: "focus" } }),
       toggleSound: () => set((s) => ({ isSoundOpen: !s.isSoundOpen })),
       toggleSettings: () => set((s) => ({ isSettingsOpen: !s.isSettingsOpen })),
 
       openNotesWithHighlight: (noteId: string) =>
-        set({ isNotesOpen: true, highlightedNoteId: noteId, noteSelectionEpoch: Date.now() }),
+        set({ isNotesOpen: true, highlightedNoteId: noteId, noteSelectionEpoch: Date.now(), raised: { name: "notes" } }),
       setActiveCategoryFilter: (filter: string) => set({ activeCategoryFilter: filter }),
       // Picking a date in the calendar focuses the To-Do list on that day: open
       // the widget and clear the category filter so the date view isn't empty.
       setActiveDateFilter: (date: string) =>
-        set(date ? { activeDateFilter: date, isToDoOpen: true, activeCategoryFilter: "" } : { activeDateFilter: "" }),
+        set(date ? { activeDateFilter: date, isToDoOpen: true, activeCategoryFilter: "", raised: { name: "todo" } } : { activeDateFilter: "" }),
       hideWindow: async () => {
+        if (get().displayMode === "floating") { set({ widgetsHidden: true }); return; }
         try {
           await invoke("update_tray_text", { text: "Show Dashboard" });
           await getCurrentWindow().hide();
@@ -726,6 +750,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         activeCategoryFilter: state.activeCategoryFilter,
         highlightedNoteId: state.highlightedNoteId,
         widgetPositions: state.widgetPositions,
+        displayMode: state.displayMode,
+        floatPositions: state.floatPositions,
         widgetThemeColor: state.widgetThemeColor,
         widgetOpacity: state.widgetOpacity,
         wallpaperPath: state.wallpaperPath,

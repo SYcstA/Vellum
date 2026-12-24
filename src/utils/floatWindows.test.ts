@@ -1,0 +1,334 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const calls = vi.hoisted(() => [] as string[]);
+const native = vi.hoisted(() => ({
+  reminder: false, mainVisible: false,
+  listeners: new Map<string, Set<(e: { payload: unknown }) => void>>(),
+  monitors: [] as unknown[],
+}));
+const invoke = vi.hoisted(() => vi.fn(async (cmd: string, args?: any): Promise<unknown> => {
+  if (cmd === "launched_for_reminder") return native.reminder;
+  calls.push([cmd, args?.name ?? args?.names?.join("+") ?? args?.on ?? args?.text].filter((x) => x !== undefined).join(" "));
+  return null;
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (p: string) => p }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (name: string, cb: (e: { payload: unknown }) => void) => {
+    const set = native.listeners.get(name) ?? native.listeners.set(name, new Set()).get(name)!;
+    set.add(cb);
+    return () => { set.delete(cb); };
+  },
+}));
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({
+    show: async () => { calls.push("main show"); }, hide: async () => { calls.push("main hide"); },
+    unminimize: async () => {}, setFocus: async () => {}, isVisible: async () => native.mainVisible,
+  }),
+  availableMonitors: async () => native.monitors, primaryMonitor: async () => native.monitors[0] ?? null, currentMonitor: async () => null,
+}));
+const pages = vi.hoisted(() => new Map<string, EventTarget>());
+const openWidget = vi.hoisted(() => vi.fn((name: string): unknown => {
+  calls.push(`open ${name}`);
+  const page = new EventTarget();
+  page.addEventListener("vellum-close", () => calls.push(`flush ${name}`));
+  pages.set(name, page);
+  return page;
+}));
+vi.mock("../store/shared", async (original) => ({ ...(await original<object>()), openWidget }));
+
+import { useAppStore } from "../store/useAppStore";
+import { DOCK, closeWidget, floatPlacement, floatRecord, startDisplayMode, syncWindows, wantedWindows, widgetReady, type Screen } from "./floatWindows";
+
+const screen = (name: string, x: number, y: number, width: number, height: number, scale = 1): Screen => ({ name, x, y, width, height, scale });
+const laptop = screen("A", 0, 0, 1920, 1032);
+const right = screen("B", 1920, 40, 2560, 1400, 1.5);
+
+describe("floatPlacement (logical, saved from the work area's corner) → physical", () => {
+  const saved = { x: 100, y: 50, width: 400, height: 300 };
+  it("puts a window back on the monitor it was on, in that monitor's scale", () => {
+    expect(floatPlacement("todo", { ...saved, monitor: "A" }, [laptop, right])).toEqual({ x: 100, y: 50, width: 400, height: 300 });
+    expect(floatPlacement("todo", { ...saved, monitor: "B" }, [laptop, right])).toEqual({ x: 2070, y: 115, width: 600, height: 450 });
+  });
+  it("keeps the same logical spot and size when the scale changed", () => {
+    expect(floatPlacement("todo", { ...saved, monitor: "A" }, [{ ...laptop, scale: 1.25 }])).toEqual({ x: 125, y: 63, width: 500, height: 375 });
+  });
+  it("moves to the first monitor when its own is gone, wholly on screen", () => {
+    expect(floatPlacement("todo", { x: 1500, y: 900, width: 500, height: 400, monitor: "B" }, [laptop])).toEqual({ x: 1420, y: 632, width: 500, height: 400 });
+  });
+  it("pulls a window that hangs over an edge back in", () => {
+    expect(floatPlacement("todo", { ...saved, x: -90, y: -5, monitor: "A" }, [laptop])).toMatchObject({ x: 0, y: 0 });
+  });
+  it("keeps the size between the widget's minimum and the screen", () => {
+    expect(floatPlacement("calendar", { ...saved, width: 10, height: 10, monitor: "A" }, [laptop])).toMatchObject({ width: 300, height: 340 });
+    expect(floatPlacement("calendar", { ...saved, width: 9000, height: 9000, monitor: "A" }, [laptop])).toEqual({ x: 0, y: 0, width: 1920, height: 1032 });
+    expect(floatPlacement("calendar", { ...saved, monitor: "A" }, [screen("A", 0, 0, 280, 300)])).toEqual({ x: 0, y: 0, width: 280, height: 300 });
+  });
+  it.each([undefined, { pin: true }, { x: NaN, y: 1, width: 400, height: 300 }])("starts at a tidy, centred place without a usable one (%j)", (junk) => {
+    const all = (["todo", "calendar", "notes", "log", "focus", "sound"] as const).map((n) => floatPlacement(n, junk, [laptop])!);
+    const left = Math.min(...all.map((r) => r.x)), end = Math.max(...all.map((r) => r.x + r.width));
+    expect(Math.abs(left - (1920 - end))).toBeLessThanOrEqual(1);
+    const dock = floatPlacement("dock", junk, [laptop])!;
+    expect(dock).toEqual({ x: (1920 - DOCK.width) / 2, y: 1032 - DOCK.height - 16, ...DOCK });
+    for (const r of all) expect(r.y + r.height).toBeLessThanOrEqual(dock.y);
+  });
+  it("gives the dock its own size, whatever was saved", () => {
+    expect(floatPlacement("dock", { x: 5, y: 5, width: 50, height: 900, monitor: "A" }, [laptop])).toEqual({ x: 5, y: 5, ...DOCK });
+  });
+  it("survives having no screen info", () => {
+    expect(floatPlacement("todo", undefined, [])).toBeNull();
+  });
+});
+
+describe("floatRecord (physical → logical)", () => {
+  it.each([laptop, right, screen("C", -2400, 0, 2400, 1500, 1.25)])("comes back to the same pixels on $name", (s) => {
+    const rect = { x: s.x + 201, y: s.y + 77, width: 633, height: 511 };
+    const saved = floatRecord(rect, [laptop, right, s])!;
+    expect(saved.monitor).toBe(s.name);
+    expect(floatPlacement("todo", saved, [laptop, right, s])).toEqual(rect);
+  });
+  it("counts a window on the monitor that shows most of it", () => {
+    expect(floatRecord({ x: 1700, y: 100, width: 400, height: 300 }, [laptop, right])).toMatchObject({ monitor: "A", x: 1700, y: 100 });
+    expect(floatRecord({ x: 1800, y: 100, width: 400, height: 300 }, [laptop, right])).toMatchObject({ monitor: "B" });
+  });
+  it("ignores a place on no monitor", () => {
+    expect(floatRecord({ x: -32000, y: -32000, width: 400, height: 300 }, [laptop, right])).toBeNull();
+  });
+});
+
+const store = () => useAppStore.getState();
+const emit = (name: string, payload?: unknown) => { for (const cb of [...(native.listeners.get(name) ?? [])]) cb({ payload }); };
+/** Everything the controller started has run; `ready` are the windows whose page has loaded since. */
+const settle = async (...ready: Parameters<typeof widgetReady>[0][]) => {
+  for (let i = 0; i < 5; i++) await syncWindows();
+  for (const name of ready) await widgetReady(name);
+  await new Promise((r) => setTimeout(r));
+};
+const take = () => calls.splice(0);
+const ui = { dashboard: vi.fn((on: boolean) => { calls.push(on ? "dashboard on" : "dashboard off"); }), notice: vi.fn() };
+let stop = () => {};
+const monitor = (s: Screen) => ({ name: s.name, scaleFactor: s.scale, workArea: { position: { x: s.x, y: s.y }, size: { width: s.width, height: s.height } } });
+
+const start = async () => { stop = startDisplayMode(ui.dashboard, ui.notice); await new Promise((r) => setTimeout(r)); await settle(); };
+
+beforeEach(async () => {
+  // Back to a dashboard with nothing open, as the previous test left its windows behind.
+  store().setDisplayMode("dashboard");
+  await settle();
+  stop();
+  Object.assign(native, { reminder: false, mainVisible: false, monitors: [monitor(laptop)] });
+  useAppStore.setState({
+    isToDoOpen: true, isCalendarOpen: false, isNotesOpen: false, isLogOpen: false, isFocusOpen: false, isSoundOpen: false, isSettingsOpen: false,
+    floatPositions: {}, focusShrunk: false, widgetsHidden: false,
+  });
+  vi.clearAllMocks();
+  take();
+});
+
+describe("wantedWindows", () => {
+  it("is the dock and every open widget, and nothing in Dashboard mode", () => {
+    useAppStore.setState({ isNotesOpen: true, isFocusOpen: true });
+    expect(wantedWindows(store())).toEqual([]);
+    store().setDisplayMode("floating");
+    expect(wantedWindows(store())).toEqual(["dock", "todo", "notes", "focus"]);
+    useAppStore.setState({ focusShrunk: true });
+    expect(wantedWindows(store())).toEqual(["dock", "todo", "notes"]);
+  });
+});
+
+describe("switching the display mode", () => {
+  it("leaves a dashboard alone", async () => {
+    await start();
+    useAppStore.setState({ isNotesOpen: true });
+    await settle();
+    expect(take()).toEqual(["set_floating false"]);
+  });
+
+  it("clears the dashboard before the windows open, then hides it; back again in the other order", async () => {
+    await start(); take();
+    store().setDisplayMode("floating");
+    await settle("dock", "todo");
+    expect(take()).toEqual(["set_floating true", "dashboard off", "open dock", "open todo", "main hide", "update_tray_text Hide Widgets", "show_widget dock", "show_widget todo"]);
+
+    store().setDisplayMode("dashboard");
+    await settle();
+    // The draft in a closing window must be saved before the dashboard's Notes looks for it.
+    expect(take()).toEqual(["flush dock", "flush todo", "close_widgets dock+todo", "set_floating false", "dashboard on", "main show", "update_tray_text Hide Dashboard"]);
+  });
+
+  it("starts in floating mode without ever showing the dashboard", async () => {
+    store().setDisplayMode("floating");
+    await start();
+    const seen = take();
+    expect(seen).toContain("open todo");
+    expect(seen).not.toContain("main show");
+    expect(seen).not.toContain("dashboard on");
+  });
+
+  it("goes back to the dashboard with a message when a window can't be made", async () => {
+    await start(); take();
+    openWidget.mockImplementationOnce(() => { calls.push("open dock"); return new EventTarget(); }).mockImplementationOnce(() => null);
+    store().setDisplayMode("floating");
+    await settle();
+    expect(store().displayMode).toBe("dashboard");
+    expect(take().slice(-5)).toEqual(["close_widgets dock", "set_floating false", "dashboard on", "main show", "update_tray_text Hide Dashboard"]);
+    expect(ui.notice).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not pile up listeners or windows when switched again and again", async () => {
+    await start();
+    const count = () => [...native.listeners.values()].reduce((n, s) => n + s.size, 0);
+    const before = count();
+    expect(before).toBeGreaterThan(0);
+    for (let i = 0; i < 6; i++) { store().setDisplayMode(i % 2 ? "dashboard" : "floating"); await settle(); }
+    expect(count()).toBe(before);
+    take();
+    useAppStore.setState({ isNotesOpen: true });
+    await settle();
+    expect(take()).toEqual([]);
+    stop();
+    await settle();
+    expect(count()).toBe(0);
+  });
+
+  it("ends up right when switched back while the windows are opening", async () => {
+    await start(); take();
+    openWidget.mockImplementationOnce(() => { store().setDisplayMode("dashboard"); return new EventTarget(); });
+    store().setDisplayMode("floating");
+    await new Promise((r) => setTimeout(r, 20)); // not settle(), which would run it again
+    const seen = take();
+    expect(seen).toContain("main hide");
+    expect(seen).toContain("close_widgets dock+todo");
+    expect(seen.lastIndexOf("main show")).toBeGreaterThan(seen.lastIndexOf("main hide"));
+  });
+});
+
+describe("in floating mode", () => {
+  beforeEach(async () => {
+    store().setDisplayMode("floating");
+    await start();
+    await settle("dock", "todo");
+    take();
+  });
+
+  it("opens and closes one window per flag", async () => {
+    store().toggleNotes();
+    await settle("notes");
+    expect(take()).toEqual(["open notes", "show_widget notes"]);
+    store().toggleNotes();
+    await settle();
+    expect(take()).toEqual(["flush notes", "close_widgets notes"]);
+  });
+
+  it("closes a widget from its own button and from Alt+F4", async () => {
+    closeWidget("todo");
+    expect(store().isToDoOpen).toBe(false);
+    useAppStore.setState({ isToDoOpen: true });
+    await settle();
+    emit("widget-closed", "todo");
+    expect(store().isToDoOpen).toBe(false);
+  });
+
+  it("raises a widget that is asked for while open", async () => {
+    store().setActiveDateFilter("2026-12-24");
+    await settle();
+    expect(take()).toEqual(["show_widget todo"]);
+    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: null });
+  });
+
+  it("remembers where a window was put, but not where it was pulled back to", async () => {
+    const { x, y, width, height } = invoke.mock.calls.find(([c, a]) => c === "show_widget" && a.name === "todo")![1].place;
+    vi.useFakeTimers();
+    emit("widget-moved", ["todo", x, y, width, height]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(store().floatPositions.todo).toBeUndefined();
+    emit("widget-moved", ["todo", 5, 6, 400, 300]);
+    emit("widget-moved", ["todo", 10, 20, 500, 400]);
+    expect(store().floatPositions.todo).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(store().floatPositions.todo).toEqual({ monitor: "A", x: 10, y: 20, width: 500, height: 400 });
+    // The first place again, now by hand.
+    emit("widget-moved", ["todo", x, y, width, height]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(store().floatPositions.todo).toMatchObject({ x, y });
+    vi.useRealTimers();
+  });
+
+  it("saves a last move when the window closes right after it, and keeps the pin", async () => {
+    store().setFloatPosition("todo", { pin: true });
+    emit("widget-moved", ["todo", 10, 20, 500, 400]);
+    store().toggleToDo();
+    await settle();
+    expect(store().floatPositions.todo).toEqual({ monitor: "A", x: 10, y: 20, width: 500, height: 400, pin: true });
+    store().toggleToDo();
+    await settle("todo");
+    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, min: [320, 280], pin: true } });
+  });
+
+  it("hides everything from the dock and brings it back from the tray", async () => {
+    await store().hideWindow();
+    await settle();
+    expect(take()).toEqual(["hide_widgets", "update_tray_text Show Widgets"]);
+    emit("floating", "toggle");
+    await settle();
+    expect(take()).toEqual(["show_widget todo", "show_widget dock", "update_tray_text Hide Widgets"]);
+    emit("floating", "toggle");
+    await settle();
+    expect(take()).toEqual(["hide_widgets", "update_tray_text Show Widgets"]);
+  });
+
+  it("puts windows back on screen after the monitors changed, and only then", async () => {
+    const places = () => invoke.mock.calls.filter(([c]) => c === "show_widget").map(([, a]) => a.place);
+    useAppStore.setState({ widgetsHidden: true });
+    await settle();
+    invoke.mockClear();
+    emit("floating", "show");
+    await settle();
+    expect(places()).toEqual([null, null]);
+    native.monitors = [monitor(screen("C", 0, 0, 1280, 720))];
+    invoke.mockClear();
+    emit("floating", "show");
+    await settle();
+    expect(places().map((p) => p?.x)).toEqual([expect.any(Number), (1280 - DOCK.width) / 2]);
+  });
+
+  it("does not show a window that finished loading after everything was hidden", async () => {
+    store().toggleNotes();
+    await store().hideWindow();
+    await settle("notes");
+    expect(take()).not.toContain("show_widget notes");
+    emit("floating", "show");
+    await settle();
+    expect(take()).toContain("show_widget notes");
+  });
+
+  it("raises everything on a second launch, hidden or not", async () => {
+    emit("floating", "show");
+    await settle();
+    expect(take()).toEqual(["show_widget todo", "show_widget dock"]);
+  });
+
+  it("Alt+F4 on the dock hides instead of leaving nothing to click", async () => {
+    emit("widget-closed", "dock");
+    await settle();
+    expect(store().widgetsHidden).toBe(true);
+    expect(take()).toEqual(["hide_widgets", "update_tray_text Show Widgets"]);
+  });
+});
+
+describe("started by the reminder task", () => {
+  beforeEach(() => { native.reminder = true; store().setDisplayMode("floating"); });
+
+  it("opens nothing, until the user launches Vellum", async () => {
+    await start();
+    expect(take()).toEqual(["set_floating true"]);
+    emit("floating", "show");
+    await settle("dock", "todo");
+    expect(take()).toEqual(["open dock", "open todo", "main hide", "update_tray_text Hide Widgets", "show_widget dock", "show_widget todo"]);
+  });
+
+  it("opens them when the user was faster than this page", async () => {
+    native.mainVisible = true;
+    await start();
+    expect(take()).toEqual(["set_floating true", "open dock", "open todo", "main hide", "update_tray_text Hide Widgets"]);
+  });
+});

@@ -17,10 +17,11 @@ import { useWindowBoundaryGuard } from "./utils/window";
 import { tidyLayout } from "./utils/layout";
 import { DEFAULT_GHOST_SHORTCUT, LEGACY_GHOST_SHORTCUT } from "./utils/shortcut";
 import { initSchema, markSeeded } from "./store/db";
-import { useAppHotkeys } from "./utils/hotkeys";
 import { useDeadlineReminders } from "./utils/useDeadlineReminders";
 import { useFocusTimer } from "./utils/useFocusTimer";
+import { useDisplayMode } from "./utils/useDisplayMode";
 import { useMiniSync } from "./utils/useMiniSync";
+import { useNoteHotkeys } from "./utils/useNoteHotkeys";
 import { useSoundSync } from "./utils/useSoundSync";
 import "./App.css";
 
@@ -30,13 +31,8 @@ function App() {
   useFocusTimer();
   useMiniSync();
   useSoundSync();
-  const requestNoteAction = useAppStore((s) => s.requestNoteAction);
-  const noteNewKey = useAppStore((s) => s.noteNewKey);
-  const noteSearchKey = useAppStore((s) => s.noteSearchKey);
-  useAppHotkeys({
-    [noteNewKey]: () => requestNoteAction("new"),
-    [noteSearchKey]: () => requestNoteAction("search"),
-  });
+  useNoteHotkeys();
+  const { dashboard, notice } = useDisplayMode();
   const isToDoOpen = useAppStore((s) => s.isToDoOpen);
   const isCalendarOpen = useAppStore((s) => s.isCalendarOpen);
   const isNotesOpen = useAppStore((s) => s.isNotesOpen);
@@ -126,6 +122,8 @@ function App() {
         await new Promise((r) => setTimeout(r, 50));
       }
 
+      // Floating mode: the widget windows show instead (see utils/floatWindows.ts).
+      if (useAppStore.getState().displayMode === "floating") return;
       await appWindow.show();
       await appWindow.setFocus();
     };
@@ -143,6 +141,9 @@ function App() {
       console.error("startDragging failed:", err);
     }
   };
+
+  // The hooks above keep running: this window owns the timer, the sound and the reminders.
+  if (!dashboard) return null;
 
   return (
     <div className="w-screen h-screen relative overflow-hidden bg-transparent">
@@ -167,9 +168,9 @@ function App() {
           reaches it on truly empty areas — never over buttons, inputs, or widgets. */}
       <div className="absolute inset-0" onMouseDown={handleBackgroundDrag} />
 
-      {loading && (
+      {(loading || notice) && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[999] bg-black/60 backdrop-blur-md px-4 py-2 rounded-xl text-white/70 text-sm">
-          Loading database...
+          {notice || "Loading database..."}
         </div>
       )}
 

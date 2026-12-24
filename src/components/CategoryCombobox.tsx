@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
+import { usePlacedPopup } from "../utils/popup";
 import { useAppStore } from "../store/useAppStore";
 import { glassStyle } from "../utils/glass";
 import { ChevronDown, Pencil, X, Plus } from "lucide-react";
@@ -23,11 +25,12 @@ function CategoryCombobox() {
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   // Close on outside click
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node) && !panelRef.current?.contains(e.target as Node)) {
         setIsOpen(false);
         setSearch("");
       }
@@ -42,6 +45,8 @@ function CategoryCombobox() {
     : tags;
 
   const isNewCategory = search.trim() && !tags.some((t) => t.toLowerCase() === search.toLowerCase());
+
+  usePlacedPopup(isOpen && !confirmDelete, containerRef, panelRef, { minHeight: 120 }, [filteredTags.length, isNewCategory]);
 
   const handleSelect = (tag: string) => {
     setActiveCategoryFilter(tag === activeCategoryFilter ? "" : tag);
@@ -120,8 +125,8 @@ function CategoryCombobox() {
         </button>
 
         {/* Dropdown */}
-        {isOpen && (
-          <div className="glass-noise absolute top-full left-0 right-0 mt-1 rounded-xl overflow-hidden z-20" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}>
+        {isOpen && !confirmDelete && createPortal(
+          <div ref={panelRef} className="glass-noise fixed z-[1000] flex flex-col rounded-xl overflow-hidden" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}>
             {/* Search input */}
             <div className="p-2 border-b border-white/10">
               <input
@@ -142,7 +147,7 @@ function CategoryCombobox() {
             </div>
 
             {/* Options list */}
-            <div className="max-h-48 overflow-y-auto">
+            <div className="min-h-0 max-h-48 overflow-y-auto">
               {/* "All Categories" option */}
               <button
                 onClick={() => handleSelect("")}
@@ -214,7 +219,8 @@ function CategoryCombobox() {
                 <p className="px-3 py-3 text-xs text-white/30 text-center">No matching categories</p>
               )}
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
 

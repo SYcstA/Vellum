@@ -351,7 +351,7 @@ function ToDoWidget() {
       {fullEditTask && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={cancelFullEdit}>
           <div
-            className="relative glass-noise rounded-2xl p-5 w-[380px] max-w-[90vw]"
+            className="relative glass-noise rounded-2xl p-5 w-[380px] max-w-[90vw] max-h-[calc(100vh-16px)] overflow-y-auto"
             style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))}
             onClick={(e) => e.stopPropagation()}
           >
@@ -435,7 +435,7 @@ function ToDoWidget() {
         };
         return (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={closeLinkNotes}>
-          <div className="relative glass-noise rounded-2xl p-5 w-[380px] max-w-[90vw]" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))} onClick={(e) => e.stopPropagation()}>
+          <div className="relative glass-noise rounded-2xl p-5 w-[380px] max-w-[90vw] max-h-[calc(100vh-16px)] flex flex-col" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-3">
               <h3 className={`flex items-center gap-1.5 text-sm font-semibold ${txtHeader}`}><FileText size={14} strokeWidth={1.75} /> Link Notes</h3>
               <span className="text-[10px] text-white/40">{linkedSet.size} linked</span>
@@ -447,7 +447,7 @@ function ToDoWidget() {
                 <button onClick={toggleAll} className="shrink-0 text-[10px] font-medium text-indigo-300 bg-indigo-500/15 hover:bg-indigo-500/35 px-2.5 py-1.5 rounded-lg transition-colors">{allLinked ? "Unlink all" : "Link all"}</button>
               )}
             </div>
-            <div className="space-y-1.5 max-h-[50vh] overflow-y-auto">
+            <div className="space-y-1.5 min-h-0 max-h-[50vh] overflow-y-auto">
               {notes.length === 0 && <p className={`${txtMuted} text-xs text-center py-2`}>No notes yet.</p>}
               {notes.length > 0 && filtered.length === 0 && <p className={`${txtMuted} text-xs text-center py-2`}>No notes match "{noteFilter}".</p>}
               {filtered.map((note) => {
@@ -476,9 +476,9 @@ function ToDoWidget() {
         const open = (noteId: string) => { openNotesWithHighlight(noteId); setViewNotesTaskId(null); };
         return (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setViewNotesTaskId(null)}>
-          <div className="relative glass-noise rounded-2xl p-5 w-[380px] max-w-[90vw]" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))} onClick={(e) => e.stopPropagation()}>
+          <div className="relative glass-noise rounded-2xl p-5 w-[380px] max-w-[90vw] max-h-[calc(100vh-16px)] flex flex-col" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))} onClick={(e) => e.stopPropagation()}>
             <h3 className={`flex items-center gap-1.5 text-sm font-semibold mb-4 ${txtHeader}`}><FileText size={14} strokeWidth={1.75} /> Open Linked Note</h3>
-            <div className="space-y-1.5 max-h-[50vh] overflow-y-auto">
+            <div className="space-y-1.5 min-h-0 max-h-[50vh] overflow-y-auto">
               {linkedNotes.map((note) => (
                 <button key={note.id} onClick={() => open(note.id)}
                   className="w-full flex items-center gap-2 text-left text-xs px-3 py-2 rounded-lg bg-white/5 text-white/70 border border-white/10 hover:bg-sky-500/20 hover:text-sky-200 hover:border-sky-400/40 transition-colors">

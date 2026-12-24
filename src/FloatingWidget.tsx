@@ -1,7 +1,10 @@
-import { lazy, useEffect, type ComponentType } from "react";
+import { lazy, useEffect, useState, type ComponentType } from "react";
+import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { floating, type WidgetName } from "./store/shared";
 import { useAppStore } from "./store/useAppStore";
+import { widgetReady } from "./utils/floatWindows";
+import { useNoteHotkeys } from "./utils/useNoteHotkeys";
 
 const CONTENT: Record<WidgetName, ComponentType> = {
   todo: lazy(() => import("./components/ToDoWidget")),
@@ -11,7 +14,7 @@ const CONTENT: Record<WidgetName, ComponentType> = {
   focus: lazy(() => import("./components/FocusWidget")),
   sound: lazy(() => import("./components/SoundWidget")),
   settings: lazy(() => import("./components/SettingsWidget")),
-  dock: lazy(() => import("./components/MasterDock")),
+  dock: lazy(() => import("./components/DockWindow")),
 };
 
 /** Root of a widget window. Timers, reminders and audio stay in App, in the main window. */
@@ -20,7 +23,17 @@ export default function FloatingWidget() {
   useEffect(() => { document.documentElement.dataset.theme = theme === "light" ? "light" : "dark"; }, [theme]);
 
   // Effects wait for the lazy content, so the window never shows empty.
-  useEffect(() => { getCurrentWindow().show().catch((err) => console.error("Showing the widget failed:", err)); }, []);
+  useEffect(() => { void widgetReady(floating!); }, []);
+
+  useNoteHotkeys();
+
+  // Closing a window runs no cleanup of its page, and Notes saves its draft there.
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    const leave = () => flushSync(() => setClosing(true));
+    window.addEventListener("vellum-close", leave);
+    return () => window.removeEventListener("vellum-close", leave);
+  }, []);
 
   // The stores here belong to the main window's page and die with it (reload).
   useEffect(() => {
@@ -31,5 +44,5 @@ export default function FloatingWidget() {
   }, []);
 
   const Content = CONTENT[floating!];
-  return <Content />;
+  return closing ? null : <Content />;
 }

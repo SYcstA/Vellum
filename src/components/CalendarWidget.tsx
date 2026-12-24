@@ -207,40 +207,42 @@ function CalendarWidget() {
         {popup && (
           <div
             ref={popupRef}
-            className="glass-noise absolute z-[100] rounded-xl p-3 inset-x-2 bottom-12"
+            className="glass-noise absolute z-[100] rounded-xl p-3 inset-x-2 bottom-12 max-h-[calc(100%-3.5rem)] flex flex-col break-words"
             style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-mono font-semibold text-white/80">{popup.date}</span>
               <button onClick={() => setPopup(null)} title="Close" className="text-white/40 hover:text-white/80 flex items-center"><X size={13} strokeWidth={2} /></button>
             </div>
-            {popup.completions.length === 0 && popup.lates.length === 0 && popup.deadlines.length === 0 && (
-              <p className="text-white/30 text-xs">No task activity on this date.</p>
-            )}
-            {popup.completions.length > 0 && (
-              <div className="mb-2">
-                <p className="flex items-center gap-1 text-[10px] font-semibold text-emerald-300 uppercase tracking-wider mb-1"><Check size={11} strokeWidth={3} /> Completed</p>
-                {popup.completions.map((t, i) => (
-                  <p key={i} className="text-xs text-white/70 ml-2">• {t}</p>
-                ))}
-              </div>
-            )}
-            {popup.lates.length > 0 && (
-              <div className="mb-2">
-                <p className="flex items-center gap-1 text-[10px] font-semibold text-orange-300 uppercase tracking-wider mb-1"><Check size={11} strokeWidth={3} /> Completed late</p>
-                {popup.lates.map((t, i) => (
-                  <p key={i} className="text-xs text-white/70 ml-2">• {t}</p>
-                ))}
-              </div>
-            )}
-            {popup.deadlines.length > 0 && (
-              <div>
-                <p className="flex items-center gap-1 text-[10px] font-semibold text-amber-300 uppercase tracking-wider mb-1"><Clock size={11} strokeWidth={2} /> Deadlines</p>
-                {popup.deadlines.map((t, i) => (
-                  <p key={i} className="text-xs text-white/70 ml-2">• {t}</p>
-                ))}
-              </div>
-            )}
+            <div className="min-h-0 overflow-y-auto">
+              {popup.completions.length === 0 && popup.lates.length === 0 && popup.deadlines.length === 0 && (
+                <p className="text-white/30 text-xs">No task activity on this date.</p>
+              )}
+              {popup.completions.length > 0 && (
+                <div className="mb-2">
+                  <p className="flex items-center gap-1 text-[10px] font-semibold text-emerald-300 uppercase tracking-wider mb-1"><Check size={11} strokeWidth={3} /> Completed</p>
+                  {popup.completions.map((t, i) => (
+                    <p key={i} className="text-xs text-white/70 ml-2">• {t}</p>
+                  ))}
+                </div>
+              )}
+              {popup.lates.length > 0 && (
+                <div className="mb-2">
+                  <p className="flex items-center gap-1 text-[10px] font-semibold text-orange-300 uppercase tracking-wider mb-1"><Check size={11} strokeWidth={3} /> Completed late</p>
+                  {popup.lates.map((t, i) => (
+                    <p key={i} className="text-xs text-white/70 ml-2">• {t}</p>
+                  ))}
+                </div>
+              )}
+              {popup.deadlines.length > 0 && (
+                <div>
+                  <p className="flex items-center gap-1 text-[10px] font-semibold text-amber-300 uppercase tracking-wider mb-1"><Clock size={11} strokeWidth={2} /> Deadlines</p>
+                  {popup.deadlines.map((t, i) => (
+                    <p key={i} className="text-xs text-white/70 ml-2">• {t}</p>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
     </WidgetFrame>

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Rnd } from "react-rnd";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Pin, X } from "lucide-react";
@@ -14,7 +14,7 @@ export function isFloating(): boolean {
 }
 
 /** The header moves the native window. Not `data-tauri-drag-region`, which also maximises on a double click. */
-function dragWindow(e: MouseEvent) {
+export function dragWindow(e: MouseEvent) {
   if (e.button !== 0 || e.detail !== 1 || (e.target as Element).closest("button, input, select, textarea, a, label")) return;
   getCurrentWindow().startDragging().catch((err) => console.error("startDragging failed:", err));
 }
@@ -41,7 +41,7 @@ function WidgetFrame({ name, title, minWidth, minHeight, fallback, titleClass, d
   const opacity = useAppStore((s) => s.widgetOpacity);
   const pos = stored ?? fallback ?? tidyLayout(window.innerWidth, window.innerHeight)[name];
   const floating = isFloating();
-  const [pinned, setPinned] = useState(false);
+  const pinned = useAppStore((s) => s.floatPositions[name]?.pin ?? false);
   // A floating window is only as big as its widget; clamping to it would wreck the Dashboard position.
   useWidgetBoundaryClamp(name, floating ? undefined : pos, setWidgetPos);
 
@@ -62,7 +62,7 @@ function WidgetFrame({ name, title, minWidth, minHeight, fallback, titleClass, d
           <div className="flex items-center gap-2.5">
             {headerExtra}
             <button aria-label="Pin" title="Always on top" aria-pressed={pinned}
-              onClick={() => { setPinned(!pinned); setPin(name, !pinned); }}
+              onClick={() => setPin(name, !pinned)}
               className={`${windowButton} ${pinned ? (isLight ? "!text-indigo-600" : "!text-indigo-300") : ""}`}>
               <Pin size={14} strokeWidth={1.75} />
             </button>

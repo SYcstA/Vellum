@@ -3,16 +3,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../store/useAppStore";
 import { pillStyle } from "../utils/glass";
-import { close, setPin } from "./floatingActions";
 import SettingsWidget from "./SettingsWidget";
 import WidgetFrame, { isFloating } from "./WidgetFrame";
 
 const startDragging = vi.hoisted(() => vi.fn(async () => {}));
+const setAlwaysOnTop = vi.hoisted(() => vi.fn(async (_on: boolean) => {}));
 vi.mock("@tauri-apps/api/window", async (original) => ({
   ...(await original<object>()),
-  getCurrentWindow: () => ({ startDragging }),
+  getCurrentWindow: () => ({ startDragging, setAlwaysOnTop }),
 }));
-vi.mock("./floatingActions", () => ({ setPin: vi.fn(), close: vi.fn() }));
 vi.mock("@tauri-apps/plugin-autostart", () => ({ enable: vi.fn(), disable: vi.fn(), isEnabled: async () => false }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -102,16 +101,25 @@ describe("WidgetFrame in its own window", () => {
   });
 
   it("pins, unpins and closes", () => {
+    useAppStore.setState({ isToDoOpen: true, floatPositions: {} });
     render("/?w=todo");
     const pin = q("[aria-label=Pin]");
     expect(pin?.getAttribute("aria-pressed")).toBe("false");
     click(pin);
     expect(pin.getAttribute("aria-pressed")).toBe("true");
-    expect(setPin).toHaveBeenLastCalledWith("todo", true);
+    expect(setAlwaysOnTop).toHaveBeenLastCalledWith(true);
+    expect(useAppStore.getState().floatPositions.todo).toEqual({ pin: true });
     click(pin);
-    expect(setPin).toHaveBeenLastCalledWith("todo", false);
+    expect(setAlwaysOnTop).toHaveBeenLastCalledWith(false);
+    expect(useAppStore.getState().floatPositions.todo).toEqual({ pin: false });
     click(q("[aria-label=Close]"));
-    expect(close).toHaveBeenCalledWith("todo");
+    expect(useAppStore.getState().isToDoOpen).toBe(false);
+  });
+
+  it("knows it was pinned the last time", () => {
+    useAppStore.setState({ floatPositions: { todo: { pin: true } } });
+    render("/?w=todo");
+    expect(q("[aria-label=Pin]")?.getAttribute("aria-pressed")).toBe("true");
   });
 });
 

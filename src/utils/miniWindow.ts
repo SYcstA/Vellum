@@ -51,42 +51,54 @@ export function pillPosition(saved: Point | null, areas: Area[]): Point | null {
 
 let entering = false;
 
-/** Main window: swap the dashboard for the pill. `wanted` is asked again once the
- *  pill has loaded, because the session may have been stopped meanwhile. */
-export async function enterMini(wanted: () => boolean): Promise<void> {
-  if (entering) return;
+async function hideDashboard(): Promise<void> {
+  await invoke("update_tray_text", { text: "Show Dashboard" });
+  await getCurrentWindow().hide();
+}
+
+/** Main window: swap the dashboard for the pill, or whatever `hide` puts away. `wanted`
+ *  is asked again once the pill has loaded, because the session may have been stopped
+ *  meanwhile. Resolves false if the pill did not come. */
+export async function enterMini(wanted: () => boolean, hide = hideDashboard): Promise<boolean> {
+  if (entering) return false;
   entering = true;
   try {
-    await (await WebviewWindow.getByLabel(MINI))?.destroy();
+    await destroyPill();
     let shown!: (ok: boolean) => void;
     const result = new Promise<boolean>((resolve) => { shown = resolve; });
     const unlisten = await listen("mini-shown", () => shown(true));
     const pill = new WebviewWindow(MINI, {
       title: "Vellum focus", ...PILL, decorations: false, transparent: true, shadow: false,
       resizable: false, maximizable: false, minimizable: false, alwaysOnTop: true,
-      skipTaskbar: true, focus: false, visible: false, dragDropEnabled: false,
+      skipTaskbar: true, focus: false, dragDropEnabled: false,
     });
+    // Not `visible: false`: WebView2 may take many seconds to start in a hidden window (see
+    // open_widget in lib.rs), and the pill has SHOW_TIMEOUT_MS. Nothing is drawn yet.
+    void pill.once("tauri://created", () => { pill.hide().catch(() => { /* already gone */ }); });
     void pill.once("tauri://error", (e) => { console.error("Pill window failed:", e.payload); shown(false); });
     const timeout = setTimeout(() => shown(false), SHOW_TIMEOUT_MS);
     const ok = await result;
     clearTimeout(timeout);
     unlisten();
-    if (!ok || !wanted()) { await pill.destroy().catch(() => { /* never created */ }); return; }
-    await invoke("update_tray_text", { text: "Show Dashboard" });
-    await getCurrentWindow().hide();
+    if (!ok || !wanted()) { await pill.destroy().catch(() => { /* never created */ }); return false; }
+    await hide();
+    return true;
   } catch (err) {
     console.error("Mini mode failed:", err);
+    return false;
   } finally {
     entering = false;
   }
 }
+
+export const destroyPill = async (): Promise<void> => { await (await WebviewWindow.getByLabel(MINI))?.destroy(); };
 
 /** Main window: close the pill, if any. The dashboard is already on its way back. */
 export async function closePill(): Promise<void> {
   if (entering) return;
   // A focus event from just before hide() can arrive late; the pill must survive it.
   if (!(await getCurrentWindow().isVisible())) return;
-  await (await WebviewWindow.getByLabel(MINI))?.destroy();
+  await destroyPill();
 }
 
 /** Main window: bring the dashboard back. */

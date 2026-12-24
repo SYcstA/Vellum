@@ -1,0 +1,98 @@
+import { act, createElement, type ComponentType } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppStore } from "../store/useAppStore";
+import DockWindow from "./DockWindow";
+import MasterDock from "./MasterDock";
+import SettingsWidget from "./SettingsWidget";
+
+const invoke = vi.hoisted(() => vi.fn(async (_cmd: string) => null));
+vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (p: string) => p }));
+const startDragging = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@tauri-apps/api/window", async (original) => ({
+  ...(await original<object>()),
+  getCurrentWindow: () => ({ startDragging }),
+}));
+vi.mock("@tauri-apps/plugin-window-state", () => ({ saveWindowState: vi.fn(async () => {}), StateFlags: { SIZE: 1, POSITION: 2 } }));
+vi.mock("@tauri-apps/plugin-autostart", () => ({ enable: vi.fn(), disable: vi.fn(), isEnabled: async () => false }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+const render = (component: ComponentType) => act(() => root.render(createElement(component)));
+const labels = () => [...host.querySelectorAll("button")].map((b) => b.textContent);
+const button = (text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === text)!;
+const click = (text: string) => act(() => button(text).click());
+const toggleToDo = vi.fn();
+const setDisplayMode = vi.fn();
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useAppStore.setState({ toggleToDo, setDisplayMode, displayMode: "dashboard" } as never);
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe("DockWindow", () => {
+  it("has the Dashboard dock's buttons, plus the way back", () => {
+    render(MasterDock);
+    expect(labels()).toEqual(["To-Do", "Calendar", "Notes", "Log", "Focus", "Sound", "Hide", "Settings", "Quit"]);
+    render(DockWindow);
+    expect(labels()).toEqual(["To-Do", "Calendar", "Notes", "Log", "Focus", "Sound", "Hide", "Settings", "Dashboard", "Quit"]);
+    click("To-Do");
+    expect(toggleToDo).toHaveBeenCalledTimes(1);
+    click("Dashboard");
+    expect(setDisplayMode).toHaveBeenCalledWith("dashboard");
+  });
+
+  it("moves its window by the background, not by a button", () => {
+    render(DockWindow);
+    const down = (el: Element) => act(() => { el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, detail: 1 })); });
+    down(button("Notes"));
+    expect(startDragging).not.toHaveBeenCalled();
+    down(host.firstElementChild!);
+    expect(startDragging).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks to quit inside the dock, not in a full-screen modal", async () => {
+    render(DockWindow);
+    click("Quit");
+    expect(host.textContent).toBe("Quit?YesNo");
+    expect(host.querySelector(".fixed")).toBeNull();
+    expect(document.activeElement).toBe(button("Yes"));
+    click("No");
+    expect(labels()).toContain("Dashboard");
+    click("Quit");
+    act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(labels()).toContain("Dashboard");
+    expect(invoke).not.toHaveBeenCalled();
+    click("Quit");
+    await act(async () => button("Yes").click());
+    expect(invoke).toHaveBeenCalledWith("kill_app");
+  });
+});
+
+describe("Display setting", () => {
+  it("switches the mode", () => {
+    render(SettingsWidget);
+    expect(button("Dashboard").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Floating").getAttribute("aria-pressed")).toBe("false");
+    expect(host.textContent).toContain("Wallpaper");
+    expect(host.textContent).toContain("Tidy up widgets");
+    click("Floating");
+    expect(setDisplayMode).toHaveBeenCalledWith("floating");
+  });
+
+  it("drops wallpaper and tidy in Floating", () => {
+    useAppStore.setState({ displayMode: "floating" } as never);
+    render(SettingsWidget);
+    expect(button("Floating").getAttribute("aria-pressed")).toBe("true");
+    expect(host.textContent).not.toContain("Wallpaper");
+    expect(host.textContent).not.toContain("Tidy up widgets");
+  });
+});
