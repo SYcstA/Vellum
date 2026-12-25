@@ -15,7 +15,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Rust](https://img.shields.io/badge/Rust-1.0-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Zustand](https://img.shields.io/badge/Zustand-5-433E38?style=for-the-badge&logo=react&logoColor=white)](https://github.com/pmndrs/zustand)
-[![Version](https://img.shields.io/badge/version-0.4.0-6366f1?style=for-the-badge)](https://github.com/SYcstA/Vellum/releases)
+[![Version](https://img.shields.io/badge/version-0.5.0-6366f1?style=for-the-badge)](https://github.com/SYcstA/Vellum/releases)
 
 </div>
 
@@ -38,10 +38,29 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 
 ---
 
+## What's New in v0.5.0
+
+### A New Sound Player
+**Sound** is now a tall panel for the side of the screen or a flat bar for a corner. One button switches, and each keeps its own place. Under **All albums**, press an album by its name or cover to open it and a song to play it. The small boxes choose what plays by itself; an unchecked song is skipped but still plays when you press it. Star a song to add it to **Favorites**. **Ambient** and **Only while focusing** work as before.
+
+### More Free Music, Song by Song
+The free albums now hold 136 songs in 12 albums. They are still not in the installer: download or remove whole albums or single songs (a full album is about 20–68 MB) and play them offline. Downloads show their overall progress and can be cancelled or retried. On a new install, Vellum asks at the first start which songs you want. Your own folders are still under **Your music**, added with **Add folder**; nothing in them is copied, changed or deleted.
+
+### Widgets and Dock
+- **Settings → Tidy up widgets** now lays out the open widgets by importance, in the Dashboard and in Floating mode.
+- A widget you press or open comes to the front, and takes a free place if there is one. Opening a widget no longer makes it smaller, and it keeps its place at every Size and after Mini Mode.
+- The dock starts with what is used most: To-Do, Focus, Calendar, Notes, Sound. The Dashboard dock has a **Floating** button and shows icons only when narrow. In Floating mode, Pin is an icon in the dock's corner.
+- The **Activity Log** now opens from **Settings**.
+
+### Notes Fixes
+Opening another note puts an unsaved new note aside, and **Continue draft** brings it back. The note editor has the same thin scrollbar as the rest of Vellum, and scrollbars are visible in the Light theme.
+
+---
+
 ## What's New in v0.4.0
 
 ### Floating Mode
-**Settings → Display: Floating** puts every widget and the dock in a window of its own, to drag, resize and stack with your other apps. Each can be pinned to stay on top, and their places are remembered apart from the Dashboard ones. Switching modes needs no restart. Wallpaper, widget opacity and Tidy up belong to the Dashboard.
+**Settings → Display: Floating** puts every widget and the dock in a window of its own, to drag, resize and stack with your other apps. Each can be pinned to stay on top, and their places are remembered apart from the Dashboard ones. Switching modes needs no restart. Wallpaper and widget opacity belong to the Dashboard.
 
 ### Size and Fit to Screen
 **Settings → Size** scales Vellum from 0.5x to 2x. With **Fit to screen** on (the default), a window moved to another monitor keeps the same share of the screen. On the Dashboard, widgets now start centred, and **Tidy up widgets** puts them back in order.
@@ -55,7 +74,7 @@ If the PC sleeps or Vellum is closed during a session, the timer comes back paus
 While you focus, the dashboard shrinks to a small pill that stays on top of other apps. It shows the time and the task, and has buttons to pause and to bring the dashboard back. Drag it anywhere; it remembers its place. In Floating mode only the Focus window shrinks. Turn off **Shrink on Start** if you prefer to keep the dashboard open.
 
 ### Sound
-Open **Sound** from the dock. It is a tall panel for the side of the screen or a flat bar for a corner; one button switches, and each keeps its own place. **All albums** shows 12 free albums with 107 songs under **Genres**, from lounge and lo-fi to piano and Christmas. They are not in the installer: a new install asks which songs you want, and later you download or remove whole albums or single songs (about 18–44 MB per album) and play them offline. Under **Your music**, **Add folder** turns every subfolder into an album (mp3, m4a, ogg, opus, flac, wav); nothing is copied, changed or deleted. Press an album to open it and a song to play it. The small boxes choose what plays by itself; an unchecked song is skipped but still plays when you press it. Star a song to add it to **Favorites**. **Ambient** has 19 sounds, from rain, waves, birds and a cafe to a train, typing and white, pink or brown noise. Mix as many as you like, each with its own volume; some have levels, such as light, steady and heavy rain in a car. With **Only while focusing** on, sound plays during a focus session and stops for breaks and pauses. Sound credits: [CREDITS.md](src/assets/sounds/CREDITS.md).
+Open **Sound** from the dock. **Music** plays your own files: add a folder and every subfolder in it becomes an album (mp3, m4a, ogg, opus, flac, wav). Nothing is copied or changed. **Get free albums** in the album list offers free albums, from lounge and lo-fi to piano and Christmas. They are not in the installer: download the ones you want, play them offline, and remove them whenever you like. Check the albums and songs you want to hear; an unchecked song is skipped but still plays when you click it. Star a song to add it to **Favorites**, at the top of the album list. **Ambient** has 19 sounds, from rain, waves, birds and a cafe to a train, typing and white, pink or brown noise. Mix as many as you like, each with its own volume; some have levels, such as light, steady and heavy rain in a car. With **Only while focusing** on, sound plays during a focus session and stops for breaks and pauses. Sound credits: [CREDITS.md](src/assets/sounds/CREDITS.md).
 
 ### Repeating Tasks
 Give a task a **Repeat**: daily, weekdays, weekly, monthly or yearly. Check it off and the next one appears, with the same tags, linked notes and reminder distance. Missed ones never pile up, and unchecking takes the new one back. Yearly plus "Remind me on" works well for birthdays.
@@ -128,7 +147,7 @@ The Ghost Mode hotkey is no longer hardcoded to `Alt+G`. Open **Settings → Gho
 ## Core Features
 
 ### Smart Widgets
-Independently draggable, resizable widgets for **To-Do**, **Notes**, **Calendar**, **Focus**, **Sound** and an **Activity Log**. Widgets are kept on screen, even after resolution changes or monitor unplugs.
+Independently draggable, resizable widgets for **To-Do**, **Notes**, **Calendar**, **Focus**, **Sound** and an **Activity Log** (opened from Settings). Widgets are kept on screen, even after resolution changes or monitor unplugs.
 
 <div align="center">
 
@@ -160,7 +179,7 @@ Flip a single toggle in Settings to launch Vellum silently in the background on 
 
 ## Installation
 
-1. Head to the [**Releases page**](https://github.com/SYcstA/Vellum/releases) and grab the latest `Vellum_0.4.0_x64-setup.exe`.
+1. Head to the [**Releases page**](https://github.com/SYcstA/Vellum/releases) and grab the latest `Vellum_0.5.0_x64-setup.exe`.
 2. Run the installer (NSIS). Windows may warn you — see [Unsigned installer](#unsigned-installer-and-windows-warnings) below.
 3. Launch Vellum from the Start menu or pin it to the taskbar.
 
@@ -190,7 +209,7 @@ npm install
 npm run tauri dev
 
 # Build a production installer (.exe + NSIS bundle)
-# Output: src-tauri/target/release/bundle/nsis/Vellum_0.4.0_x64-setup.exe
+# Output: src-tauri/target/release/bundle/nsis/Vellum_0.5.0_x64-setup.exe
 npm run tauri build
 ```
 
@@ -228,7 +247,7 @@ All README images live in [`./docs/`](./docs/). To swap in your own screenshots,
 Vellum's own source code is under the [MIT License](LICENSE). The app you install also contains [TinyMCE](https://www.tiny.cloud/), the note editor, under the GNU General Public License (version 2 or later). The installed program as a whole is therefore distributed under the [GNU GPL version 3](licenses/GPL-3.0.txt); its complete source is this repository.
 
 - **Sounds:** 48 recordings by 42 people on freesound.org, all CC0. Every title, author, source and change is in [CREDITS.md](src/assets/sounds/CREDITS.md).
-- **Music:** the free albums are CC0 or CC BY. Every title, artist, source, licence and change is in the app: **Music**, **Free albums**, **Credits**.
+- **Music:** the free albums are CC0, CC BY or public domain. Every title, artist, source, licence and change is in the app: **Sound**, **All albums**, **Credits**.
 - **Software:** the libraries Vellum is built with, and their licence texts, are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 
 ---
