@@ -151,11 +151,19 @@ pub fn run() {
             app.manage(Floating(AtomicBool::new(false)));
             app.manage(ReminderLaunch(std::env::args().any(|a| a == "--reminder")));
             app.manage(ReminderExitCancelled(AtomicBool::new(false)));
+            // The page ends a reminder run itself (reminder_exit); this is for when it can't.
+            if reminder_only(app.handle()) {
+                let app = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(300));
+                    reminder_exit(app);
+                });
+            }
 
             // Turned on before v0.4: write the entry again, now with AUTOSTART. Not in
-            // debug builds, they would point the user's sign-in at a test copy.
+            // debug builds or test copies, they would point the user's sign-in at themselves.
             #[cfg(not(debug_assertions))]
-            {
+            if owns_windows_entries(&app.config().identifier) {
                 use tauri_plugin_autostart::ManagerExt;
                 let autostart = app.autolaunch();
                 if autostart.is_enabled().unwrap_or(false) {
@@ -659,6 +667,12 @@ fn launched_at_sign_in() -> bool {
     std::env::args().any(|a| a == AUTOSTART)
 }
 
+/// The sign-in entry and the scheduled task go by name, not by identifier: a test copy
+/// built with another identifier must leave the installed app's alone.
+fn owns_windows_entries(identifier: &str) -> bool {
+    identifier == "com.osvaldo.vellum"
+}
+
 const REMINDER_TASK: &str = "Vellum Daily Reminder";
 
 /// "HH:mm" with a valid 24-hour clock value; guards everything written into the task XML.
@@ -671,14 +685,33 @@ fn valid_hhmm(t: &str) -> bool {
         && t[3..].parse::<u8>().is_ok_and(|m| m < 60)
 }
 
+/// No time limit: a Vellum opened during the reminder run stays in that process, and
+/// Windows would end it. `run` ends a reminder run that hangs.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn reminder_task_xml(exe: &str, time: &str) -> String {
+    let exe = exe
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers><CalendarTrigger><StartBoundary>2026-01-01T{time}:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>
+  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>
+  <Actions Context="Author"><Exec><Command>{exe}</Command><Arguments>--reminder</Arguments></Exec></Actions>
+</Task>"#
+    )
+}
+
 /// Create/replace (enabled) or delete (disabled) a per-user Windows scheduled
 /// task that starts Vellum with `--reminder` every day at `time`, so the toast
 /// appears even after the app was quit. Runs on battery and catches up if the PC
 /// was off at that time. Installed (release) builds only: a dev exe path would
 /// be wrong.
 #[tauri::command]
-fn set_reminder_task(enabled: bool, time: String) -> Result<(), String> {
-    if cfg!(debug_assertions) {
+fn set_reminder_task(app: tauri::AppHandle, enabled: bool, time: String) -> Result<(), String> {
+    if cfg!(debug_assertions) || !owns_windows_entries(&app.config().identifier) {
         return Err("Only available in the installed app.".into());
     }
     #[cfg(not(windows))]
@@ -707,20 +740,7 @@ fn set_reminder_task(enabled: bool, time: String) -> Result<(), String> {
             return Err(format!("invalid time '{time}'"));
         }
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let exe = exe
-            .to_string_lossy()
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;");
-        let xml = format!(
-            r#"<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <Triggers><CalendarTrigger><StartBoundary>2026-01-01T{time}:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>
-  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT5M</ExecutionTimeLimit></Settings>
-  <Actions Context="Author"><Exec><Command>{exe}</Command><Arguments>--reminder</Arguments></Exec></Actions>
-</Task>"#
-        );
+        let xml = reminder_task_xml(&exe.to_string_lossy(), &time);
         // schtasks wants UTF-16 LE with a BOM.
         let mut bytes: Vec<u8> = vec![0xFF, 0xFE];
         for u in xml.encode_utf16() {
@@ -872,6 +892,24 @@ async fn list_audio(folder: String) -> Result<Vec<Album>, String> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn reminder_task_has_no_time_limit() {
+        let xml = reminder_task_xml(r"C:\A & B\vellum.exe", "09:30");
+        assert!(xml.contains(r"<Command>C:\A &amp; B\vellum.exe</Command>"));
+        assert!(xml.contains("T09:30:00</StartBoundary>"));
+        // Windows would end a Vellum the user opened during the reminder run.
+        assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
+    }
+
+    #[test]
+    fn a_test_copy_leaves_the_windows_entries_alone() {
+        assert!(owns_windows_entries("com.osvaldo.vellum"));
+        assert!(!owns_windows_entries("com.vellum.floattest"));
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert!(owns_windows_entries(conf["identifier"].as_str().unwrap()));
+    }
 
     /// A folder of its own per test, removed again on drop.
     pub(crate) struct TempDir(pub(crate) PathBuf);
