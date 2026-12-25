@@ -107,6 +107,11 @@ afterEach(() => { act(() => root.unmount()); host.remove(); });
 describe("what stands in the user's own songs", () => {
   const one = "D:\\Mine\\Song one.m4a", two = "D:\\Mine\\Song two.m4a", alpha = M + "Alpha\\Alpha 1.m4a";
   const tags = { [one]: { title: "海", artist: "Someone", picture: false }, [two]: { title: null, artist: null, picture: true }, [alpha]: { title: "Other", artist: "Else", picture: true } };
+  /** Read before Vellum knew that the album is a free one. */
+  const freeOnesRead = async () => {
+    const { useTagStore } = await import("../../store/useTagStore");
+    act(() => useTagStore.setState((s) => ({ songs: { ...s.songs, [alpha]: { ...tags[alpha], of: "" } } })));
+  };
   /** The pictures on screen, the player's first. */
   const pictures = () => [...host.querySelectorAll("img")].map((i) => i.getAttribute("src"));
   const inTile = (name: string) => tile(name).querySelector("img")?.getAttribute("src");
@@ -118,6 +123,7 @@ describe("what stands in the user's own songs", () => {
     expect(find("海Someone")!.getAttribute("aria-current")).toBe("true");
     expect(find("Song two")).toBeDefined();
     expect(find("Include Song two")).toMatchObject({ checked: false });
+    await freeOnesRead();
     await press("All albums");
     await press(/^Favorites, /);
     expect([find("海Someone"), find("Alpha 1Someone"), find("OtherElse")].map((e) => e !== undefined)).toEqual([true, true, false]);
@@ -131,6 +137,7 @@ describe("what stands in the user's own songs", () => {
     expect(pictures()).toEqual([`blob:${two}`, `blob:${two}`]);
     await press("All albums");
     expect([inTile("Mine"), inTile("Alpha"), inTile("Favorites")]).toEqual([`blob:${two}`, undefined, undefined]);
+    await freeOnesRead();
     await press(/^Alpha, /);
     await press("Alpha 1Someone");
     expect(pictures()).toEqual([]);

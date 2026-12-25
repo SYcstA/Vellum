@@ -44,7 +44,7 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 **Sound** is now a tall panel for the side of the screen or a flat bar for a corner. One button switches, and each keeps its own place. Under **All albums**, press an album by its name or cover to open it and a song to play it. The small boxes choose what plays by itself; an unchecked song is skipped but still plays when you press it. Star a song to add it to **Favorites**. **Ambient** and **Only while focusing** work as before.
 
 ### More Free Music, Song by Song
-The free albums now hold 136 songs in 12 albums. They are still not in the installer: download or remove whole albums or single songs (a full album is about 20–68 MB) and play them offline. Downloads show their overall progress and can be cancelled or retried. On a new install, Vellum asks at the first start which songs you want. Your own folders are still under **Your music**, added with **Add folder**; nothing in them is copied, changed or deleted.
+The free albums now hold 136 songs in 12 albums. They are still not in the installer: download or remove whole albums or single songs (a full album is about 20–68 MB) and play them offline. Downloads show their overall progress and can be cancelled or retried. On a new install, Vellum asks at the first start which songs you want. Your own folders are still under **Your music**, added with **Add folder**; nothing in them is copied, changed or deleted. They show the cover, title and artist stored inside the songs, and pressing the cover inside an album lets you choose another image.
 
 ### Widgets and Dock
 - **Settings → Tidy up widgets** now lays out the open widgets by importance, in the Dashboard and in Floating mode.
