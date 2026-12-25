@@ -13,6 +13,8 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 mod albums;
+mod music;
+mod tags;
 
 struct ToggleMenuItem(Mutex<MenuItem<Wry>>);
 struct GhostMenuItem(Mutex<MenuItem<Wry>>);
@@ -144,6 +146,7 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&toggle_item, &ghost_item, &quit_item])?;
 
             albums::remove_leftovers(app.handle());
+            app.manage(music::Music::default());
 
             app.manage(ToggleMenuItem(Mutex::new(toggle_item.clone())));
             app.manage(GhostMenuItem(Mutex::new(ghost_item.clone())));
@@ -289,7 +292,12 @@ pub fn run() {
             albums::download_song,
             albums::cancel_download,
             albums::remove_songs,
-            albums::album_folder
+            albums::album_folder,
+            music::song_tags,
+            music::song_picture,
+            music::image_file,
+            music::album_cover,
+            music::set_album_cover
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -779,6 +787,7 @@ struct Track {
     name: String,
     path: String,
     bytes: u64,
+    modified: u64,
 }
 
 /// Case-insensitive, with runs of digits compared as numbers ("2 x" before "10 x").
@@ -823,6 +832,12 @@ fn is_hidden(entry: &std::fs::DirEntry) -> bool {
     entry.file_name().to_string_lossy().starts_with('.')
 }
 
+fn is_audio(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| AUDIO_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)))
+}
+
 /// The visible audio files and subfolders of `dir`. `file_type` does not follow
 /// links, so symlinks and junctions are neither.
 fn read_folder(dir: &Path) -> std::io::Result<(Vec<Track>, Vec<std::path::PathBuf>)> {
@@ -837,19 +852,16 @@ fn read_folder(dir: &Path) -> std::io::Result<(Vec<Track>, Vec<std::path::PathBu
         let path = entry.path();
         if kind.is_dir() {
             folders.push(path);
-        } else if kind.is_file()
-            && path
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| AUDIO_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)))
-        {
+        } else if kind.is_file() && is_audio(&path) {
             if let (Some(name), Some(path)) =
                 (path.file_stem().and_then(|n| n.to_str()), path.to_str())
             {
+                let file = entry.metadata().ok();
                 tracks.push(Track {
                     name: name.into(),
                     path: path.into(),
-                    bytes: entry.metadata().map_or(0, |m| m.len()),
+                    bytes: file.as_ref().map_or(0, |m| m.len()),
+                    modified: file.as_ref().map_or(0, music::modified),
                 });
             }
         }
@@ -887,10 +899,15 @@ fn scan_audio(folder: &Path) -> Result<Vec<Album>, String> {
 
 /// Async so that walking a big folder never blocks the UI thread.
 #[tauri::command]
-async fn list_audio(folder: String) -> Result<Vec<Album>, String> {
-    tauri::async_runtime::spawn_blocking(move || scan_audio(Path::new(&folder)))
-        .await
-        .map_err(|e| e.to_string())?
+async fn list_audio(app: tauri::AppHandle, folder: String) -> Result<Vec<Album>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let albums = scan_audio(Path::new(&folder))?;
+        let folders = albums.iter().map(|a| a.path.as_str().into());
+        app.state::<music::Music>().list(folders);
+        Ok(albums)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -917,10 +934,14 @@ mod tests {
     }
 
     #[test]
-    fn songs_come_with_their_size() {
+    fn songs_come_with_their_size_and_time() {
         let dir = TempDir::new("bytes");
-        std::fs::write(dir.0.join("a.mp3"), b"12345").unwrap();
-        assert_eq!(scan_audio(&dir.0).unwrap()[0].tracks[0].bytes, 5);
+        let file = std::fs::File::create(dir.0.join("a.mp3")).unwrap();
+        file.set_len(5).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + Duration::from_millis(1_700_000_000_123))
+            .unwrap();
+        let song = &scan_audio(&dir.0).unwrap()[0].tracks[0];
+        assert_eq!((song.bytes, song.modified), (5, 1_700_000_000_123));
     }
 
     /// A folder of its own per test, removed again on drop.
