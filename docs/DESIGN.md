@@ -82,7 +82,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Checkbox.** `Box`, for everything that gets ticked, a finished task included. Quiet in a list, `strong` where choosing is what the screen is for. Give it a label or `aria-label`.
 
-**Switch.** `Switch` for on and off: the name on the left, the switch on the right, over the full width. Never a button that turns green.
+**Switch.** `Switch` for on and off: the name on the left, the switch on the right, over the full width. `row` where it is one of the rows of a window (Settings, Focus): 12 px, and the name stays readable when it is off. Never a button that turns green.
 
 **Tabs.** `Tabs` for one of 2 to 6 short choices, with effect at once: views, and settings such as Display, Size, Theme. More or longer choices: `Select`. In a header they are as wide as their words (`!auto-cols-auto`), so the title fits at the least width.
 
@@ -90,11 +90,15 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Select.** `Select`: `field` in forms, `small` in rows, `bare` as a title (month, year).
 
+**Numbers.** `NUMBER` for a field of two or three digits in a row (minutes, hours, days).
+
 **Slider.** `Slider`; add `level` where it is not the main thing of the window.
 
-**Heading of a group.** `HEADING`, as an `h3`. Something that belongs to the whole group stands on the right in the same line.
+**Heading of a group.** `HEADING`, as an `h3`. Something that belongs to the whole group stands on the right in the same line: its value, or its one or two `SMALL` buttons. In a window full of settings that line is often the whole group.
 
 **Rows.** Checkbox or icon, then text (one line 13 or 12 px, second line 11 px at 60%), then what can be done, 24 px each. The current one `bg-white/10` and `text-indigo-200`, 500; hover `bg-white/5`; `rounded-lg`, 8 px beyond the text on both sides (`-mx-2 px-2`). No background of their own at rest. Actions show on hover and on `focus-within`, and always where there is no hover: `opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100`. What tells something (a star, a link count) is always there. A finished or left-out row goes to 60%.
+
+**Log.** One quiet heading per day, then the text with its time on the right and the kind below it. Only done (emerald) and deleted (red) have a colour.
 
 **Tags.** `TAG` with a tint: tag `text-indigo-300 bg-indigo-500/15`, date `text-white/60 bg-white/5`, due `amber`, overdue `red`, done `emerald`. One that takes a click is 24 px high.
 
@@ -103,6 +107,8 @@ Themes differ in surface and ink, never in layout, size or wording.
 **Dialog.** `Dialog`, or `ConfirmModal` for a question. 380 px wide, title, content, buttons at the bottom right with the filled one last. Never a dialog in a dialog, except the question before deleting.
 
 **Dropdown.** `POPUP` with `useSheet()`, placed by `usePlacedPopup`; rows are `choice(chosen)`, 4 px from the edge.
+
+**Wide windows.** Controls do not stretch with the window: Focus stops at 320 px, Settings at 448 px.
 
 **Scrolling.** `fade-end` on a list that runs to a fixed edge or to the end of the window: its last 16 px fade out instead of being cut.
 

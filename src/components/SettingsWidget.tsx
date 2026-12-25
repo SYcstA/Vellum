@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -7,7 +7,7 @@ import { sendReminder } from "../utils/reminderToast";
 import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
 import { useTagStore } from "../store/useTagStore";
-import { X, Check, ScrollText, Trash2 } from "lucide-react";
+import { X, Trash2 } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 import { parseTimePart } from "../utils/timePart";
 import { exportBackup, pickBackup, importBackup } from "../store/backupIO";
@@ -16,8 +16,24 @@ import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT
 import { tidyFloating } from "../utils/floatWindows";
 import { tidyDashboard } from "../utils/widgets";
 import { SIZES } from "../utils/zoom";
-import { IconButton } from "./ui";
+import { HEADING, IconButton, NUMBER, percent, PLAIN, QUIET, Slider, SMALL, SOFT, SOFT_DANGER, Switch, Tabs } from "./ui";
 import WidgetFrame, { isFloating } from "./WidgetFrame";
+
+/** `aside` is what the whole group is about: its value, or its one or two buttons. */
+function Group({ name, aside, children }: { name: string; aside?: ReactNode; children?: ReactNode }) {
+  return (
+    <section>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className={HEADING}>{name}</h3>
+        {aside && <div className="shrink-0 -my-1 flex items-center gap-1.5">{aside}</div>}
+      </div>
+      {children && <div className="mt-2 space-y-1.5">{children}</div>}
+    </section>
+  );
+}
+
+const NOTE = "text-[11px] leading-snug text-white/60 break-words";
+const ERROR = "text-[11px] leading-snug text-red-300 break-words";
 
 /**
  * One row of the Shortcuts list: label + where it works, a click-to-rebind key
@@ -25,9 +41,9 @@ import WidgetFrame, { isFloating } from "./WidgetFrame";
  * throws if it can't (taken by another app, duplicate, ...); the old one then
  * stays in force.
  */
-function ShortcutRow({ label, hint, value, defaultValue, apply, isLight }: {
+function ShortcutRow({ label, hint, value, defaultValue, apply }: {
   label: string; hint: string; value: string; defaultValue: string;
-  apply: (acc: string) => Promise<void>; isLight: boolean;
+  apply: (acc: string) => Promise<void>;
 }) {
   const [capturing, setCapturing] = useState(false);
   const [error, setError] = useState("");
@@ -56,29 +72,28 @@ function ShortcutRow({ label, hint, value, defaultValue, apply, isLight }: {
     if (r.acc) await save(r.acc);
   };
 
-  const sub = isLight ? "text-gray-400" : "text-white/30";
-  const small = `text-[10px] font-medium transition-colors px-2 py-1.5 rounded-lg border ${isLight ? "bg-gray-100 text-gray-500 border-gray-300 hover:text-gray-800" : "bg-white/5 text-white/50 border-white/10 hover:text-white/90 hover:border-white/30"}`;
+  const keys = capturing ? preview || "Press keys…" : describeShortcut(value);
   return (
     <div>
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <div className="flex-1 min-w-0">
-          <p className={`text-xs ${isLight ? "text-gray-700" : "text-white/80"}`}>{label}</p>
-          <p className={`text-[10px] ${sub}`}>{hint}</p>
+          <p className="text-xs text-white/90">{label}</p>
+          <p className="text-[11px] leading-snug text-white/60">{hint}</p>
         </div>
+        {!capturing && value !== defaultValue && (
+          <button onClick={() => save(defaultValue)} title={`Reset to ${describeShortcut(defaultValue)}`} aria-label={`Reset ${label}`} className={`${PLAIN} ${SMALL} !px-2 shrink-0`}>Reset</button>
+        )}
         <button
           onKeyDown={capturing ? capture : undefined}
           onClick={() => { setCapturing(true); setError(""); setPreview(""); }}
           onBlur={() => { setCapturing(false); setPreview(""); }}
-          title="Click, then press the new combo (Esc to cancel)"
-          className={`min-w-24 text-xs font-medium transition-colors px-2 py-1.5 rounded-lg border ${capturing ? "bg-indigo-500/30 text-indigo-200 border-indigo-400/60" : `${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}`}
+          title="Click, then press the new combo (Esc to cancel)" aria-label={`${label}: ${keys}`}
+          className={`${capturing ? `${SOFT} border border-indigo-400` : QUIET} ${SMALL} shrink-0 min-w-24 tabular-nums`}
         >
-          <span className="font-mono">{capturing ? (preview || "Press keys…") : describeShortcut(value)}</span>
+          {keys}
         </button>
-        {!capturing && value !== defaultValue && (
-          <button onClick={() => save(defaultValue)} title={`Reset to ${describeShortcut(defaultValue)}`} className={small}>Reset</button>
-        )}
       </div>
-      {error && <p className="text-[10px] text-red-400 mt-1">{error}</p>}
+      {error && <p role="alert" className={`mt-1 ${ERROR}`}>{error}</p>}
     </div>
   );
 }
@@ -88,8 +103,8 @@ function ShortcutRow({ label, hint, value, defaultValue, apply, isLight }: {
  * Windows locale (12 h), so this is two small number boxes. Commits on blur or
  * Enter; anything invalid snaps back to the saved value.
  */
-function TimePartInput({ value, max, label, disabled, onCommit, cls }: {
-  value: string; max: number; label: string; disabled: boolean; onCommit: (v: string) => void; cls: string;
+function TimePartInput({ value, max, label, disabled, onCommit }: {
+  value: string; max: number; label: string; disabled: boolean; onCommit: (v: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -105,21 +120,20 @@ function TimePartInput({ value, max, label, disabled, onCommit, cls }: {
       onBlur={commit}
       onFocus={(e) => e.currentTarget.select()}
       onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-      className={`${cls} w-9 text-center`}
+      className={NUMBER}
     />
   );
 }
 
-function TimeSelect24({ value, disabled, onChange, isLight }: {
-  value: string; disabled: boolean; onChange: (hhmm: string) => void; isLight: boolean;
+function TimeSelect24({ value, disabled, onChange }: {
+  value: string; disabled: boolean; onChange: (hhmm: string) => void;
 }) {
   const [h, m] = value.split(":");
-  const cls = `text-xs font-mono px-1 py-2 rounded-lg border outline-none disabled:opacity-40 ${isLight ? "bg-gray-100 text-gray-700 border-gray-300" : "bg-white/5 text-white/80 border-white/10"}`;
   return (
     <div className="flex items-center gap-1" title="Reminder time, 24-hour. Type the hour and minute.">
-      <TimePartInput value={h} max={23} label="Hour" disabled={disabled} onCommit={(v) => onChange(`${v}:${m}`)} cls={cls} />
-      <span className={isLight ? "text-gray-500" : "text-white/40"}>:</span>
-      <TimePartInput value={m} max={59} label="Minute" disabled={disabled} onCommit={(v) => onChange(`${h}:${v}`)} cls={cls} />
+      <TimePartInput value={h} max={23} label="Hour" disabled={disabled} onCommit={(v) => onChange(`${v}:${m}`)} />
+      <span className="text-white/60">:</span>
+      <TimePartInput value={m} max={59} label="Minute" disabled={disabled} onCommit={(v) => onChange(`${h}:${v}`)} />
     </div>
   );
 }
@@ -305,176 +319,89 @@ function SettingsWidget() {
     toggleSettings();
   };
 
-  const isLight = widgetThemeColor === "light";
-  const textPrimary = isLight ? "text-gray-900" : "text-white/90";
-  const textSecondary = isLight ? "text-gray-500" : "text-white/50";
   // Wallpaper, tidying and see-through widgets belong to the Dashboard.
   const inFloating = displayMode === "floating" || isFloating();
-  const choice = (on: boolean) => `flex-1 text-xs font-medium transition-colors px-2 py-1.5 rounded-lg border ${on ? "bg-indigo-500/30 text-indigo-200 border-indigo-400/40" : `${isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10"} hover:border-white/30`}`;
-
   return (
     <>
       <WidgetFrame name="settings" title="Settings" minWidth={280} minHeight={260} fallback={{ x: 50, y: 480, width: 320, height: 300 }}
         // A floating window already has its own Close button.
         headerExtra={!isFloating() && <IconButton icon={X} name="Close" small onClick={toggleSettings} />}>
-          <div className="flex-1 p-4 space-y-4 overflow-y-auto">
-            {/* Display mode */}
-            <div>
-              <p className={`text-xs ${textSecondary} mb-2`}>Display</p>
-              <div className="flex gap-1" role="group" aria-label="Display">
-                {(["dashboard", "floating"] as const).map((mode) => (
-                  <button key={mode} aria-pressed={displayMode === mode} onClick={() => setDisplayMode(mode)}
-                    className={`${choice(displayMode === mode)} outline-none focus-visible:ring-2 focus-visible:ring-indigo-400`}>
-                    {mode === "dashboard" ? "Dashboard" : "Floating"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {/* Size */}
-            <div>
-              <p className={`text-xs ${textSecondary} mb-2`}>Size</p>
-              <div className="flex gap-1" role="group" aria-label="Size">
-                {SIZES.map((size) => (
-                  <button key={size} aria-pressed={uiSize === size} onClick={() => setUiSize(size)}
-                    className={`${choice(uiSize === size)} !px-0 outline-none focus-visible:ring-2 focus-visible:ring-indigo-400`}>
-                    {size}x
-                  </button>
-                ))}
-              </div>
-              <button role="switch" aria-checked={fitToScreen} onClick={() => setFitToScreen(!fitToScreen)} title="Keep the same share of the screen on another monitor"
-                className={`mt-1.5 w-full flex items-center justify-center gap-1.5 text-xs font-medium transition-colors px-3 py-2 rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${fitToScreen ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10 hover:border-white/30"}`}>
-                {fitToScreen && <Check size={13} strokeWidth={2.5} />}Fit to screen
-              </button>
-            </div>
-            {/* Widget Theme */}
-            <div>
-              <p className={`text-xs ${textSecondary} mb-2`}>Widget Theme</p>
-              <div className="flex gap-1">
-                {(["dark", "light", "pure-black"] as const).map((c) => (
-                  <button key={c} onClick={() => setWidgetThemeColor(c)}
-                    className={choice(widgetThemeColor === c)}>
-                    {c === "dark" ? "Glass" : c === "light" ? "Light" : "Pure Black"}
-                  </button>
-                ))}
-              </div>
-              <button onClick={handleTidy} className={`mt-1.5 w-full text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
-                Tidy up widgets
-              </button>
-            </div>
-            {/* Widget Opacity */}
-            {!inFloating && (
-              <div>
-                <p className={`text-xs ${textSecondary} mb-2`}>Widget Opacity</p>
-                <input type="range" min={0.1} max={1.0} step={0.05} value={widgetOpacity} onChange={(e) => setWidgetOpacity(Number(e.target.value))} className="w-full accent-indigo-500" title="Adjust widget opacity" />
-                <div className="flex justify-between text-[10px] mt-0.5"><span className={isLight ? "text-gray-400" : "text-white/30"}>Transparent</span><span className={`font-mono ${textPrimary}`}>{Math.round(widgetOpacity * 100)}%</span><span className={isLight ? "text-gray-400" : "text-white/30"}>Solid</span></div>
-              </div>
-            )}
-            {/* Wallpaper */}
-            {!inFloating && (
-              <div>
-                <p className={`text-xs ${textSecondary} mb-2`}>Wallpaper</p>
-                <div className="flex gap-1.5">
-                  <button onClick={handleBrowseWallpaper} className={`flex-1 text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
-                    {wallpaperPath ? "Change Image…" : "Choose Image…"}
-                  </button>
-                  {wallpaperPath && (
-                    <button onClick={() => setWallpaperPath(null)} title="Remove custom wallpaper" className={`text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-500 border-gray-300 hover:text-gray-800" : "bg-white/5 text-white/50 border-white/10 hover:text-white/90 hover:border-white/30"}`}>
-                      Reset
-                    </button>
-                  )}
+          <div className="flex-1 overflow-y-auto pl-4 pr-2 pt-3 pb-4 [scrollbar-gutter:stable] fade-end">
+            <div className="max-w-md space-y-4">
+              <Group name="Display">
+                <Tabs label="Display" value={displayMode} onChange={setDisplayMode} options={[["dashboard", "Dashboard"], ["floating", "Floating"]]} />
+              </Group>
+              <Group name="Size">
+                <Tabs label="Size" className="[&>button]:!px-0" value={uiSize} onChange={setUiSize} options={SIZES.map((size) => [size, `${size}x`] as const)} />
+                <Switch on={fitToScreen} onChange={setFitToScreen} title="Keep the same share of the screen on another monitor" row>Fit to screen</Switch>
+              </Group>
+              <Group name="Widget Theme">
+                <Tabs label="Widget Theme" className="[&>button]:!px-1" value={widgetThemeColor} onChange={setWidgetThemeColor} options={[["dark", "Glass"], ["light", "Light"], ["pure-black", "Pure Black"]]} />
+                <button onClick={handleTidy} className={`${QUIET} ${SMALL}`}>Tidy up widgets</button>
+              </Group>
+              {!inFloating && (
+                <Group name="Widget Opacity" aside={<span className="text-xs tabular-nums text-white/80">{percent(widgetOpacity)}</span>}>
+                  <Slider min={0.1} max={1} step={0.05} value={widgetOpacity} onChange={(e) => setWidgetOpacity(Number(e.target.value))} className="level block w-full" aria-label="Widget opacity" title="Adjust widget opacity" />
+                  <div className="!mt-0.5 flex justify-between text-[11px] text-white/60"><span>Transparent</span><span>Solid</span></div>
+                </Group>
+              )}
+              {!inFloating && (
+                <Group name="Wallpaper" aside={
+                  <>
+                    <button onClick={handleBrowseWallpaper} className={`${QUIET} ${SMALL}`}>{wallpaperPath ? "Change Image…" : "Choose Image…"}</button>
+                    {wallpaperPath && <button onClick={() => setWallpaperPath(null)} title="Remove custom wallpaper" className={`${PLAIN} ${SMALL} !px-2`}>Reset</button>}
+                  </>
+                }>
+                  {wallpaperPath && <p className="text-[11px] text-white/60 truncate" title={wallpaperPath}>{wallpaperPath}</p>}
+                </Group>
+              )}
+              <Group name="Startup">
+                <Switch on={autoStartEnabled} onChange={handleToggleAutoStart} row>Launch on System Startup</Switch>
+              </Group>
+              <Group name="Shortcuts">
+                <div className="space-y-2.5">
+                  <ShortcutRow label="Ghost Mode" hint="Anywhere · click-through on/off" value={ghostShortcut} defaultValue={DEFAULT_GHOST_SHORTCUT} apply={applyGhost} />
+                  <ShortcutRow label="New note" hint="While Notes is open" value={noteNewKey} defaultValue={DEFAULT_NOTE_NEW_KEY} apply={(acc) => applyNoteKey(acc, noteSearchKey, setNoteNewKey, "Search notes")} />
+                  <ShortcutRow label="Search notes" hint="While Notes is open" value={noteSearchKey} defaultValue={DEFAULT_NOTE_SEARCH_KEY} apply={(acc) => applyNoteKey(acc, noteNewKey, setNoteSearchKey, "New note")} />
                 </div>
-                {wallpaperPath && (
-                  <p className={`text-[10px] mt-1.5 truncate ${isLight ? "text-gray-400" : "text-white/30"}`} title={wallpaperPath}>{wallpaperPath}</p>
+                <p className={NOTE}>Click a key box, then press the new combo. Esc cancels.</p>
+              </Group>
+              <Group name="Deadline Reminder" aside={<TimeSelect24 value={reminderTime} disabled={!remindersEnabled} onChange={setReminderTime} />}>
+                <Switch on={remindersEnabled} onChange={handleToggleReminders} row>Daily summary</Switch>
+                {remindersEnabled && (
+                  <>
+                    <div className="flex items-center justify-between gap-2 text-xs text-white/90">
+                      Also include tasks due within
+                      <div className="shrink-0 flex items-center gap-1.5">
+                        <TimePartInput value={String(reminderLeadDays).padStart(2, "0")} max={30} label="Days ahead" disabled={false} onCommit={(v) => setReminderLeadDays(Number(v))} />
+                        days
+                      </div>
+                    </div>
+                    <Switch on={reminderWhenClosed} onChange={handleToggleWhenClosed} row>Also remind when Vellum is closed</Switch>
+                    <Switch on={reminderSoundInDnd} onChange={setReminderSoundInDnd} row>Play sound in Do Not Disturb</Switch>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={NOTE}>Last notification: {lastSent ?? "none yet"}</span>
+                      <button onClick={handleTestNotification} className={`${QUIET} ${SMALL}`}>Send test</button>
+                    </div>
+                    {lastCheck && <p className={NOTE}>Last check: {lastCheck}</p>}
+                  </>
                 )}
-              </div>
-            )}
-            {/* Autostart */}
-            <div>
-              <p className={`text-xs ${textSecondary} mb-2`}>Startup</p>
-              <button onClick={handleToggleAutoStart} className={`w-full flex items-center justify-center gap-1.5 text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${autoStartEnabled ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : `${isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10 hover:border-white/30"}`}`}>
-                {autoStartEnabled && <Check size={13} strokeWidth={2.5} />}Launch on System Startup
-              </button>
-            </div>
-            {/* Shortcuts */}
-            <div>
-              <p className={`text-xs ${textSecondary} mb-2`}>Shortcuts</p>
-              <div className="space-y-2.5">
-                <ShortcutRow label="Ghost Mode" hint="Anywhere · click-through on/off" value={ghostShortcut} defaultValue={DEFAULT_GHOST_SHORTCUT} apply={applyGhost} isLight={isLight} />
-                <ShortcutRow label="New note" hint="While Notes is open" value={noteNewKey} defaultValue={DEFAULT_NOTE_NEW_KEY} apply={(acc) => applyNoteKey(acc, noteSearchKey, setNoteNewKey, "Search notes")} isLight={isLight} />
-                <ShortcutRow label="Search notes" hint="While Notes is open" value={noteSearchKey} defaultValue={DEFAULT_NOTE_SEARCH_KEY} apply={(acc) => applyNoteKey(acc, noteNewKey, setNoteSearchKey, "New note")} isLight={isLight} />
-              </div>
-              <p className={`text-[10px] mt-1 ${isLight ? "text-gray-400" : "text-white/30"}`}>Click a key box, then press the new combo. Esc cancels.</p>
-            </div>
-            {/* Deadline reminders */}
-            <div>
-              <p className={`text-xs ${textSecondary} mb-2`}>Deadline Reminder</p>
-              <div className="flex gap-1.5">
-                <button onClick={handleToggleReminders} className={`flex-1 flex items-center justify-center gap-1.5 text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${remindersEnabled ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : `${isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10 hover:border-white/30"}`}`}>
-                  {remindersEnabled && <Check size={13} strokeWidth={2.5} />}Daily summary
-                </button>
-                <TimeSelect24 value={reminderTime} disabled={!remindersEnabled} onChange={setReminderTime} isLight={isLight} />
-              </div>
-              {remindersEnabled && (
-                <div className="mt-1.5 flex items-center justify-between gap-2">
-                  <span className={`text-[11px] ${isLight ? "text-gray-600" : "text-white/60"}`}>Also include tasks due within</span>
-                  <div className="flex items-center gap-1">
-                    <TimePartInput value={String(reminderLeadDays).padStart(2, "0")} max={30} label="Days ahead" disabled={false}
-                      onCommit={(v) => setReminderLeadDays(Number(v))}
-                      cls={`text-xs font-mono px-1 py-1.5 rounded-lg border outline-none ${isLight ? "bg-gray-100 text-gray-700 border-gray-300" : "bg-white/5 text-white/80 border-white/10"}`} />
-                    <span className={`text-[11px] ${isLight ? "text-gray-600" : "text-white/60"}`}>days</span>
-                  </div>
-                </div>
-              )}
-              {remindersEnabled && (
-                <button onClick={handleToggleWhenClosed} className={`mt-1.5 w-full flex items-center justify-center gap-1.5 text-xs font-medium transition-colors px-3 py-1.5 rounded-lg border ${reminderWhenClosed ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : `${isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10 hover:border-white/30"}`}`}>
-                  {reminderWhenClosed && <Check size={13} strokeWidth={2.5} />}Also remind when Vellum is closed
-                </button>
-              )}
-              {remindersEnabled && (
-                <button role="switch" aria-checked={reminderSoundInDnd} onClick={() => setReminderSoundInDnd(!reminderSoundInDnd)}
-                  className={`mt-1.5 w-full flex items-center justify-center gap-1.5 text-xs font-medium transition-colors px-3 py-1.5 rounded-lg border ${reminderSoundInDnd ? "text-emerald-300 bg-emerald-500/20 border-emerald-500/30" : isLight ? "bg-gray-100 text-gray-600 border-gray-300" : "bg-white/5 text-white/60 border-white/10 hover:border-white/30"}`}>
-                  {reminderSoundInDnd && <Check size={13} strokeWidth={2.5} />}Play sound in Do Not Disturb
-                </button>
-              )}
-              {remindersEnabled && (
-                <div className="mt-1.5 flex items-center justify-between gap-2">
-                  <span className={`text-[10px] ${isLight ? "text-gray-400" : "text-white/30"}`}>
-                    Last notification: {lastSent ?? "none yet"}
-                  </span>
-                  <button onClick={handleTestNotification} className={`text-[10px] font-medium px-2 py-1 rounded-lg border transition-colors ${isLight ? "bg-gray-100 text-gray-600 border-gray-300 hover:text-gray-800" : "bg-white/5 text-white/60 border-white/10 hover:text-white/90 hover:border-white/30"}`}>Send test</button>
-                </div>
-              )}
-              {remindersEnabled && lastCheck && (
-                <p className={`text-[10px] mt-1 break-words ${isLight ? "text-gray-400" : "text-white/30"}`}>Last check: {lastCheck}</p>
-              )}
-              {reminderInfo && <p className={`text-[10px] mt-1 ${isLight ? "text-gray-500" : "text-white/50"}`}>{reminderInfo}</p>}
-              <p className={`text-[10px] mt-1 ${isLight ? "text-gray-400" : "text-white/30"}`}>
-                Time is 24-hour: hour on the left, minute on the right. One toast a day for tasks due or past due. {reminderWhenClosed ? "A Windows scheduled task wakes Vellum in the background at that time, even after Quit." : "Works while Vellum is running (the tray counts)."}
-              </p>
-              {reminderError && <p className="text-[10px] text-red-400 mt-1">{reminderError}</p>}
-            </div>
-            {/* Backup */}
-            <div>
-              <p className={`text-xs ${textSecondary} mb-2`}>Backup</p>
-              <div className="flex gap-1.5">
-                {([["Export…", handleExport], ["Import…", handlePickImport]] as const).map(([label, fn]) => (
-                  <button key={label} onClick={fn} disabled={backupBusy}
-                    className={`flex-1 text-xs font-medium transition-colors px-3 py-2 rounded-lg border disabled:opacity-50 ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {backupMsg && (
-                <p className={`text-[10px] mt-1 break-all ${backupMsg.ok ? (isLight ? "text-gray-500" : "text-white/50") : "text-red-400"}`}>{backupMsg.text}</p>
-              )}
-            </div>
-            <button aria-pressed={isLogOpen} onClick={toggleLog} className={`${choice(isLogOpen)} w-full flex items-center justify-center gap-1.5 !py-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-indigo-400`}>
-              <ScrollText size={13} strokeWidth={1.75} />Activity Log
-            </button>
-            {/* Danger Zone */}
-            <div>
-              <p className={`text-xs ${textSecondary} mb-2`}>Danger Zone</p>
-              <button onClick={() => setShowResetConfirm(true)} className="w-full flex items-center justify-center gap-1.5 text-xs font-medium text-red-300 bg-red-500/20 hover:bg-red-500/30 transition-colors px-3 py-2 rounded-lg border border-red-500/30"><Trash2 size={13} strokeWidth={1.75} /> Factory Reset — Delete All Data</button>
+                {reminderInfo && <p role="status" className="text-[11px] leading-snug text-white/90">{reminderInfo}</p>}
+                <p className={NOTE}>
+                  Time is 24-hour: hour on the left, minute on the right. One toast a day for tasks due or past due. {reminderWhenClosed ? "A Windows scheduled task wakes Vellum in the background at that time, even after Quit." : "Works while Vellum is running (the tray counts)."}
+                </p>
+                {reminderError && <p role="alert" className={ERROR}>{reminderError}</p>}
+              </Group>
+              <Group name="Backup" aside={([["Export…", handleExport], ["Import…", handlePickImport]] as const).map(([label, fn]) => (
+                <button key={label} onClick={fn} disabled={backupBusy} className={`${QUIET} ${SMALL}`}>{label}</button>
+              ))}>
+                {backupMsg && <p role={backupMsg.ok ? "status" : "alert"} className={`${backupMsg.ok ? NOTE : ERROR} !break-all`}>{backupMsg.text}</p>}
+              </Group>
+              {/* It opens a window: a pressed button for screen readers, not a setting. */}
+              <Switch on={isLogOpen} onChange={toggleLog} role={undefined} aria-checked={undefined} aria-pressed={isLogOpen} row className="!text-[13px] font-semibold">Activity Log</Switch>
+              <Group name="Danger Zone">
+                <button onClick={() => setShowResetConfirm(true)} className={`${SOFT_DANGER} ${SMALL} !bg-red-500/15 hover:!bg-red-500/25`}><Trash2 size={13} strokeWidth={1.75} />Factory Reset — Delete All Data</button>
+              </Group>
             </div>
           </div>
       </WidgetFrame>

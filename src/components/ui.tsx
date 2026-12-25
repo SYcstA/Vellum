@@ -25,6 +25,8 @@ export const LARGE = "text-[13px] px-4 py-1.5 rounded-lg";
 
 /** Text input and textarea. */
 export const FIELD = "w-full px-2.5 py-1.5 rounded-lg border border-white/10 bg-white/5 text-[13px] text-white/90 placeholder:text-white/60 transition-colors outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400";
+/** A number of two or three digits in a row. */
+export const NUMBER = `${FIELD} !w-10 !px-1 !py-1 text-center tabular-nums disabled:opacity-40`;
 /** Above a group of controls or rows. */
 export const HEADING = "text-[13px] font-semibold text-white/90";
 /** Add a colour: `text-<c>-300 bg-<c>-500/15`, or `text-white/60 bg-white/5`. */
@@ -53,11 +55,11 @@ export function Box({ look = "", ...props }: { look?: "" | "strong" | "cover" } 
   return <input type="checkbox" {...props} className={`check-box ${look} ${RING}`} />;
 }
 
-/** On or off, with its name in front. */
-export function Switch({ on, onChange, className = "", children, ...rest }: { on: boolean; onChange: (on: boolean) => void; children: ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onChange">) {
+/** On or off, with its name in front. "row": as one of the rows of a window, whose name stays readable when it is off. */
+export function Switch({ on, onChange, row, className = "", children, ...rest }: { on: boolean; onChange: (on: boolean) => void; row?: boolean; children: ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onChange">) {
   return (
     <button role="switch" aria-checked={on} onClick={() => onChange(!on)} {...rest}
-      className={`w-full flex items-center justify-between gap-3 py-1 text-left text-[11px] font-medium rounded cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-default ${RING} ${on ? "text-white/90" : "text-white/60 hover:text-white/90"} ${className}`}>
+      className={`w-full flex items-center justify-between gap-3 py-1 text-left ${row ? "text-xs" : "text-[11px] font-medium"} rounded cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-default ${RING} ${on || row ? "text-white/90" : "text-white/60 hover:text-white/90"} ${className}`}>
       {children}
       <span aria-hidden="true" className={`shrink-0 w-7 h-4 p-0.5 rounded-full transition-colors ${on ? "bg-emerald-500" : "bg-zinc-500/50"}`}>
         <span className={`block w-3 h-3 rounded-full transition-transform ${on ? "translate-x-3" : ""}`} style={{ background: "white" }} />
