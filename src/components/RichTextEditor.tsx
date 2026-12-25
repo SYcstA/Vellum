@@ -59,7 +59,7 @@ const pageCss = (dark: boolean) => {
     font: 14px/1.6 ${getComputedStyle(document.documentElement).getPropertyValue("--font-sans") || "system-ui"}; letter-spacing: -0.011em; overflow-wrap: anywhere;
     -webkit-font-smoothing: antialiased; caret-color: ${dark ? "#a5b4fc" : "#4338ca"};
   }
-  ::selection { background: ${dark ? "rgba(129, 140, 248, 0.45)" : "rgba(79, 70, 229, 0.24)"}; }
+  ::selection { background: ${dark ? "rgba(129, 140, 248, 0.45)" : "rgba(79, 70, 229, 0.24)"}; color: ${dark ? "#fff" : "#000"}; }
   p, ul, ol, dl, pre, table, figure, blockquote { margin: 0 0 0.75em; }
   h1, h2, h3, h4, h5, h6 { margin: 1.2em 0 0.4em; font-size: 14px; font-weight: 600; line-height: 1.35; }
   h1 { font-size: 20px; } h2 { font-size: 17px; } h3 { font-size: 15px; }
@@ -82,14 +82,14 @@ const pageCss = (dark: boolean) => {
   a:hover { text-decoration-color: currentColor; }
   .mce-content-body a[data-mce-selected] { border-radius: 3px; background: ${ink(0.08)}; box-shadow: 0 0 0 2px ${ink(0.08)}; }
   .mce-content-body a[data-provider] {
-    padding: 2px 7px 2px 5px; border-radius: 6px; background: color-mix(in srgb, var(--badge) 15%, transparent); box-shadow: none;
+    padding: 2px 7px 2px 5px; border-radius: 6px; background: color-mix(in srgb, var(--badge) 12%, transparent); box-shadow: none;
     color: var(--badge); font-size: 13px; font-weight: 500; text-decoration: none; -webkit-box-decoration-break: clone; box-decoration-break: clone;
   }
-  .mce-content-body a[data-provider]:is(:hover, [data-mce-selected]) { background: color-mix(in srgb, var(--badge) 25%, transparent); }
+  .mce-content-body a[data-provider]:is(:hover, [data-mce-selected]) { background: color-mix(in srgb, var(--badge) 18%, transparent); }
   a[data-provider]::before { content: ""; display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
-  ${badge("youtube", dark ? "#fca5a5" : "#b91c1c", play)}
-  ${badge("ytmusic", dark ? "#fdba74" : "#9a3412", disc)}
-  ${badge("spotify", dark ? "#86efac" : "#166534", music)}
+  ${badge("youtube", dark ? "#fca5a5" : "#991b1b", play)}
+  ${badge("ytmusic", dark ? "#fdba74" : "#7c2d12", disc)}
+  ${badge("spotify", dark ? "#86efac" : "#14532d", music)}
 
   .mce-content-body .mce-match-marker { background: ${dark ? "rgba(252, 211, 77, 0.3)" : "rgba(217, 119, 6, 0.25)"}; color: inherit; }
   .mce-content-body .mce-match-marker-selected { background: ${dark ? "#fcd34d" : "#b45309"}; color: ${dark ? "#18181b" : "#fff"}; }

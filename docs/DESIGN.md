@@ -108,7 +108,9 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Dropdown.** `POPUP` with `useSheet()`, placed by `usePlacedPopup`; rows are `choice(chosen)`, 4 px from the edge.
 
-**Wide windows.** Controls do not stretch with the window: Focus stops at 320 px, Settings at 448 px.
+**Note editor.** TinyMCE's own skin stands in a CSS layer (`editorSkin.css`), so plain rules win from it: toolbar buttons 28 px as `IconButton`, menus as dropdowns, its dialogs as `Dialog`. Its icons are lucide too (`editorIcons.ts`). What a note can hold (headings, lists, tables, code, quotes, pictures, links) is styled in `RichTextEditor.tsx`, with the inks of this page; monospace only for code. Links to YouTube, YouTube Music and Spotify are tags with an icon of their own. The line under the toolbar turns indigo while the keyboard is in the text.
+
+**Wide windows.** Controls do not stretch with the window: Focus stops at 320 px, Settings at 448 px, the text of a note at about 90 characters.
 
 **Scrolling.** `fade-end` on a list that runs to a fixed edge or to the end of the window: its last 16 px fade out instead of being cut.
 
