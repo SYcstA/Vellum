@@ -185,6 +185,11 @@ a,
   }
 }
 
+/* So does the end of a linked task or note under its x. */
+@media (hover: hover) {
+  .group\/link:is(:hover, :focus-within) .link-name { mask-image: linear-gradient(to left, transparent 18px, #000 34px); }
+}
+
 /* The weeks above the card of a day: all of them where they fit, else as many as fit whole (32 px each and 2 between). */
 .calendar-weeks {
   height: max(round(down, 100% + 2px, 34px) - 2px, min(100%, (100% - var(--weeks) * 34px + 3px) * 999));

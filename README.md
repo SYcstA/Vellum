@@ -15,7 +15,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Rust](https://img.shields.io/badge/Rust-1.0-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Zustand](https://img.shields.io/badge/Zustand-5-433E38?style=for-the-badge&logo=react&logoColor=white)](https://github.com/pmndrs/zustand)
-[![Version](https://img.shields.io/badge/version-0.5.0-6366f1?style=for-the-badge)](https://github.com/SYcstA/Vellum/releases)
+[![Version](https://img.shields.io/badge/version-0.5.1-6366f1?style=for-the-badge)](https://github.com/SYcstA/Vellum/releases)
 
 </div>
 
@@ -35,6 +35,20 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 *The Vellum dashboard — frameless, centered, glass.*
 
 </div>
+
+---
+
+## What's New in v0.5.1
+
+### Linking Notes and Tasks
+- Under a note's title you now see its linked tasks, with what is done. Press one to open it in To-Do; the small **x** unlinks it.
+- **+ Link** next to them opens one list with a search field: open tasks, finished ones and tags. A press links or unlinks at once, and the list stays open. It replaces **Link to tags…** at the bottom of the note.
+- A tag now says what it does, for example "All tasks tagged Skripsi: 5 tasks, 2 done, and new ones". A task that gets the tag later is linked too.
+- Linking a note to a single task no longer links new tasks that share a tag with it, unless the note is linked to all tasks with that tag.
+- In To-Do, a task shows its linked notes by name, and one press opens a note. **Link notes** uses the same list. All existing links stay.
+
+### Fixed
+The **…** button of the note toolbar no longer falls onto a second row in a narrow Notes window.
 
 ---
 
@@ -163,7 +177,7 @@ Independently draggable, resizable widgets for **To-Do**, **Notes**, **Calendar*
 Need to click *through* Vellum to interact with the desktop underneath? Toggle **Ghost Mode** from the title bar, or from the tray in Floating mode. Vellum becomes fully click-through — perfect for keeping a checklist visible while you work in another app. Press your configured shortcut (default **`Ctrl + Alt + G`**) at any time to instantly restore interactivity.
 
 ### Bi-directional Note ↔ Task Linking
-Click any task that has linked notes and a **note-picker popup** appears — listing every linked note by title so you can jump directly to the right one. From the Notes side, use the **Link to tags** panel to attach a note to all tasks of a given category in one click.
+A task shows its linked notes by name, and a note shows its linked tasks under its title: one press opens the other side. **+ Link** in a note, or **Link notes** on a task, opens a searchable list to link and unlink. A tag in that list links the note to all tasks that have it, new ones included.
 
 ### Persistent State
 Vellum remembers your **window size**, **widget positions**, **theme** (Dark Glass · Frosted Light · Pure Black), **opacity**, **wallpaper**, **display mode**, **size**, **Ghost Mode shortcut**, and **drag-reorder positions** across every session.
@@ -183,7 +197,7 @@ Flip a single toggle in Settings to launch Vellum silently in the background on 
 
 ## Installation
 
-1. Head to the [**Releases page**](https://github.com/SYcstA/Vellum/releases) and grab the latest `Vellum_0.5.0_x64-setup.exe`.
+1. Head to the [**Releases page**](https://github.com/SYcstA/Vellum/releases) and grab the latest `Vellum_0.5.1_x64-setup.exe`.
 2. Run the installer (NSIS). Windows may warn you — see [Unsigned installer](#unsigned-installer-and-windows-warnings) below.
 3. Launch Vellum from the Start menu or pin it to the taskbar.
 
@@ -213,7 +227,7 @@ npm install
 npm run tauri dev
 
 # Build a production installer (.exe + NSIS bundle)
-# Output: src-tauri/target/release/bundle/nsis/Vellum_0.5.0_x64-setup.exe
+# Output: src-tauri/target/release/bundle/nsis/Vellum_0.5.1_x64-setup.exe
 npm run tauri build
 ```
 

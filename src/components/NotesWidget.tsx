@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useRef, useEffect, useCallback } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { noteContentToHtml, stripHtml } from "../utils/notes";
-import { Check, ChevronRight, X } from "lucide-react";
+import { Circle, CircleCheck, X } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 // TinyMCE is ~1.4 MB: load it only when a note is first opened.
 const RichTextEditor = lazy(() => import("./RichTextEditor"));
@@ -10,11 +10,13 @@ import { createPortal } from "react-dom";
 import { loadDraft, saveDraft, clearDraft, unsaved } from "../utils/draft";
 import WidgetFrame from "./WidgetFrame";
 import { useSheet } from "./Overlay";
-import { EMPTY, FIELD, IconButton, LARGE, MAIN, PLAIN, RING, SMALL, SOFT, TAG } from "./ui";
+import { Linked, LinkedList, LinkPicker, type LinkedItem, type PickRow } from "./Links";
+import { EMPTY, FIELD, IconButton, LARGE, MAIN, PLAIN, RING, SMALL, SOFT } from "./ui";
 
 function NotesWidget() {
   const notes = useAppStore((s) => s.notes);
   const tags = useAppStore((s) => s.tags);
+  const tasks = useAppStore((s) => s.tasks);
   const noteTaskLinks = useAppStore((s) => s.noteTaskLinks);
   const highlightedNoteId = useAppStore((s) => s.highlightedNoteId);
   const noteSelectionEpoch = useAppStore((s) => s.noteSelectionEpoch);
@@ -22,7 +24,10 @@ function NotesWidget() {
   const saveNoteContent = useAppStore((s) => s.saveNoteContent);
   const linkNoteToTagName = useAppStore((s) => s.linkNoteToTagName);
   const setHighlightedNoteId = useAppStore((s) => s.setHighlightedNoteId);
+  const unlinkNoteFromTagName = useAppStore((s) => s.unlinkNoteFromTagName);
+  const linkNote = useAppStore((s) => s.linkNote);
   const unlinkNote = useAppStore((s) => s.unlinkNote);
+  const openTask = useAppStore((s) => s.openTask);
   const deleteNoteById = useAppStore((s) => s.deleteNoteById);
   const addNote = useAppStore((s) => s.addNote);
   const reorderNotes = useAppStore((s) => s.reorderNotes);
@@ -42,7 +47,6 @@ function NotesWidget() {
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingNoteAction = useAppStore((s) => s.pendingNoteAction);
   const clearNoteAction = useAppStore((s) => s.clearNoteAction);
-  const [tagFilter, setTagFilter] = useState("");
   // Resizable list↔editor splitter; width persisted across sessions.
   const [listWidth, setListWidth] = useState<number>(() => {
     const v = localStorage.getItem("vellum_notes_list_width");
@@ -111,12 +115,30 @@ function NotesWidget() {
     if (selectedNote) setContentValue(noteContentToHtml(selectedNote.text));
   }, [selectedNote?.id]);
 
-  const linkedTagsForNote = (noteId: string): string[] => {
-    const taskIds = noteTaskLinks.filter((l) => l.noteId === noteId).map((l) => l.taskId);
-    const allTasks = useAppStore.getState().tasks;
-    const tagSet = new Set<string>();
-    for (const tid of taskIds) { const task = allTasks.find((t) => t.id === tid); if (task) task.tags.forEach((tg) => tagSet.add(tg)); }
-    return Array.from(tagSet);
+  // Linked tasks: open ones first, both in the order of To-Do.
+  const byState = [...tasks.filter((t) => !t.completed), ...tasks.filter((t) => t.completed)];
+  const linkedIds = new Set(noteTaskLinks.filter((l) => l.noteId === activeNoteId).map((l) => l.taskId));
+  const linkedTasks: LinkedItem[] = byState.filter((t) => linkedIds.has(t.id)).map((t) =>
+    ({ id: t.id, title: t.text, done: t.completed, icon: t.completed ? CircleCheck : Circle, tone: t.completed ? "text-emerald-300" : undefined }));
+  /** The open list and the button that opened it. */
+  const [list, setList] = useState<{ all: boolean; by: HTMLElement } | null>(null);
+  useEffect(() => setList(null), [activeNoteId, addingNote]);
+
+  const pickGroups = (noteId: string) => {
+    const row = (t: typeof tasks[0]): PickRow => {
+      const linked = linkedIds.has(t.id), find = t.tags.join(", ");
+      return { id: t.id, text: t.text, find, aside: t.completed ? t.completionDate : find, done: t.completed, linked, toggle: () => void (linked ? unlinkNote : linkNote)(noteId, t.id) };
+    };
+    const tagRow = (tag: string): PickRow => {
+      const tagged = tasks.filter((t) => t.tags.includes(tag)), done = tagged.filter((t) => t.completed).length, linked = tagged.filter((t) => linkedIds.has(t.id)).length;
+      const all = linked > 0 && linked === tagged.length, count = `${tagged.length} task${tagged.length === 1 ? "" : "s"}`;
+      return {
+        id: `tag ${tag}`, text: `All tasks tagged ${tag}`, off: tagged.length === 0, linked: all || (linked > 0 && "part"),
+        about: tagged.length === 0 ? "No tasks yet" : linked > 0 && !all ? `${linked} of ${count} linked` : done ? `${count}, ${done} done, and new ones` : `${count} and new ones`,
+        toggle: () => void (all ? unlinkNoteFromTagName : linkNoteToTagName)(noteId, tag),
+      };
+    };
+    return [{ rows: tasks.filter((t) => !t.completed).map(row) }, { name: "Completed", rows: tasks.filter((t) => t.completed).map(row) }, { name: "Tags", rows: tags.map(tagRow) }];
   };
 
   const handleTitleBlur = async () => {
@@ -135,18 +157,6 @@ function NotesWidget() {
     clearTimeout(pendingRef.current?.timer);
     pendingRef.current = { noteId: selectedNote.id, html: value, timer: setTimeout(savePending, 600) };
   }, [selectedNote, saveNoteContent]);
-
-  const handleTagToggle = async (tagName: string) => {
-    if (!selectedNote) return;
-    const linked = linkedTagsForNote(selectedNote.id);
-    if (linked.includes(tagName)) {
-      const taskIds = noteTaskLinks.filter((l) => l.noteId === selectedNote.id).map((l) => l.taskId);
-      const allTasks = useAppStore.getState().tasks;
-      for (const tid of taskIds) { const task = allTasks.find((t) => t.id === tid); if (task && task.tags.includes(tagName)) await unlinkNote(selectedNote.id, tid); }
-    } else {
-      await linkNoteToTagName(selectedNote.id, tagName);
-    }
-  };
 
   useEffect(() => { localStorage.setItem("vellum_notes_list_width", String(listWidth)); }, [listWidth]);
 
@@ -311,31 +321,19 @@ function NotesWidget() {
                     onChange={(e) => { setTitleValue(e.target.value); if (!editingTitle && e.target.value.trim()) editNoteTitle(numericNoteId(selectedNote.id), e.target.value.trim()); }}
                     onBlur={editingTitle ? handleTitleBlur : undefined} onKeyDown={handleTitleKeyDown}
                     className={`${FIELD} shrink-0 !w-auto mx-2 mt-2 mb-1 !px-2 !text-sm font-semibold !border-transparent !bg-transparent enabled:hover:!bg-white/5 focus:!border-indigo-400`} />
+                  <div className="note-links shrink-0 px-4 pb-1.5 flex items-center gap-1">
+                    {linkedTasks.length > 0 && <Linked items={linkedTasks} onOpen={openTask} onUnlink={(id) => void unlinkNote(selectedNote.id, id)} onMore={(by) => setList(list ? null : { all: true, by })} />}
+                    <button data-add aria-expanded={list?.all === false} onClick={(e) => setList(list?.all === false ? null : { all: false, by: e.currentTarget })}
+                      className={`${PLAIN} shrink-0 h-6 px-2 rounded-md text-[11px] ${linkedTasks.length === 0 ? "-ml-2" : ""}`}>+ Link</button>
+                  </div>
+                  {list && (list.all
+                    ? <LinkedList by={list.by} label="Linked tasks" items={linkedTasks} onOpen={openTask} onUnlink={(id) => void unlinkNote(selectedNote.id, id)} onClose={() => setList(null)} />
+                    : <LinkPicker by={list.by} label="Link tasks" placeholder="Search tasks and tags…" groups={pickGroups(selectedNote.id)} empty="No tasks yet." onClose={() => setList(null)} />)}
                   <div className="flex-1 min-h-0">
                     <Suspense fallback={<div className={`${EMPTY} h-full flex items-center justify-center`}>Loading editor…</div>}>
                       <RichTextEditor value={contentValue} onChange={handleContentChange} dark={!light} />
                     </Suspense>
                   </div>
-                  <details className="group shrink-0 border-t border-white/8">
-                    <summary className={`h-8 px-4 flex items-center gap-1 text-[11px] font-medium text-white/60 hover:text-white/90 cursor-pointer transition-colors select-none list-none ${RING} focus-visible:ring-inset`}>
-                      <ChevronRight size={12} strokeWidth={2} className="-ml-0.5 transition-transform duration-150 motion-reduce:transition-none group-open:rotate-90" aria-hidden="true" />Link to tags…
-                    </summary>
-                    <div className="max-h-[calc(45cqh-33px)] overflow-y-auto fade-end px-4 pb-4 space-y-2">
-                      {tags.length > 5 && <input type="text" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} placeholder="Search tags…" className={FIELD} />}
-                      <div className="flex flex-wrap gap-1.5">
-                        {tags.length === 0 && <span className="text-xs text-white/60">No tags yet.</span>}
-                        {tags.filter((t) => t.toLowerCase().includes(tagFilter.trim().toLowerCase())).map((tag) => {
-                          const linked = linkedTagsForNote(selectedNote.id).includes(tag);
-                          return (
-                            <button key={tag} onClick={() => handleTagToggle(tag)} aria-pressed={linked}
-                              className={`${TAG} !h-6 px-2 max-w-full cursor-pointer transition-colors ${RING} ${linked ? "text-indigo-300 bg-indigo-500/15 hover:bg-indigo-500/25" : "text-white/60 bg-white/5 hover:bg-white/10"}`}>
-                              {linked && <Check size={11} strokeWidth={2.5} className="shrink-0" aria-hidden="true" />}<span className="truncate">{tag}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </details>
                 </>
               ) : (
                 <p className={`${EMPTY} flex-1 flex items-center justify-center px-4`}>Select a note from the list</p>

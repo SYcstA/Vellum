@@ -12,8 +12,9 @@ import DatePicker from "./DatePicker";
 import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
 import { startSession } from "../utils/useMiniSync";
-import { Dialog, DIALOG_LIST, useSheet } from "./Overlay";
-import { Box, choice, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, PLAIN, QUIET, RING, Select, SMALL, SOFT, TAG } from "./ui";
+import { Linked, LinkedList, LinkPicker, type LinkedItem } from "./Links";
+import { Dialog, useSheet } from "./Overlay";
+import { Box, choice, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, PLAIN, RING, Select, SMALL, SOFT, TAG } from "./ui";
 import WidgetFrame from "./WidgetFrame";
 
 const INPUT = `${FIELD} text-ellipsis`;
@@ -52,11 +53,8 @@ function ToDoWidget() {
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<{ taskId: string; taskTitle: string } | null>(null);
-  const [linkNotesTaskId, setLinkNotesTaskId] = useState<string | null>(null);
-  const [noteFilter, setNoteFilter] = useState("");
-  const closeLinkNotes = () => { setLinkNotesTaskId(null); setNoteFilter(""); };
-  // Task with 2+ linked notes opens this chooser instead of jumping to first note.
-  const [viewNotesTaskId, setViewNotesTaskId] = useState<string | null>(null);
+  /** The open list of notes, `all` those linked to the task or the ones to choose from, and what opened it. */
+  const [list, setList] = useState<{ taskId: string; all: boolean; by: HTMLElement } | null>(null);
   const [taskSearch, setTaskSearch] = useState("");
 
   /* Full edit modal state */
@@ -105,17 +103,44 @@ function ToDoWidget() {
     setInputRepeat(""); setInputTitle(""); setInputTag(""); setInputDeadline(""); setInputReminder(""); setReminderError(""); setShowAddForm(false); setTagSuggestions([]);
   }, [inputTitle, inputTag, inputDeadline, inputReminder, inputRepeat, reminderTime, addTask]);
   const handleToggle = (taskId: string, currentlyCompleted: boolean) => toggleTask(parseInt(taskId.replace("t", ""), 10), currentlyCompleted);
-  const handleDoubleClick = (taskId: string, currentText: string) => { setEditingTaskId(taskId); setEditValue(currentText); };
+  const handleDoubleClick = (taskId: string, currentText: string) => { setList(null); setEditingTaskId(taskId); setEditValue(currentText); };
   const handleEditBlur = async () => {
     if (editingTaskId && editValue.trim()) { await editTaskTitle(parseInt(editingTaskId.replace("t", ""), 10), editValue.trim()); }
     setEditingTaskId(null); setEditValue("");
   };
   const handleEditKeyDown = (e: React.KeyboardEvent) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setEditingTaskId(null); setEditValue(""); } };
-  const handleTaskClick = (taskId: string) => {
-    const linkedNoteIds = noteTaskLinks.filter((l) => l.taskId === taskId).map((l) => l.noteId);
-    if (linkedNoteIds.length === 1) openNotesWithHighlight(linkedNoteIds[0]);
-    else if (linkedNoteIds.length > 1) setViewNotesTaskId(taskId); // chooser
+  const linkedNotes = (taskId: string): LinkedItem[] => {
+    const ids = new Set(noteTaskLinks.filter((l) => l.taskId === taskId).map((l) => l.noteId));
+    return notes.filter((n) => ids.has(n.id)).map((n) => ({ id: n.id, title: n.title, icon: FileText }));
   };
+  const handleTaskClick = (taskId: string, by: HTMLElement) => {
+    const linked = linkedNotes(taskId);
+    if (linked.length === 1) openNotesWithHighlight(linked[0].id);
+    else if (linked.length > 1) setList({ taskId, all: true, by });
+  };
+
+  // A task opened from a note: whatever hides it gives way, and it stands out for a moment.
+  const shownTask = useAppStore((s) => s.shownTask);
+  const [marked, setMarked] = useState<{ id: string; focus: boolean } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!shownTask) return;
+    const { setActiveCategoryFilter, clearShownTask } = useAppStore.getState();
+    clearShownTask();
+    const task = tasks.find((t) => t.id === shownTask.id);
+    if (!task) return;
+    if (!matchesFilters(task)) { setActiveCategoryFilter(""); setActiveDateFilter(""); setTaskSearch(""); }
+    if (task.completed) setCompletedExpanded(true);
+    setMarked({ id: task.id, focus: shownTask.focus });
+  }, [shownTask]);
+  useEffect(() => {
+    if (!marked) return;
+    const row = listRef.current!.querySelector(`[data-task="${marked.id}"]`);
+    row?.scrollIntoView({ block: "center" });
+    if (marked.focus) row?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+    const t = setTimeout(() => setMarked(null), 2000);
+    return () => clearTimeout(t);
+  }, [marked]);
 
   // A repeat hangs off its deadline, so clearing the date turns it off.
   const changeInputDeadline = (val: string) => { setInputDeadline(val); if (!val) setInputRepeat(""); };
@@ -193,10 +218,11 @@ function ToDoWidget() {
     const timing = taskTiming({ ...task, completed: isCompleted }, todayStr);
     const isOverdue = timing === "overdue";
     const completedLate = timing === "done-late";
-    const linkedNoteCount = noteTaskLinks.filter((l) => l.taskId === task.id).length;
+    const linked = linkedNotes(task.id);
     return (
       <div key={task.id} ref={drag?.dragRef} {...drag?.dragProps} style={{ ...drag?.dragProps?.style, ...(drag?.isDragging && sheet) }}
-        className="task group relative flex items-start gap-2.5 pl-3 pr-2 py-1.5 rounded-lg transition-colors hover:bg-white/5">
+        data-task={task.id} data-marked={marked?.id === task.id || undefined}
+        className={`task group relative flex items-start gap-2.5 pl-3 pr-2 py-1.5 rounded-lg transition-colors ${marked?.id === task.id ? "bg-indigo-400/15" : "hover:bg-white/5"}`}>
         {/* In the margin, so that every checkbox stands under the fields; the checkbox lies on top of it. No <button>: from one the drag library starts no drag. */}
         {drag?.handleProps !== undefined && (
           <span {...drag?.handleProps} aria-label={`Move ${task.text}`} title="Drag to reorder"
@@ -213,7 +239,7 @@ function ToDoWidget() {
           <div className="absolute z-10 right-1 top-1.5 [@media(hover:none)]:static [@media(hover:none)]:float-right [@media(hover:none)]:-mr-1 [@media(hover:none)]:pl-2 flex h-5 items-center transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
             {/* Opens the timer; a session already running is left alone. */}
             {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={() => { openFocus(); startSession({ id: task.id, title: task.text }); }} />}
-            <IconButton icon={FileText} name={`Link notes to ${task.text}`} title="Link notes" small onClick={() => setLinkNotesTaskId(task.id)} />
+            <IconButton icon={FileText} name={`Link notes to ${task.text}`} title="Link notes" small data-add aria-expanded={list?.taskId === task.id && !list.all} onClick={(e) => setList(list?.taskId === task.id && !list.all ? null : { taskId: task.id, all: false, by: e.currentTarget })} />
             <IconButton icon={Pencil} name={`Edit ${task.text}`} title="Edit task details" small size={13} onClick={() => openFullEdit(task)} />
             <IconButton icon={X} name={`Delete ${task.text}`} title="Delete task" small tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ taskId: task.id, taskTitle: task.text })} />
           </div>
@@ -221,7 +247,7 @@ function ToDoWidget() {
             <input type="text" value={editValue} onChange={(e) => setEditValue(e.target.value)} onBlur={handleEditBlur} onKeyDown={handleEditKeyDown} autoFocus className={`${FIELD} block !w-[calc(100%-104px)] !h-[26px] !px-1.5 -ml-[7px] -my-[3px]`} placeholder="Edit task" />
           ) : (
             <p className={`task-title text-[13px] leading-5 break-words cursor-pointer ${isCompleted ? "text-white/60 line-through" : "text-white/90"}`}
-              onClick={() => handleTaskClick(task.id)} onDoubleClick={() => handleDoubleClick(task.id, task.text)}
+              onClick={(e) => handleTaskClick(task.id, e.currentTarget)} onDoubleClick={() => handleDoubleClick(task.id, task.text)}
               title="Click for linked notes • Double-click to edit">
               {task.text}
             </p>
@@ -237,15 +263,7 @@ function ToDoWidget() {
             )}
             {!isCompleted && task.repeat && <span className={`${TAG} ${HINT}`}><Repeat size={10} strokeWidth={2} /> {repeatLabel(task.repeat)}</span>}
             {task.completionDate && <span className={`${TAG} ${completedLate ? "warn bg-amber-500/15" : "text-emerald-300 bg-emerald-500/15"}`} title={completedLate ? "Completed late" : "Completed on time"}><Check size={11} strokeWidth={2.5} /> {task.completionDate}{completedLate ? " · late" : ""}</span>}
-            {linkedNoteCount > 0 && (
-              <button
-                onClick={(e) => { e.stopPropagation(); handleTaskClick(task.id); }}
-                className={`${QUIET} h-6 px-1.5 gap-1 rounded-md text-[11px]`}
-                title={`Open linked note${linkedNoteCount > 1 ? "s" : ""} in the Notes widget`}
-              >
-                <FileText size={11} strokeWidth={1.75} /> {linkedNoteCount === 1 ? "Note" : `${linkedNoteCount} Notes`}
-              </button>
-            )}
+            {linked.length > 0 && <Linked items={linked} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, task.id)} onMore={(by) => setList(list ? null : { taskId: task.id, all: true, by })} className="grow basis-40" />}
           </div>
         </div>
       </div>
@@ -294,7 +312,7 @@ function ToDoWidget() {
               </div>
             )}
           </div>
-          <div className={`flex-1 ${showAddForm ? "min-h-32" : "min-h-0"} overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pt-1.5 pb-4`}>
+          <div ref={listRef} className={`flex-1 ${showAddForm ? "min-h-32" : "min-h-0"} overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pt-1.5 pb-4`}>
             {filteredPending.length === 0 && filteredCompleted.length === 0 ? (
               <p className={`${EMPTY} pl-3 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks in [${activeCategoryFilter}].` : "No tasks yet. Click '+ New' to add one!"}</p>
             ) : (
@@ -367,65 +385,13 @@ function ToDoWidget() {
 
       <ConfirmModal open={confirmDelete !== null} title="Delete Task" message={`Are you sure you want to delete: "${confirmDelete?.taskTitle}"?`} onConfirm={async () => { if (confirmDelete) { await deleteTaskById(confirmDelete.taskId); setConfirmDelete(null); }}} onCancel={() => setConfirmDelete(null)} />
 
-      {/* Link-notes modal: toggle which notes connect to this task (Note_Task_Tags). */}
-      {linkNotesTaskId && (() => {
-        const linkedSet = new Set(noteTaskLinks.filter((l) => l.taskId === linkNotesTaskId).map((l) => l.noteId));
-        const filtered = notes.filter((n) => n.title.toLowerCase().includes(noteFilter.toLowerCase()));
-        const allLinked = filtered.length > 0 && filtered.every((n) => linkedSet.has(n.id));
-        const toggleAll = async () => {
-          for (const n of filtered) {
-            const isLinked = linkedSet.has(n.id);
-            if (allLinked && isLinked) await unlinkNote(n.id, linkNotesTaskId);
-            else if (!allLinked && !isLinked) await linkNote(n.id, linkNotesTaskId);
-          }
-        };
-        return (
-        <Dialog title="Link Notes" aside={`${linkedSet.size} linked`} onBackdrop={closeLinkNotes}
-          actions={<button onClick={closeLinkNotes} className={`${MAIN} ${LARGE}`}>Done</button>}>
-            <div className="shrink-0 flex items-center gap-2 mb-2">
-              <input type="text" value={noteFilter} onChange={(e) => setNoteFilter(e.target.value)} placeholder="Search notes…" autoFocus className={INPUT} />
-              {filtered.length > 0 && (
-                <button onClick={toggleAll} className={`${QUIET} h-8 text-[11px] px-2.5 rounded-lg`}>{allLinked ? "Unlink all" : "Link all"}</button>
-              )}
-            </div>
-            <div className={DIALOG_LIST}>
-              {notes.length === 0 && <p className={EMPTY}>No notes yet.</p>}
-              {notes.length > 0 && filtered.length === 0 && <p className={EMPTY}>No notes match "{noteFilter}".</p>}
-              {filtered.map((note) => {
-                const linked = linkedSet.has(note.id);
-                const toggle = () => linked ? unlinkNote(note.id, linkNotesTaskId) : linkNote(note.id, linkNotesTaskId);
-                return (
-                  <label key={note.id} className={choice()}>
-                    <Box look="strong" checked={linked} onChange={toggle} onKeyDown={(e) => { if (e.key === "Enter") toggle(); }} />
-                    <span className="flex-1 truncate" title={note.title}>{note.title}</span>
-                  </label>
-                );
-              })}
-            </div>
-        </Dialog>
-        );
-      })()}
-
-      {/* View-notes chooser: task with 2+ linked notes picks which one to open. */}
-      {viewNotesTaskId && (() => {
-        const linkedIds = new Set(noteTaskLinks.filter((l) => l.taskId === viewNotesTaskId).map((l) => l.noteId));
-        const linkedNotes = notes.filter((n) => linkedIds.has(n.id));
-        const open = (noteId: string) => { openNotesWithHighlight(noteId); setViewNotesTaskId(null); };
-        return (
-        <Dialog title="Open Linked Note" onBackdrop={() => setViewNotesTaskId(null)}
-          actions={<button onClick={() => setViewNotesTaskId(null)} className={`${PLAIN} ${LARGE}`}>Cancel</button>}>
-            <div className={DIALOG_LIST}>
-              {linkedNotes.map((note) => (
-                <button key={note.id} onClick={() => open(note.id)} className={choice()}>
-                  <FileText size={14} strokeWidth={1.75} className="shrink-0 text-white/60" />
-                  <span className="flex-1 truncate" title={note.title}>{note.title}</span>
-                  <ChevronRight size={13} strokeWidth={2} className="shrink-0 text-white/60" />
-                </button>
-              ))}
-            </div>
-        </Dialog>
-        );
-      })()}
+      {list && (list.all
+        ? <LinkedList by={list.by} label="Linked notes" items={linkedNotes(list.taskId)} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, list.taskId)} onClose={() => setList(null)} />
+        : <LinkPicker by={list.by} label="Link notes" placeholder="Search notes…" empty="No notes yet." onClose={() => setList(null)}
+            groups={[{ rows: notes.map((n) => {
+              const linked = noteTaskLinks.some((l) => l.taskId === list.taskId && l.noteId === n.id);
+              return { id: n.id, text: n.title, linked, toggle: () => void (linked ? unlinkNote : linkNote)(n.id, list.taskId) };
+            }) }]} />)}
     </>
   );
 }
