@@ -16,7 +16,8 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useAppStore } from "./store/useAppStore";
 import { placeDashboard, settleDashboard, useWindowBoundaryGuard } from "./utils/window";
-import { tidyLayout } from "./utils/layout";
+import { tidyLayout, type Rect } from "./utils/layout";
+import { useDashboardWidgets, type Widget } from "./utils/widgets";
 import { DEFAULT_GHOST_SHORTCUT, LEGACY_GHOST_SHORTCUT } from "./utils/shortcut";
 import { initSchema, markSeeded } from "./store/db";
 import { useDeadlineReminders } from "./utils/useDeadlineReminders";
@@ -35,6 +36,7 @@ function App() {
   useSoundSync();
   useNoteHotkeys();
   const { dashboard, notice } = useDisplayMode();
+  useDashboardWidgets(dashboard);
   const isToDoOpen = useAppStore((s) => s.isToDoOpen);
   const isCalendarOpen = useAppStore((s) => s.isCalendarOpen);
   const isNotesOpen = useAppStore((s) => s.isNotesOpen);
@@ -127,7 +129,7 @@ function App() {
         }
         await settleDashboard();
         const { width, height } = useAppStore.getState().dashboardPlace ?? { width: window.innerWidth, height: window.innerHeight };
-        for (const [name, pos] of Object.entries(tidyLayout(Math.floor(width), Math.floor(height)))) setWidgetPosition(name, pos);
+        for (const [name, pos] of Object.entries(tidyLayout(width, height)) as [Widget, Rect][]) setWidgetPosition(name, pos);
         localStorage.setItem("vellum_first_open", "false");
       }
 

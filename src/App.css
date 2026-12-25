@@ -85,6 +85,13 @@ a,
   background: transparent;
 }
 
+[data-theme="light"] *::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+}
+[data-theme="light"] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.3);
+}
+
 /* Tabular figures for any element tagged mono — keeps dates/numbers aligned. */
 .font-mono {
   font-variant-numeric: tabular-nums;

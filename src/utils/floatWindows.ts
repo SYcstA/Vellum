@@ -2,28 +2,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fromMain, openWidget, type WidgetName } from "../store/shared";
-import { useAppStore, type AppState, type FloatPosition } from "../store/useAppStore";
-import { tidyLayout, type Rect } from "./layout";
+import { useAppStore, zoomedPlaces, type AppState, type FloatPosition } from "../store/useAppStore";
+import { freePlace, MIN as WIDGET_MIN, RANK, tidyScreen, type Rect } from "./layout";
 import { dragEnd, getScreens, lookChanged, lookNow, onScreensChanged } from "./window";
+import { FLAGS, openWidgets, type Widget } from "./widgets";
 import { alike, areaOf, fromScreen, toScreen, zoomOn, type Extent, type Look, type Place, type Placed, type Screen } from "./zoom";
 
 /* Floating mode, seen from the main window: it stays hidden and keeps one window open
  * per widget flag in the store. Everything follows from the store (displayMode, the
  * is...Open flags, widgetsHidden, focusShrunk); syncWindows() makes it so. */
 
-type Widget = Exclude<WidgetName, "dock">;
-const FLAGS = {
-  todo: "isToDoOpen", calendar: "isCalendarOpen", notes: "isNotesOpen", log: "isLogOpen",
-  focus: "isFocusOpen", sound: "isSoundOpen", settings: "isSettingsOpen",
-} as const satisfies Record<Widget, keyof AppState>;
-
 /** The dock window; DockWindow.tsx fills it. */
 export const DOCK = { width: 740, height: 68 };
 const DOCK_MARGIN = 16;
-const MIN: Record<WidgetName, [number, number]> = {
-  todo: [320, 280], calendar: [300, 340], notes: [380, 280], log: [300, 200],
-  focus: [280, 260], sound: [280, 260], settings: [280, 260], dock: [DOCK.width, DOCK.height],
-};
+const MIN: Record<WidgetName, [number, number]> = { ...WIDGET_MIN, dock: [DOCK.width, DOCK.height] };
 const SAVE_DELAY_MS = 300;
 
 const PLAIN: Look = { size: 1, fit: false };
@@ -42,9 +34,20 @@ function spot(name: WidgetName, saved: FloatPosition | undefined, screens: Scree
   // A bigger size makes the widgets bigger, not the room for them smaller.
   if (name !== "dock") zoom /= Math.max(look.size, 1);
   const w = area.width / zoom, h = area.height / zoom;
-  const at = name === "dock" ? { x: (w - DOCK.width) / 2, y: h - DOCK.height - DOCK_MARGIN, ...DOCK } : tidyLayout(w, h)[name];
-  const of = home ?? area;
-  return { s, place: { ...at, x: at.x * zoom * of.width / area.width, y: at.y * zoom * of.height / area.height, home: of } };
+  const at = name === "dock" ? { x: (w - DOCK.width) / 2, y: h - DOCK.height - DOCK_MARGIN, ...DOCK } : tidyScreen(w, h, 0, DOCK.height + DOCK_MARGIN)[name]!;
+  return { s, place: toPlace(at, area, zoom, home) };
+}
+
+/** The place to save for a window `at` these CSS px of a screen that is shown at `zoom`. */
+function toPlace(at: Rect, area: Extent, zoom: number, home = area): Place {
+  return { ...at, x: at.x * zoom * home.width / area.width, y: at.y * zoom * home.height / area.height, home };
+}
+
+/** Where a window was saved for the current Size. */
+function savedPlace(name: WidgetName): FloatPosition | undefined {
+  const s = useAppStore.getState();
+  const place = zoomedPlaces(s, "floating")?.[name];
+  return place ? { ...place, pin: s.floatPositions[name]?.pin } : s.floatPositions[name];
 }
 
 /** Where a window goes, in physical pixels: its saved place, or a tidy one, always wholly on a screen. */
@@ -70,8 +73,7 @@ export function floatRecord(rect: Rect, screens: Screen[], look = PLAIN, last?: 
 
 export function wantedWindows(s: AppState): WidgetName[] {
   if (s.displayMode !== "floating") return [];
-  const widgets = (Object.keys(FLAGS) as Widget[]).filter((n) => s[FLAGS[n]] && !(n === "focus" && s.focusShrunk));
-  return ["dock", ...widgets];
+  return ["dock", ...openWidgets(s).filter((n) => !(n === "focus" && s.focusShrunk))];
 }
 
 /** Closing the dock would leave nothing to click, so that hides everything instead. */
@@ -111,8 +113,7 @@ function prepare(name: WidgetName, w: OpenWindow, place: Place, s: Screen): Rect
 function newPlace(name: WidgetName, w: OpenWindow, screens: Screen[]): object | null {
   const look = lookNow();
   if (JSON.stringify(w.for) === JSON.stringify({ screens, look })) return null;
-  const { floatPositions, dashboardPlace } = useAppStore.getState();
-  const at = spot(name, floatPositions[name], screens, look, dashboardPlace?.home);
+  const at = spot(name, savedPlace(name), screens, look, useAppStore.getState().dashboardPlace?.home);
   w.for = { screens, look };
   return at && prepare(name, w, at.place, at.s);
 }
@@ -153,7 +154,7 @@ export const widgetReady = fromMain("widgetReady", () => async (name: WidgetName
 /** Is the monitor this window was placed on gone or changed? Then Windows moved it, not the user. */
 function homeLost(name: WidgetName, w: OpenWindow, screens: Screen[]): boolean {
   const before = w.for?.screens ?? [];
-  const home = before.find((s) => s.name === useAppStore.getState().floatPositions[name]?.monitor) ?? before[0];
+  const home = before.find((s) => s.name === savedPlace(name)?.monitor) ?? before[0];
   return home !== undefined && !screens.some((s) => s.name === home.name && s.scale === home.scale && alike(areaOf(s), areaOf(home)));
 }
 
@@ -184,6 +185,61 @@ function onMoved([name, x, y, width, height]: [WidgetName, number, number, numbe
   clearTimeout(w.timer);
   w.timer = setTimeout(() => { dragEnd().then(() => savePlace(name)).catch((err) => console.error("Saving a window's place failed:", err)); }, SAVE_DELAY_MS);
 }
+
+/** Saves another place for a widget that is about to open on top of one that is there. */
+async function makeRoom(name: Widget): Promise<void> {
+  const screens = await getScreens(), look = lookNow();
+  const at = spot(name, savedPlace(name), screens, look, useAppStore.getState().dashboardPlace?.home);
+  if (!at) return;
+  const { zoom, ...own } = toScreen(at.place, at.s, look, MIN[name]);
+  const px = zoom * at.s.scale;
+  const taken = [...windows.values()].flatMap((w) => w.moved ?? w.last?.rect ?? []);
+  const gap = Math.round(16 * px);
+  const room = { x: at.s.x + gap, y: at.s.y + gap, width: at.s.width - 2 * gap, height: at.s.height - 2 * gap };
+  const free = freePlace(own, [Math.ceil(MIN[name][0] * px), Math.ceil(MIN[name][1] * px)], taken, room, gap);
+  const place = free && floatRecord(free, screens, look, { rect: own, scale: at.s.scale, place: at.place });
+  if (place) useAppStore.getState().setFloatPosition(name, place);
+}
+
+/** Tidies the open widgets on the monitor the dock is on, the least relevant ones in front. */
+export const tidyFloating = fromMain("tidyFloating", () => async (): Promise<void> => {
+  await savePlace("dock");
+  const screens = await getScreens(), look = lookNow();
+  const state = useAppStore.getState();
+  const dock = windows.get("dock")?.last;
+  const s = dock && (screenOf(dock.rect, screens) ?? screens[0]);
+  if (!s) return;
+  const area = areaOf(s), home = state.dashboardPlace?.home ?? area;
+  const names = openWidgets(state).filter((n) => windows.has(n));
+
+  /** Free above or below the dock; a dock in the middle goes back to the bottom. */
+  const { y, height } = toScreen(dock.place, s, look, MIN.dock);
+  const above = y - s.y, below = s.height - above - height;
+  const stays = Math.max(above, below) >= 0.6 * s.height;
+  const layout = (size: number, dockAt: FloatPosition | undefined) => {
+    const zoom = zoomOn(area, home, { width: 0, height: 0 }, { ...look, size });
+    const bar = toScreen(spot("dock", stays ? dockAt : undefined, [s], { ...look, size }, home)!.place, s, { ...look, size }, MIN.dock);
+    const px = zoom * s.scale;
+    const top = bar.y - s.y, bottom = s.height - top - bar.height;
+    const reserved = top >= bottom ? [0, (s.height - top) / px] : [(top + bar.height) / px, 0];
+    const places = Object.entries(tidyScreen(area.width / zoom, area.height / zoom, reserved[0], reserved[1], names)) as [Widget, Rect][];
+    return Object.fromEntries(places.map(([n, at]) => [n, { ...(s.name !== null && { monitor: s.name }), ...toPlace(at, area, zoom, home) }]));
+  };
+
+  const floatPositions = { ...state.floatPositions }, dockAt = savedPlace("dock");
+  const set = (n: WidgetName, place: FloatPosition) => { floatPositions[n] = { ...place, ...(floatPositions[n]?.pin !== undefined && { pin: floatPositions[n].pin }) }; };
+  for (const [n, place] of Object.entries(layout(1, floatPositions.dock)) as [Widget, Place][]) set(n, place);
+  if (!stays) set("dock", s.name !== null ? { monitor: s.name } : {});
+  const zoomed = { size: look.size, places: { ...(stays && dockAt?.home && { dock: dockAt }), ...layout(look.size, dockAt) } };
+  useAppStore.setState({ floatPositions, zoomed: { ...state.zoomed, floating: look.size === 1 ? undefined : zoomed } });
+
+  for (const name of [...RANK.filter((n) => names.includes(n)), ...(stays ? [] : ["dock" as const])]) {
+    const w = windows.get(name)!;
+    clearTimeout(w.timer);
+    w.moved = w.for = undefined;
+    if (w.ready) await show(name, false);
+  }
+});
 
 async function closeWindows(names: WidgetName[]): Promise<void> {
   for (const name of names) {
@@ -238,6 +294,7 @@ async function pass(): Promise<void> {
   const first = !windows.has("dock");
   for (const name of want) {
     if (windows.has(name)) continue;
+    if (!first && name !== "dock") await makeRoom(name);
     const page = openWidget(name, "popup,width=400,height=300");
     if (!page) {
       dashboard = false;

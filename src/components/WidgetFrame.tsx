@@ -2,9 +2,9 @@ import { type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Rnd } from "react-rnd";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Pin, X } from "lucide-react";
-import { useAppStore } from "../store/useAppStore";
+import { useAppStore, zoomedPlaces } from "../store/useAppStore";
 import { glassStyle, pillStyle } from "../utils/glass";
-import { tidyLayout, type Rect, type WidgetName } from "../utils/layout";
+import type { Rect, WidgetName } from "../utils/layout";
 import { clampWidgetPosition, useInView } from "../utils/window";
 import { close, setPin } from "./floatingActions";
 
@@ -25,7 +25,7 @@ type Props = {
   /** Limits of the Dashboard box; a floating window gets its limits from whoever opens it. */
   minWidth: number;
   minHeight: number;
-  /** Dashboard box while no position is saved; the tidy layout if left out. */
+  /** Dashboard box while no position is saved. */
   fallback?: Rect;
   titleClass?: string;
   divider?: string;
@@ -35,11 +35,13 @@ type Props = {
 };
 
 function WidgetFrame({ name, title, minWidth, minHeight, fallback, titleClass, divider, headerExtra, style, children }: Props) {
-  const stored = useAppStore((s) => s.widgetPositions[name]);
+  const stored = useAppStore((s) => zoomedPlaces(s, "dashboard")?.[name] ?? s.widgetPositions[name]);
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
+  const toFront = useAppStore((s) => s.toFront);
+  const level = useAppStore((s) => s.stack.indexOf(name) + 1);
   const theme = useAppStore((s) => s.widgetThemeColor);
   const opacity = useAppStore((s) => s.widgetOpacity);
-  const own = stored ?? fallback ?? tidyLayout(window.innerWidth, window.innerHeight)[name];
+  const own = stored ?? fallback ?? { x: 50, y: 50, width: minWidth, height: minHeight };
   const pos = useInView(own, minWidth, minHeight);
   const floating = isFloating();
   const pinned = useAppStore((s) => s.floatPositions[name]?.pin ?? false);
@@ -84,6 +86,8 @@ function WidgetFrame({ name, title, minWidth, minHeight, fallback, titleClass, d
       minHeight={minHeight}
       bounds="window"
       dragHandleClassName="drag-header"
+      style={{ zIndex: level }}
+      onPointerDownCapture={() => toFront(name)}
       // A mere click ends here too, and must not save a place that is only pulled in.
       onDragStop={(_e: any, d: { x: number; y: number }) => { if (d.x !== pos.x || d.y !== pos.y) save(d.x, d.y, own.width, own.height); }}
       onResizeStop={(_e: any, _dir: any, ref: any, delta: { width: number; height: number }, p: { x: number; y: number }) => save(p.x, p.y,

@@ -12,7 +12,8 @@ import { parseTimePart } from "../utils/timePart";
 import { exportBackup, pickBackup, importBackup } from "../store/backupIO";
 import type { BackupV1 } from "../store/backup";
 import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
-import { tidyLayout } from "../utils/layout";
+import { tidyFloating } from "../utils/floatWindows";
+import { tidyDashboard } from "../utils/widgets";
 import { SIZES } from "../utils/zoom";
 import WidgetFrame, { isFloating } from "./WidgetFrame";
 
@@ -134,7 +135,6 @@ function SettingsWidget() {
   const setWidgetThemeColor = useAppStore((s) => s.setWidgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
   const setWidgetOpacity = useAppStore((s) => s.setWidgetOpacity);
-  const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const wallpaperPath = useAppStore((s) => s.wallpaperPath);
   const setWallpaperPath = useAppStore((s) => s.setWallpaperPath);
   const ghostShortcut = useAppStore((s) => s.ghostShortcut);
@@ -157,7 +157,8 @@ function SettingsWidget() {
   };
 
   const handleTidy = () => {
-    for (const [name, pos] of Object.entries(tidyLayout(window.innerWidth, window.innerHeight))) setWidgetPos(name, pos);
+    if (displayMode === "floating") tidyFloating().catch((err) => console.error("Tidying up failed:", err));
+    else tidyDashboard();
   };
 
   const remindersEnabled = useAppStore((s) => s.remindersEnabled);
@@ -351,11 +352,9 @@ function SettingsWidget() {
                   </button>
                 ))}
               </div>
-              {!inFloating && (
-                <button onClick={handleTidy} className={`mt-1.5 w-full text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
-                  Tidy up widgets
-                </button>
-              )}
+              <button onClick={handleTidy} className={`mt-1.5 w-full text-xs font-medium transition-colors px-3 py-2 rounded-lg border ${isLight ? "bg-gray-100 text-gray-700 border-gray-300 hover:border-gray-400" : "bg-white/5 text-white/70 border-white/10 hover:border-white/30"}`}>
+                Tidy up widgets
+              </button>
             </div>
             {/* Widget Opacity */}
             {!inFloating && (

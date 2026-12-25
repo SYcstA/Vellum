@@ -1,6 +1,8 @@
 import { Editor } from "@tinymce/tinymce-react";
 import { linkEndingAtCaret } from "../utils/linkCaret";
 import { runAppHotkeyFromEditor } from "../utils/hotkeys";
+import { floating } from "../store/shared";
+import { useAppStore } from "../store/useAppStore";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 // Self-hosted TinyMCE (offline, no CDN / API key).
@@ -55,6 +57,17 @@ const LINK_CHIP_CSS = (dark: boolean) => `
   a[data-provider="spotify"] { color: ${dark ? "#86efac" : "#15803d"}; }
 `;
 
+/** App.css does not reach into the editor's page. */
+const SCROLLBAR_CSS = (dark: boolean) => {
+  const thumb = (alpha: number) => `background: rgba(${dark ? "255, 255, 255" : "0, 0, 0"}, ${alpha});`;
+  return `
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { ${thumb(dark ? 0.12 : 0.18)} border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { ${thumb(dark ? 0.22 : 0.3)} }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+`;
+};
+
 type Props = {
   value: string;
   onChange: (html: string) => void;
@@ -85,6 +98,7 @@ export default function RichTextEditor({ value, onChange, dark }: Props) {
           contentUiCss,
           `body { background: transparent; color: ${dark ? "#e5e7eb" : "#111827"}; font-size: 14px; line-height: 1.6; }`,
           LINK_CHIP_CSS(dark),
+          SCROLLBAR_CSS(dark),
         ].join("\n"),
 
         // Link dialog: strip confusing fields, auto-prefix https://
@@ -136,6 +150,9 @@ export default function RichTextEditor({ value, onChange, dark }: Props) {
             const href = a.getAttribute("href");
             if (href && /^(https?:|mailto:)/i.test(href)) openUrl(href).catch((err) => console.error("openUrl failed:", err));
           });
+
+          // Neither do presses, which put the widget in front of the others.
+          if (!floating) editor.on("mousedown", () => useAppStore.getState().toFront("notes"));
 
           // Key presses in this iframe never reach the window, so forward the app
           // hotkeys (New note, ...) ourselves. Ctrl+F stays TinyMCE's Find & Replace.

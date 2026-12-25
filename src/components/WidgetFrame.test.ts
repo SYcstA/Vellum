@@ -12,6 +12,8 @@ vi.mock("@tauri-apps/api/window", async (original) => ({
   ...(await original<object>()),
   getCurrentWindow: () => ({ startDragging, setAlwaysOnTop }),
 }));
+const tidyFloating = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../utils/floatWindows", async (original) => ({ ...(await original<object>()), tidyFloating }));
 vi.mock("@tauri-apps/plugin-autostart", () => ({ enable: vi.fn(), disable: vi.fn(), isEnabled: async () => false }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -167,10 +169,13 @@ describe("Settings widget", () => {
     expect(buttons().filter((b) => b === "Close")).toHaveLength(1);
   });
 
-  it("has one Close and no Tidy up in its own window, where the Dashboard cannot be measured", async () => {
+  it("has one Close in its own window, and Tidy up for the windows", async () => {
+    useAppStore.setState({ displayMode: "floating" });
     await show("/?w=settings");
     expect(buttons().filter((b) => b === "Close")).toHaveLength(1);
-    expect(buttons()).not.toContain("Tidy up widgets");
+    click([...host.querySelectorAll("button")].find((b) => b.textContent === "Tidy up widgets")!);
+    expect(tidyFloating).toHaveBeenCalledTimes(1);
+    useAppStore.setState({ displayMode: "dashboard" });
   });
 
   it.each(["/", "/?w=settings"])("offers the sizes in both modes (%s)", async (url) => {

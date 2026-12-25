@@ -125,12 +125,12 @@ describe("Display setting", () => {
     expect(setDisplayMode).toHaveBeenCalledWith("floating");
   });
 
-  it("drops wallpaper, tidy and opacity in Floating", () => {
+  it("drops wallpaper and opacity in Floating", () => {
     useAppStore.setState({ displayMode: "floating" } as never);
     render(SettingsWidget);
     expect(button("Floating").getAttribute("aria-pressed")).toBe("true");
     expect(host.textContent).not.toContain("Wallpaper");
-    expect(host.textContent).not.toContain("Tidy up widgets");
+    expect(host.textContent).toContain("Tidy up widgets");
     expect(host.textContent).not.toContain("Widget Opacity");
   });
 });

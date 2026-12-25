@@ -36,7 +36,7 @@ import {
 import { stripHtml } from "../utils/notes";
 import { repeatKind, type RepeatKind } from "../utils/repeat";
 import { DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
-import { tidyLayout } from "../utils/layout";
+import type { Rect } from "../utils/layout";
 import type { Place } from "../utils/zoom";
 
 export type Task = {
@@ -69,19 +69,19 @@ export type LogEntry = {
   detail: string;
 };
 
-export type WidgetPositions = {
-  todo?: { x: number; y: number; width: number; height: number };
-  calendar?: { x: number; y: number; width: number; height: number };
-  notes?: { x: number; y: number; width: number; height: number };
-  log?: { x: number; y: number; width: number; height: number };
-  settings?: { x: number; y: number; width: number; height: number };
-  focus?: { x: number; y: number; width: number; height: number };
-  sound?: { x: number; y: number; width: number; height: number };
-};
+export type WidgetPositions = Partial<Record<Exclude<WidgetName, "dock">, Rect>>;
 
 /** No place yet if it was only pinned. */
 export type FloatPosition = Partial<Place> & { pin?: boolean };
 export type FloatPositions = Partial<Record<WidgetName, FloatPosition>>;
+/** Places that hold at one Size only, as there is less or more room then than at 1x. */
+type Zoomed<P> = { size: number; places: P };
+type AllZoomed = { dashboard?: Zoomed<WidgetPositions>; floating?: Zoomed<FloatPositions> };
+/** Those for the current Size; they go before widgetPositions and floatPositions. */
+export const zoomedPlaces = <M extends keyof AllZoomed>(s: { zoomed: AllZoomed; uiSize: number }, mode: M): NonNullable<AllZoomed[M]>["places"] | undefined => {
+  const z = s.zoomed[mode];
+  return z?.size === s.uiSize ? z.places : undefined;
+};
 
 export interface AppState {
   toggleToDo: () => void;
@@ -112,6 +112,9 @@ export interface AppState {
   activeCategoryFilter: string;
   activeDateFilter: string;
   widgetPositions: WidgetPositions;
+  /** The Dashboard's widgets from the back to the front. */
+  stack: WidgetName[];
+  zoomed: AllZoomed;
   /** "floating": every widget is a window of its own (see utils/floatWindows.ts). */
   displayMode: "dashboard" | "floating";
   floatPositions: FloatPositions;
@@ -176,7 +179,9 @@ export interface AppState {
   editNoteTitle: (noteId: number, newTitle: string) => Promise<void>;
   saveNoteContent: (noteId: number, content: string) => Promise<void>;
   hideWindow: () => Promise<void>;
-  setWidgetPosition: (widget: string, pos: { x: number; y: number; width: number; height: number }) => void;
+  setWidgetPosition: (widget: Exclude<WidgetName, "dock">, pos: Rect) => void;
+  /** Dashboard: put this widget in front of the others. */
+  toFront: (widget: WidgetName) => void;
   setDisplayMode: (mode: "dashboard" | "floating") => void;
   setFloatPosition: (widget: WidgetName, pos: FloatPosition) => void;
   setUiSize: (size: number) => void;
@@ -353,12 +358,19 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       reminderTime: "09:00",
       reminderLeadDays: 0,
       reminderSoundInDnd: false,
-      // Placeholder until first launch or "Tidy up widgets" sizes it to the window.
-      widgetPositions: typeof window === "undefined" ? tidyLayout(1824, 980) : tidyLayout(window.innerWidth, window.innerHeight),
-      setWidgetPosition: (widget: string, pos) =>
-        set((s) => ({
-          widgetPositions: { ...s.widgetPositions, [widget]: pos },
-        })),
+      widgetPositions: {}, // the first launch fills it
+      stack: [],
+      zoomed: {},
+      setWidgetPosition: (widget, pos) =>
+        set((s) => {
+          const places = zoomedPlaces(s, "dashboard");
+          return places ? { zoomed: { ...s.zoomed, dashboard: { size: s.uiSize, places: { ...places, [widget]: pos } } } }
+            : { widgetPositions: { ...s.widgetPositions, [widget]: pos } };
+        }),
+      toFront: (widget) => {
+        const { stack } = get();
+        if (stack[stack.length - 1] !== widget) set({ stack: [...stack.filter((n) => n !== widget), widget] });
+      },
       displayMode: "dashboard" as const,
       floatPositions: {},
       dashboardPlace: null,
@@ -368,7 +380,11 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       setFitToScreen: (on) => set({ fitToScreen: on }),
       setDisplayMode: (mode) => { if (mode !== get().displayMode) set({ displayMode: mode, widgetsHidden: false, focusShrunk: false }); },
       setFloatPosition: (widget, pos) =>
-        set((s) => ({ floatPositions: { ...s.floatPositions, [widget]: { ...s.floatPositions[widget], ...pos } } })),
+        set((s) => {
+          const places = "x" in pos && zoomedPlaces(s, "floating"); // the pin is the same at every Size
+          return places ? { zoomed: { ...s.zoomed, floating: { size: s.uiSize, places: { ...places, [widget]: pos } } } }
+            : { floatPositions: { ...s.floatPositions, [widget]: { ...s.floatPositions[widget], ...pos } } };
+        }),
       setWidgetThemeColor: (color) => set({ widgetThemeColor: color }),
       setWidgetOpacity: (opacity) => set({ widgetOpacity: opacity }),
       setWallpaperPath: (path) => set({ wallpaperPath: path }),
@@ -789,6 +805,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         activeCategoryFilter: state.activeCategoryFilter,
         highlightedNoteId: state.highlightedNoteId,
         widgetPositions: state.widgetPositions,
+        stack: state.stack,
+        zoomed: state.zoomed,
         displayMode: state.displayMode,
         floatPositions: state.floatPositions,
         dashboardPlace: state.dashboardPlace,
