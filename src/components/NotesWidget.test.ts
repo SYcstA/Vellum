@@ -100,13 +100,14 @@ const editorOf = () => host.querySelector<HTMLInputElement>("input[placeholder='
 describe("an unsaved new note", () => {
   beforeEach(() => { localStorage.clear(); act(() => useAppStore.setState({ pendingNoteAction: "new" })); typeDraft("draft"); });
 
-  it("makes way for a note from the list, and comes back with + New Note", async () => {
+  it("makes way for a note from the list, and comes back with Continue draft", async () => {
     await act(async () => row("Two").click());
     expect(host.querySelector("textarea")).toBeNull();
     expect(editorOf()).toBe("Two");
     expect(document.body.textContent).not.toContain("Unsaved new note");
     expect(loadDraft()).toMatchObject({ content: "draft" });
-    act(() => button("+ New Note").click());
+    act(() => button("Continue draft").click());
+    expect(button("+ New Note")).toBeDefined();
     expect(host.querySelector("textarea")!.value).toBe("draft");
   });
 
@@ -114,12 +115,12 @@ describe("an unsaved new note", () => {
     await act(async () => useAppStore.setState({ isNotesOpen: true }));
     await act(async () => useAppStore.getState().openNotesWithHighlight("n2"));
     expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "Two"]);
-    act(() => button("+ New Note").click());
+    act(() => button("Continue draft").click());
     act(() => root.render(null));
     await act(async () => useAppStore.getState().openNotesWithHighlight("n1"));
     await act(async () => root.render(createElement(NotesWidget)));
     expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "One"]);
-    act(() => button("+ New Note").click());
+    act(() => button("Continue draft").click());
     expect(host.querySelector("textarea")!.value).toBe("draft");
   });
 
@@ -128,7 +129,7 @@ describe("an unsaved new note", () => {
     act(() => root.render(null));
     await act(async () => root.render(createElement(NotesWidget)));
     expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "Two"]);
-    act(() => button("+ New Note").click());
+    act(() => button("Continue draft").click());
     expect(host.querySelector("textarea")!.value).toBe("draft");
   });
 

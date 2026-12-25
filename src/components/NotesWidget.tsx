@@ -161,7 +161,8 @@ function NotesWidget() {
   };
 
   // Cancel discards the draft. If there is anything typed, ask first and offer to save it.
-  const hasDraft = addingNote && (newNoteTitle.trim() !== "" || newNoteContent.trim() !== "");
+  const typed = newNoteTitle.trim() !== "" || newNoteContent.trim() !== "";
+  const hasDraft = addingNote && typed;
   const [askLeave, setAskLeave] = useState(false);
 
   // App hotkeys (Ctrl+N / Ctrl+F) arrive as a one-shot request from the store.
@@ -199,7 +200,7 @@ function NotesWidget() {
     setAddingNote(false); setNewNoteTitle(""); setNewNoteContent("");
   };
 
-  /** Makes way for another note; "+ New Note" brings the draft back. */
+  /** Makes way for another note; "Continue draft" brings the draft back. */
   const parkDraft = () => {
     if (!addingNote) return;
     saveDraft({ title: newNoteTitle, content: newNoteContent, parked: true });
@@ -257,7 +258,7 @@ function NotesWidget() {
           <div className="flex-1 flex overflow-hidden">
             <div style={{ width: listWidth }} className={`shrink-0 border-r ${tw("border-gray-200", "border-white/10")} overflow-y-auto p-2 space-y-1`}>
               <button onClick={() => setAddingNote(true)} className={`w-full text-xs font-medium ${tw("text-indigo-600 bg-indigo-100/30", "text-indigo-300 bg-indigo-500/20")} hover:bg-indigo-500/30 transition-colors px-2 py-1.5 rounded-lg mb-2`}>
-                + New Note
+                {typed && !addingNote ? "Continue draft" : "+ New Note"}
               </button>
               <input ref={searchRef} type="text" value={noteSearch} onChange={(e) => setNoteSearch(e.target.value)} placeholder="Search notes…"
                 className={`w-full mb-2 bg-white/5 border ${tw("border-gray-300", "border-white/10")} rounded-lg px-2 py-1 text-[11px] ${tw("text-gray-900", "text-white/90")} placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors`} />
