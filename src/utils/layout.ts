@@ -6,7 +6,7 @@ const CONTROLS = 48; // window controls, top right
 export const BOTTOM = 92; // MasterDock: bottom-6 plus its height
 const GAP = 24;
 const MIN_GAP = 4;
-const MAX_NUDGE = 48; // furthest the group may leave the centre
+const MAX_NUDGE = 96; // furthest the group may leave the centre; a first start on 1920x1080 (1824 wide) needs 92
 
 // One entry per column. `width` and `min` are [preferred, minimum] of the widest
 // widget in it; the heights are the two widgets' own minimums.
@@ -25,7 +25,7 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 /**
  * Widgets in centred columns of two, between the window controls and the dock.
  * Settings is mostly closed, so it goes to the right of the group and doesn't
- * push it off centre, except by a little when that keeps it clear. Too small a window overlaps rather than spills out.
+ * push it off centre, except by up to MAX_NUDGE when that keeps it clear. Too small a window overlaps rather than spills out.
  */
 export function tidyLayout(width: number, height: number): Record<WidgetName, Rect> {
   const freeW = width - 2 * SIDE;

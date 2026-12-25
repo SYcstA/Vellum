@@ -26,11 +26,11 @@ describe("tidyLayout", () => {
     });
   });
 
-  it("1824x980: full sizes, centred", () => {
+  it("1824x980, the first start on a 1920x1080 screen: full sizes, Settings beside Notes", () => {
     expect(tidyLayout(1824, 980)).toEqual({
-      todo: r(248, 106, 420, 400), focus: r(248, 530, 420, 300),
-      calendar: r(692, 106, 380, 400), log: r(692, 530, 380, 300),
-      notes: r(1096, 106, 480, 400), sound: r(1096, 530, 480, 300),
+      todo: r(156, 106, 420, 400), focus: r(156, 530, 420, 300),
+      calendar: r(600, 106, 380, 400), log: r(600, 530, 380, 300),
+      notes: r(1004, 106, 480, 400), sound: r(1004, 530, 480, 300),
       settings: r(1488, 106, 320, 400),
     });
   });
@@ -52,7 +52,8 @@ describe("tidyLayout", () => {
       expect(a.y + a.height).toBeLessThanOrEqual(h - 92);
     }
     SIX.forEach((a, i) => SIX.slice(i + 1).forEach((b) => expect([a, b, hit(l[a], l[b])]).toEqual([a, b, false])));
-    // Centred without Settings, which is mostly closed.
+    // Centred without Settings, which is mostly closed, unless a move left keeps it clear.
+    if (w === 1824) return expect(hit(l.settings, l.notes)).toBe(false);
     const left = Math.min(...SIX.map((n) => l[n].x));
     const right = w - Math.max(...SIX.map((n) => l[n].x + l[n].width));
     expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
