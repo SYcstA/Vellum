@@ -81,7 +81,7 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
   };
 
   const surface = (
-    <div className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col"
+    <div data-widget={name} className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col"
       style={floating ? { ...pillStyle(theme), ...style, width: "100vw", height: "100vh" } : { ...glassStyle(theme, opacity), ...style }}>
       {!bar && <div onMouseDown={floating ? dragWindow : undefined}
         className={`drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b ${divider ?? (isLight ? "border-black/5" : "border-white/8")} select-none cursor-move`}>

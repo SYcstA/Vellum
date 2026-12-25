@@ -57,6 +57,17 @@ describe("DockWindow", () => {
     expect(setDisplayMode).toHaveBeenCalledWith("dashboard");
   });
 
+  it("shows which widgets are open, on both docks", () => {
+    useAppStore.setState({ isToDoOpen: true, isNotesOpen: false, isSettingsOpen: true });
+    for (const dock of [MasterDock, DockWindow]) {
+      render(dock);
+      expect(["To-Do", "Notes", "Settings"].map((n) => button(n).getAttribute("aria-pressed"))).toEqual(["true", "false", "true"]);
+      expect(button("Hide").hasAttribute("aria-pressed")).toBe(false);
+    }
+    act(() => useAppStore.setState({ isToDoOpen: false, isNotesOpen: true }));
+    expect(["To-Do", "Notes"].map((n) => button(n).getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  });
+
   it("moves its window by the background, not by a button", () => {
     render(DockWindow);
     const down = (el: Element) => act(() => { el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, detail: 1 })); });

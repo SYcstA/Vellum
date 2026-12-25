@@ -5,6 +5,7 @@ import { useSoundStore } from "../store/useSoundStore";
 import { useTagStore } from "../store/useTagStore";
 import { MIN } from "../utils/layout";
 import Bar from "./sound/Bar";
+import { tintOf } from "./sound/Cover";
 import { useLibrary } from "./sound/library";
 import Panel from "./sound/Panel";
 import { FormButton } from "./sound/parts";
@@ -21,7 +22,7 @@ const lookAgain = () => {
 };
 
 function SoundWidget() {
-  const isLight = useAppStore((s) => s.widgetThemeColor) === "light";
+  const theme = useAppStore((s) => s.widgetThemeColor);
   const bar = useSoundStore((s) => s.form === "bar");
   const note = useAlbumStore((s) => s.note);
   const lib = useLibrary();
@@ -38,9 +39,10 @@ function SoundWidget() {
   const parts = { lib, view, go };
   return (
     <WidgetFrame name="sound" place={place} bar={bar} title="Sound" minWidth={minWidth} minHeight={minHeight} fallback={bar ? undefined : upgradePlace()} divider="border-white/8"
-      headerExtra={<FormButton />} style={isLight ? ({ "--range-rest": "rgb(0 0 0 / 0.15)" } as React.CSSProperties) : undefined}>
+      headerExtra={<FormButton />} style={{ isolation: "isolate", "--sound-tint": tintOf(lib.current?.id), "--sound-light": { "pure-black": "22%", light: "27%", dark: "32%" }[theme] } as React.CSSProperties}>
       {(up) => <>
         <p role="status" className="sr-only">{note}</p>
+        {!bar && <span aria-hidden="true" className="sound-wash" />}
         {bar ? <Bar {...parts} up={up} /> : <Panel {...parts} />}
       </>}
     </WidgetFrame>

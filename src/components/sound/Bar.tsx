@@ -9,7 +9,7 @@ import Cover from "./Cover";
 import Downloads, { failure } from "./Downloads";
 import type { Library } from "./library";
 import { usePlayerPicture } from "./pictures";
-import { FormButton, RING, Said, Seek, Transport, Volume } from "./parts";
+import { FormButton, RING, Said, Seek, ShuffleButton, Transport, Volume } from "./parts";
 import { Chips, Content, FocusSwitch, type Go, type View } from "./Views";
 
 /** Sound for a corner: one row, and a list that folds out above (`up`) or below it. */
@@ -29,24 +29,24 @@ function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: bool
     <div className="flex-1 min-h-0 flex flex-col"
       onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); list.current?.focus(); } }}>
       <div onMouseDown={floating ? dragWindow : undefined} style={{ height: BAR - 2 }}
-        className={`drag-header shrink-0 flex items-stretch gap-2 pl-3 pr-2.5 py-2.5 select-none cursor-move ${up ? "order-last" : ""}`}>
-        <div className="flex-1 min-w-0 flex flex-col justify-between">
-          <div className="flex items-center gap-2.5">
-            <Cover id={current?.id} picture={picture} icon={18} className="w-10 h-10 rounded-lg" />
+        className={`drag-header sound-bar shrink-0 flex items-stretch gap-2 pl-3 pr-2.5 py-2.5 select-none cursor-move ${up ? "order-last" : ""}`}>
+        <div className="sound-bar-grid flex-1 min-w-0">
+          <Cover key={picture ?? current?.id} id={current?.id} picture={picture} className="sound-arrives [grid-area:cover] rounded-lg" />
+          <div className="[grid-area:top] flex items-center gap-2">
             <div className="flex-1 min-w-0">
-              <p className="truncate text-xs font-semibold text-white/90" title={song?.title}>{song?.title ?? lib.silent}</p>
+              <p className="sound-bar-title truncate text-[13px] font-semibold leading-snug text-white/90" title={song?.title}>{song?.title ?? lib.silent}</p>
               <Said>{current?.name}</Said>
             </div>
-            <Transport shuffleLast />
+            <span className="shrink-0 flex items-center gap-0.5"><Transport /><ShuffleButton /></span>
             <button ref={list} aria-expanded={open} aria-label={done ? `Songs and albums, ${done} downloaded` : failed ? `Songs and albums. ${failed}` : "Songs and albums"} title={failed ?? "Songs and albums"} onClick={() => setOpen(!open)}
               className={`h-7 min-w-7 px-1.5 -ml-1.5 shrink-0 flex items-center justify-center gap-1 rounded-lg transition-colors cursor-pointer hover:bg-white/10 ${RING} ${open ? "bg-white/10 text-white/90" : "text-white/60"}`}>
               <ListMusic size={15} strokeWidth={1.75} />
-              {done && <span className={`text-[10px] font-mono ${isLight ? "text-indigo-700" : "text-indigo-300"}`}>{done}</span>}
+              {done && <span className={`text-[11px] font-medium tabular-nums ${isLight ? "text-indigo-700" : "text-indigo-300"}`}>{done}</span>}
               {failed && <CircleAlert size={13} strokeWidth={2} className="text-red-300" />}
             </button>
             <span className="-ml-1.5 flex"><FormButton /></span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="[grid-area:seek] flex items-center gap-3">
             <div className="flex-1 min-w-0"><Seek /></div>
             <Volume className="w-20 shrink-0" />
           </div>

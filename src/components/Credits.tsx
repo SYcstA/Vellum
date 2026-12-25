@@ -23,18 +23,18 @@ function Libraries() {
   useEffect(() => {
     import("../../THIRD-PARTY-LICENSES.txt?raw").then((m) => setText(m.default), () => setText("Could not load"));
   }, []);
-  return <pre className="whitespace-pre-wrap font-mono text-[9px]">{text || "Loading"}</pre>;
+  return <pre className="whitespace-pre-wrap font-mono text-[10px]">{text || "Loading"}</pre>;
 }
 
 /** Who made the music, the ambient sounds and the libraries. */
 function Credits() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Music");
   return (
-    <div className="h-full flex flex-col text-[10px] leading-snug text-white/70">
-      <div className="shrink-0 flex gap-1 pb-1">
+    <div className="h-full flex flex-col text-[11px] leading-snug text-white/70">
+      <div className="sound-tabs shrink-0 mb-2 mr-2">
         {TABS.map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}
-            className={`flex-1 select-none font-medium px-2 py-0.5 rounded-lg cursor-pointer ${RING} ${tab === t ? "bg-white/10 text-white/90" : "text-white/60 hover:bg-white/10"}`}>
+            className={`flex-1 select-none font-medium px-2 py-1 rounded-lg transition-colors cursor-pointer ${RING} ${tab === t ? "bg-white/10 text-white/90" : "text-white/60 hover:text-white/90"}`}>
             {t}
           </button>
         ))}
@@ -42,11 +42,11 @@ function Credits() {
       {/* A new element per list, so each one starts at its top. */}
       <div key={tab} className="flex-1 min-h-0 overflow-y-auto select-text cursor-text [overflow-wrap:anywhere]" tabIndex={0} role="region" aria-label="Credits">
         {tab === "Music" && MUSIC.map((a) => (
-          <section key={a.id} className="pb-2">
-            <h4 className="font-semibold text-white/90">{a.name}</h4>
+          <section key={a.id} className="pb-4">
+            <h4 className="pb-0.5 text-xs font-semibold text-white/90">{a.name}</h4>
             <ul>
               {a.songs.map((t) => (
-                <li key={t.title} className="pt-0.5">
+                <li key={t.title} className="pt-1.5">
                   "{t.title}" by {t.artist} · <Link href={t.source}>Source</Link> · <Link href={LICENCE_URLS[t.licence]}>{t.licence}</Link> · levelled, converted to AAC
                 </li>
               ))}
@@ -56,7 +56,7 @@ function Credits() {
         {tab === "Sounds" && (
           <ul>
             {SOUNDS.map((s) => (
-              <li key={s.file} className="pt-0.5">
+              <li key={s.file} className="pb-1.5">
                 {s.name}: "{s.title}" by {s.author} · <Link href={s.source}>Source</Link> · <Link href={s.licenceUrl}>{s.licence}</Link> · {s.changes}
               </li>
             ))}

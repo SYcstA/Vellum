@@ -50,7 +50,7 @@ The free albums now hold 136 songs in 12 albums. They are still not in the insta
 - **Settings → Tidy up widgets** now lays out the open widgets by importance, in the Dashboard and in Floating mode.
 - A widget you press or open comes to the front, and takes a free place if there is one. Opening a widget no longer makes it smaller, and it keeps its place at every Size and after Mini Mode.
 - If you already used Floating mode: widgets you never moved now start in new places and may cover ones you did move. **Tidy up widgets** sorts them out.
-- The dock starts with what is used most: To-Do, Focus, Calendar, Notes, Sound. The Dashboard dock has a **Floating** button and shows icons only when narrow. In Floating mode, Pin is an icon in the dock's corner.
+- The dock starts with what is used most: To-Do, Focus, Calendar, Notes, Sound. A short line marks what is open. The Dashboard dock has a **Floating** button and shows icons only when narrow. In Floating mode, Pin is an icon in the dock's corner.
 - The **Activity Log** now opens from **Settings**.
 
 ### Notes Fixes
