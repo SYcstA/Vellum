@@ -59,4 +59,12 @@ const albums = ALBUMS.map(([id, name]) => {
 }).filter((a) => a.tracks.length);
 
 writeFileSync(join(root, "src/assets/albums.json"), JSON.stringify(albums, null, 2) + "\n");
+// Songs that leave the list stay in this one: people who have them still see the credit and can remove them.
+const releasedFile = join(root, "src/assets/released-songs.json");
+const released = JSON.parse(readFileSync(releasedFile, "utf8"));
+for (const { id, tracks } of albums) {
+  const now = new Map(tracks.map(({ title, artist, licence, source }) => [title.toLowerCase(), { title, artist, licence, source }]));
+  released[id] = [...(released[id] ?? []).filter((t) => !now.has(t.title.toLowerCase())), ...now.values()];
+}
+writeFileSync(releasedFile, JSON.stringify(released, null, 2) + "\n");
 console.log(`${albums.length} albums, ${albums.reduce((n, a) => n + a.tracks.length, 0)} songs`);

@@ -172,18 +172,18 @@ describe("Vellum's own stores in a widget window", () => {
     vi.unstubAllGlobals();
   });
 
-  it("download an album once, also when Sound is closed and opened again meanwhile", async () => {
+  it("download a song once, also when Sound is closed and opened again meanwhile", async () => {
     const main = await all();
     let finish = (_folder: string) => {};
-    invoke.mockImplementation(async (cmd) => cmd === "download_album" ? new Promise((r) => { finish = r; })
-      : cmd === "list_audio" ? [{ name: "Free", path: "music/free", tracks: [{ name: "One", path: "music/free/1.m4a" }] }] : null);
-    const downloads = () => invoke.mock.calls.filter(([cmd]) => cmd === "download_album").length;
-    const id = FREE_ALBUMS[0].id;
+    invoke.mockImplementation(async (cmd) => cmd === "download_song" ? new Promise((r) => { finish = r; })
+      : cmd === "list_audio" ? [{ name: "Free", path: "music/free", tracks: [{ name: "One", path: "music/free/1.m4a", bytes: 1 }] }] : null);
+    const downloads = () => invoke.mock.calls.filter(([cmd]) => cmd === "download_song").length;
+    const { id, tracks: [{ title }] } = FREE_ALBUMS[0];
     becomeWidget();
-    (await all()).albums.getState().download(id);
+    (await all()).albums.getState().download(id, [title]);
     const again = await all(); // the same window name, a new page
     expect(again.albums.getState().jobs[id]).toMatchObject({ state: "downloading" });
-    again.albums.getState().download(id);
+    again.albums.getState().download(id, [title]);
     await vi.waitFor(() => expect(downloads()).toBeGreaterThan(0));
     finish("music/free");
     await vi.waitFor(() => expect(main.albums.getState().jobs[id]).toBeUndefined());

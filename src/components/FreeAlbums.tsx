@@ -22,7 +22,7 @@ function Row({ album, onPlay }: { album: FreeAlbum; onPlay: () => void }) {
   const [asking, setAsking] = useState(false);
   const row = useRef<HTMLLIElement>(null);
   const primary = `${SMALL} text-white ${isLight ? "bg-indigo-600 hover:bg-indigo-700" : "bg-indigo-500/60 hover:bg-indigo-500/80"}`;
-  const { download, cancel, remove, play } = useAlbumStore.getState();
+  const { download, retry, cancel, remove, play } = useAlbumStore.getState();
   const percent = job?.total ? Math.floor((job.done / job.total) * 100) : 0;
 
   /** The pressed button is usually gone afterwards; a keyboard user stays on this row. */
@@ -42,7 +42,7 @@ function Row({ album, onPlay }: { album: FreeAlbum; onPlay: () => void }) {
   } else if (job?.state === "removing") {
     actions = <span className="shrink-0 text-[10px] text-white/60">Removing</span>;
   } else if (job?.state === "error") {
-    actions = <button key="retry" className={QUIET} aria-label={`Retry ${name}`} onClick={(e) => act(e, () => (job.op === "remove" ? void remove(id) : download(id)))}>Retry</button>;
+    actions = <button key="retry" className={QUIET} aria-label={`Retry ${name}`} onClick={(e) => act(e, () => retry(id))}>Retry</button>;
   } else if (present && asking) {
     actions = (
       <div role="group" aria-label={`Remove ${name}?`} className="shrink-0 flex items-center gap-1"
@@ -102,7 +102,7 @@ function FreeAlbums({ onBack }: { onBack: () => void }) {
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     back.current?.focus({ preventScroll: true });
-    void useAlbumStore.getState().locate();
+    void useAlbumStore.getState().load();
   }, []);
 
   return (

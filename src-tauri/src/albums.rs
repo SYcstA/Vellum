@@ -1,4 +1,4 @@
-//! Free albums: downloaded one by one into `<app data>\music\<album name>\`, where
+//! Free albums: downloaded song by song into `<app data>\music\<album name>\`, where
 //! `list_audio` finds them like any other folder. The list is compiled in, so the
 //! page can only name an album, never a URL or a path.
 
@@ -21,6 +21,7 @@ const DAMAGED: &str = "Download was damaged";
 const CANCELLED: &str = "Cancelled";
 const FAILED: &str = "Download failed";
 const BUSY: &str = "Already downloading";
+const UNKNOWN_SONG: &str = "Unknown song";
 
 /// The fields of `albums.json` that matter here; the page reads the rest.
 #[derive(Deserialize)]
@@ -28,6 +29,9 @@ struct FreeAlbum {
     id: String,
     name: String,
     tracks: Vec<FreeTrack>,
+    /// Titles of released-songs.json: a song that left the list may still be on disk.
+    #[serde(skip)]
+    released: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -39,10 +43,23 @@ struct FreeTrack {
 }
 
 fn free_albums() -> &'static [FreeAlbum] {
+    #[derive(Deserialize)]
+    struct Released {
+        title: String,
+    }
     static ALBUMS: OnceLock<Vec<FreeAlbum>> = OnceLock::new();
     ALBUMS.get_or_init(|| {
-        serde_json::from_str(include_str!("../../src/assets/albums.json"))
-            .expect("albums.json is checked by a test")
+        let mut albums: Vec<FreeAlbum> =
+            serde_json::from_str(include_str!("../../src/assets/albums.json"))
+                .expect("albums.json is checked by a test");
+        let mut released: BTreeMap<String, Vec<Released>> =
+            serde_json::from_str(include_str!("../../src/assets/released-songs.json"))
+                .expect("released-songs.json is checked by a test");
+        for album in &mut albums {
+            let songs = released.remove(&album.id).unwrap_or_default();
+            album.released = songs.into_iter().map(|s| s.title).collect();
+        }
+        albums
     })
 }
 
@@ -120,17 +137,32 @@ fn safe_name(name: &str) -> String {
     }
 }
 
-/// Where each track of `album` belongs inside `dir`, numbered to keep the album's order.
-fn track_paths(album: &FreeAlbum, dir: &Path) -> Vec<PathBuf> {
-    (1..)
-        .zip(&album.tracks)
-        .map(|(n, t)| dir.join(format!("{n:02} {}.m4a", safe_name(&t.title))))
-        .collect()
-}
+const SONG: &str = ".m4a";
+/// An unfinished download. Not an audio extension, so never listed.
+const PART: &str = ".m4a.part";
 
-/// The unfinished download of `path`. Not an audio extension, so never listed.
-fn part_of(path: &Path) -> PathBuf {
-    path.with_extension("m4a.part")
+/// The files in `dir` that Vellum downloaded for `album`, each with its title. A name is
+/// a number and the title; the number is the song's place in the list of that day.
+fn own_files<'a>(album: &'a FreeAlbum, dir: &Path, ending: &str) -> Vec<(&'a str, PathBuf)> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    // The list comes first: a title may have changed its case since it was released.
+    let titles = || {
+        let listed = album.tracks.iter().map(|t| t.title.as_str());
+        listed.chain(album.released.iter().map(String::as_str))
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| {
+            let name = e.file_name().to_str()?.strip_suffix(ending)?.to_lowercase();
+            let (number, stem) = name.split_once(' ')?;
+            let numbered = number.len() >= 2 && number.bytes().all(|b| b.is_ascii_digit());
+            let title = titles().find(|t| numbered && safe_name(t).to_lowercase() == stem)?;
+            Some((title, e.path()))
+        })
+        .collect()
 }
 
 fn io_message(e: &std::io::Error) -> String {
@@ -163,7 +195,7 @@ struct Meter<'a> {
     done: u64,
     total: u64,
     sent: Option<Instant>,
-    report: &'a mut dyn FnMut(u64, u64),
+    report: &'a mut dyn FnMut(u64),
 }
 
 impl Meter<'_> {
@@ -175,59 +207,61 @@ impl Meter<'_> {
                 .is_none_or(|t| t.elapsed() >= Duration::from_millis(100))
         {
             self.sent = Some(Instant::now());
-            (self.report)(self.done, self.total);
+            (self.report)(self.done);
         }
     }
 }
 
-/// Download what is missing of `album` into its folder below `music`. Finished tracks
-/// stay when a later one fails, so the next call goes on from there.
-fn fetch_album(
+/// Download one song of `album` into the album's folder below `music`, unless it is there.
+fn fetch_song(
     album: &FreeAlbum,
+    title: &str,
     base: &str,
     music: &Path,
     cancel: &AtomicBool,
-    report: &mut dyn FnMut(u64, u64),
+    report: &mut dyn FnMut(u64),
 ) -> Result<PathBuf, String> {
+    let (number, track) = (1..)
+        .zip(&album.tracks)
+        .find(|(_, t)| t.title == title)
+        .ok_or(UNKNOWN_SONG)?;
     let dir = music.join(safe_name(&album.name));
     fs::create_dir_all(&dir).map_err(|e| io_message(&e))?;
     let mut meter = Meter {
         done: 0,
-        total: album.tracks.iter().map(|t| t.bytes).sum(),
+        total: track.bytes,
         sent: None,
         report,
     };
     meter.add(0);
-    let mut fetch_all = || -> Result<(), String> {
-        let client = http::Client::new()?;
-        for (track, path) in album.tracks.iter().zip(track_paths(album, &dir)) {
-            if is_complete(&path, track) {
-                meter.add(track.bytes);
-                continue;
-            }
-            let part = part_of(&path);
+    // A damaged one keeps its name: the page knows its star and its box by the path.
+    let there = own_files(album, &dir, SONG)
+        .into_iter()
+        .find_map(|(t, path)| (t == title).then_some(path));
+    let path =
+        there.unwrap_or_else(|| dir.join(format!("{number:02} {}{SONG}", safe_name(&track.title))));
+    if is_complete(&path, track) {
+        meter.add(track.bytes);
+        return Ok(dir);
+    }
+    let part = path.with_extension("m4a.part");
+    let result = http::Client::new()
+        .and_then(|client| {
             let url = format!("{base}/{}", track.file);
             fetch_track(&client, &url, track, &part, cancel, &mut meter)
-                .and_then(|()| fs::rename(&part, &path).map_err(|e| io_message(&e)))
-                .inspect_err(|_| {
-                    let _ = fs::remove_file(&part);
-                })?;
+        })
+        .and_then(|()| fs::rename(&part, &path).map_err(|e| io_message(&e)));
+    result.map(|()| dir.clone()).map_err(|e| {
+        let _ = fs::remove_file(&part);
+        // Only works while it is empty, so finished songs are safe.
+        let _ = fs::remove_dir(&dir);
+        // A cancel during a dead connection is still a cancel.
+        if cancel.load(Ordering::SeqCst) {
+            CANCELLED.into()
+        } else {
+            e
         }
-        Ok(())
-    };
-    match fetch_all() {
-        Ok(()) => Ok(dir),
-        Err(e) => {
-            // Only works while it is empty, so finished tracks are safe.
-            let _ = fs::remove_dir(&dir);
-            // A cancel during a dead connection is still a cancel.
-            Err(if cancel.load(Ordering::SeqCst) {
-                CANCELLED.into()
-            } else {
-                e
-            })
-        }
-    }
+    })
 }
 
 fn fetch_track(
@@ -276,15 +310,21 @@ fn fetch_track(
     file.sync_all().map_err(|e| io_message(&e))
 }
 
-/// Remove the tracks of `album`, and its folder if nothing else is in there.
-fn delete_files(album: &FreeAlbum, music: &Path) -> Result<(), String> {
+/// Remove these songs of `album` (all without `titles`), and its folder if nothing else
+/// is in there. Only files that Vellum downloaded are touched.
+fn delete_songs(album: &FreeAlbum, titles: Option<&[String]>, music: &Path) -> Result<(), String> {
+    let known =
+        |t: &String| album.released.contains(t) || album.tracks.iter().any(|x| x.title == *t);
+    if titles.is_some_and(|titles| !titles.iter().all(known)) {
+        return Err(UNKNOWN_SONG.into());
+    }
     let dir = music.join(safe_name(&album.name));
     let mut result = Ok(());
-    for path in track_paths(album, &dir) {
-        for file in [part_of(&path), path] {
-            if fs::remove_file(file).is_err_and(|e| e.kind() != ErrorKind::NotFound) {
-                result = Err("Could not delete every file".into());
-            }
+    for (title, file) in [PART, SONG].iter().flat_map(|e| own_files(album, &dir, e)) {
+        if titles.is_none_or(|titles| titles.iter().any(|t| t == title))
+            && fs::remove_file(file).is_err_and(|e| e.kind() != ErrorKind::NotFound)
+        {
+            result = Err("Could not delete every file".into());
         }
     }
     let _ = fs::remove_dir(&dir);
@@ -295,12 +335,10 @@ fn delete_files(album: &FreeAlbum, music: &Path) -> Result<(), String> {
 fn remove_parts(albums: &[FreeAlbum], music: &Path) {
     for album in albums {
         let dir = music.join(safe_name(&album.name));
-        if dir.is_dir() {
-            for path in track_paths(album, &dir) {
-                let _ = fs::remove_file(part_of(&path));
-            }
-            let _ = fs::remove_dir(&dir);
+        for (_, part) in own_files(album, &dir, PART) {
+            let _ = fs::remove_file(part);
         }
+        let _ = fs::remove_dir(&dir);
     }
 }
 
@@ -319,50 +357,54 @@ pub fn remove_leftovers(app: &AppHandle) {
 #[derive(Clone, Serialize)]
 struct Progress<'a> {
     id: &'a str,
+    title: &'a str,
     done: u64,
-    total: u64,
 }
 
 /// Resolves to the album's folder. Emits "album-progress" on the way.
 #[tauri::command]
-pub async fn download_album(app: AppHandle, id: String) -> Result<String, String> {
+pub async fn download_song(app: AppHandle, id: String, title: String) -> Result<String, String> {
     let album = find(&id)?;
     let slot = claim(&id)?;
     let music = music_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        fetch_album(album, BASE_URL, &music, &slot.cancel, &mut |done, total| {
-            let _ = app.emit(
-                "album-progress",
-                Progress {
-                    id: &slot.id,
-                    done,
-                    total,
-                },
-            );
-        })
+        let mut report = |done| {
+            let progress = Progress {
+                id: &slot.id,
+                title: &title,
+                done,
+            };
+            let _ = app.emit("album-progress", progress);
+        };
+        fetch_song(album, &title, BASE_URL, &music, &slot.cancel, &mut report)
     })
     .await
     .map_err(|_| FAILED)?
     .map(|dir| dir.to_string_lossy().into_owned())
 }
 
-/// The running `download_album` call then ends with "Cancelled".
+/// The running `download_song` call then ends with "Cancelled".
 #[tauri::command]
 pub fn cancel_download(id: String) {
     cancel(&id);
 }
 
+/// Without `titles`, every song of the album.
 #[tauri::command]
-pub async fn delete_album(app: AppHandle, id: String) -> Result<(), String> {
+pub async fn remove_songs(
+    app: AppHandle,
+    id: String,
+    titles: Option<Vec<String>>,
+) -> Result<(), String> {
     let album = find(&id)?;
     let slot = claim(&id)?;
     let music = music_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _slot = slot;
-        delete_files(album, &music)
+        delete_songs(album, titles.as_deref(), &music)
     })
     .await
-    .map_err(|_| "Could not delete the album")?
+    .map_err(|_| "Could not delete the songs")?
 }
 
 /// Where the album is, or would be.
@@ -649,17 +691,28 @@ mod tests {
             id: "test".into(),
             name: "Test Album".into(),
             tracks,
+            released: vec!["Gone".into()],
         }
     }
 
+    /// Every song of `album`, one after another, until one fails.
     fn fetch(album: &FreeAlbum, server: &Server, music: &Path) -> Result<PathBuf, String> {
-        fetch_album(
-            album,
-            &server.base,
-            music,
-            &AtomicBool::new(false),
-            &mut |_, _| {},
-        )
+        let mut folder = Err("No songs".to_string());
+        for track in &album.tracks {
+            folder = fetch_one(album, &track.title, server, music);
+            folder.as_ref().map_err(String::clone)?;
+        }
+        folder
+    }
+
+    fn fetch_one(
+        album: &FreeAlbum,
+        title: &str,
+        server: &Server,
+        music: &Path,
+    ) -> Result<PathBuf, String> {
+        let cancel = AtomicBool::new(false);
+        fetch_song(album, title, &server.base, music, &cancel, &mut |_| {})
     }
 
     /// Every file and folder below `dir`, relative and sorted.
@@ -702,13 +755,16 @@ mod tests {
         ]);
         let mut seen = Vec::new();
 
-        let folder = fetch_album(
+        let first = fetch_song(
             &album,
+            "First",
             &server.base,
             &dir.0.join("music"),
             &AtomicBool::new(false),
-            &mut |done, total| seen.push((done, total)),
+            &mut |done| seen.push(done),
         );
+        assert!(first.is_ok(), "{first:?}");
+        let folder = fetch(&album, &server, &dir.0.join("music"));
 
         assert_eq!(folder, Ok(dir.0.join("music").join("Test Album")));
         assert_eq!(
@@ -722,8 +778,8 @@ mod tests {
         let folder = folder.unwrap();
         assert_eq!(fs::read(folder.join("01 First.m4a")).unwrap(), a);
         assert_eq!(fs::read(folder.join("02 Second.m4a")).unwrap(), b);
-        assert_eq!(seen.first(), Some(&(0, 300_010)));
-        assert_eq!(seen.last(), Some(&(300_010, 300_010)));
+        assert_eq!(seen.first(), Some(&0));
+        assert_eq!(seen.last(), Some(&300_000));
         assert!(seen.is_sorted(), "{seen:?}");
     }
 
@@ -739,7 +795,8 @@ mod tests {
             sha256: "0256d1fc66d1e878ed564725fc6f543b2b6a33029f4e3bc60d0f3ce4bca8c110".into(),
         }]);
         let release = "https://github.com/SYcstA/Vellum/releases/download/v0.3.0/";
-        let folder = fetch_album(&real, release, &dir.0, &AtomicBool::new(false), &mut |_, _| {});
+        let never = AtomicBool::new(false);
+        let folder = fetch_song(&real, "Setup", release, &dir.0, &never, &mut |_| {});
         assert_eq!(tree(&dir.0), ["Test Album", "Test Album/01 Setup.m4a"]);
         assert_eq!(folder, Ok(dir.0.join("Test Album")));
     }
@@ -752,12 +809,13 @@ mod tests {
         let started = Instant::now();
         let mut calls = 0;
 
-        let result = fetch_album(
+        let result = fetch_song(
             &album(vec![track("A", "a.m4a", &a)]),
+            "A",
             &server.base,
             &dir.0,
             &AtomicBool::new(false),
-            &mut |_, _| calls += 1,
+            &mut |_| calls += 1,
         );
 
         assert!(result.is_ok(), "{result:?}");
@@ -868,12 +926,13 @@ mod tests {
         let dir = TempDir::new("dl-cancel");
         let cancel = AtomicBool::new(false);
 
-        let result = fetch_album(
+        let result = fetch_song(
             &album(vec![track("A", "a.m4a", &a)]),
+            "A",
             &server.base,
             &dir.0,
             &cancel,
-            &mut |done, _| cancel.store(done > 0, Ordering::SeqCst),
+            &mut |done| cancel.store(done > 0, Ordering::SeqCst),
         );
 
         assert_eq!(result, Err("Cancelled".to_string()));
@@ -892,7 +951,7 @@ mod tests {
             flag.store(true, Ordering::SeqCst);
         });
         let album = album(vec![track("A", "a.m4a", &a)]);
-        let result = fetch_album(&album, &server.base, &dir.0, &cancel, &mut |_, _| {});
+        let result = fetch_song(&album, "A", &server.base, &dir.0, &cancel, &mut |_| {});
         assert_eq!(result, Err("Cancelled".to_string()));
         assert_eq!(tree(&dir.0), [""; 0]);
     }
@@ -923,14 +982,7 @@ mod tests {
             ("b.m4a", Reply::File(b.clone())),
             ("c.m4a", Reply::File(c.clone())),
         ]);
-        let mut seen = Vec::new();
-        let result = fetch_album(
-            &album,
-            &good.base,
-            &dir.0,
-            &AtomicBool::new(false),
-            &mut |done, _| seen.push(done),
-        );
+        let result = fetch(&album, &good, &dir.0);
         assert!(result.is_ok(), "{result:?}");
         assert_eq!(good.asked(), ["b.m4a", "c.m4a"]);
         assert_eq!(
@@ -941,7 +993,6 @@ mod tests {
             fs::read(dir.0.join("Test Album").join("03 C.m4a")).unwrap(),
             c
         );
-        assert_eq!(seen.last(), Some(&18_000));
     }
 
     #[test]
@@ -1012,15 +1063,106 @@ mod tests {
 
         fill();
         fs::write(folder.join("mine.mp3"), b"x").unwrap();
-        assert_eq!(delete_files(&album, &dir.0), Ok(()));
+        assert_eq!(delete_songs(&album, None, &dir.0), Ok(()));
         assert_eq!(tree(&dir.0), ["Test Album", "Test Album/mine.mp3"]);
 
         fs::remove_file(folder.join("mine.mp3")).unwrap();
         fill();
-        assert_eq!(delete_files(&album, &dir.0), Ok(()));
+        assert_eq!(delete_songs(&album, None, &dir.0), Ok(()));
         assert_eq!(tree(&dir.0), [""; 0]);
         // Nothing there any more: still fine.
-        assert_eq!(delete_files(&album, &dir.0), Ok(()));
+        assert_eq!(delete_songs(&album, None, &dir.0), Ok(()));
+    }
+
+    /// "Test Album" with these files, each holding its own name.
+    fn on_disk(tag: &str, files: &[&str]) -> TempDir {
+        let dir = TempDir::new(tag);
+        fs::create_dir(dir.0.join("Test Album")).unwrap();
+        for name in files {
+            fs::write(dir.0.join("Test Album").join(name), name).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn downloads_only_the_song_asked_for() {
+        let (a, b) = (data(1, 100), data(2, 100));
+        let server = Server::new(&[("b.m4a", Reply::File(b.clone()))]);
+        let album = album(vec![track("A", "a.m4a", &a), track("B", "b.m4a", &b)]);
+        let dir = TempDir::new("dl-one");
+        assert!(fetch_one(&album, "B", &server, &dir.0).is_ok());
+        assert_eq!(tree(&dir.0), ["Test Album", "Test Album/02 B.m4a"]);
+        for title in ["C", "Gone", "../B", ""] {
+            let result = fetch_one(&album, title, &server, &dir.0);
+            assert_eq!(result, Err("Unknown song".to_string()), "{title:?}");
+        }
+        assert_eq!(server.asked(), ["b.m4a"]);
+    }
+
+    #[test]
+    fn a_song_whose_place_in_the_list_changed_is_not_fetched_again() {
+        let a = data(1, 100);
+        let server = Server::new(&[("a.m4a", Reply::File(a.clone()))]);
+        let album = album(vec![track("New", "new.m4a", b"n"), track("A", "a.m4a", &a)]);
+        let dir = on_disk("dl-moved", &[]);
+        let old = dir.0.join("Test Album").join("01 A.m4a");
+        fs::write(&old, &a).unwrap();
+        assert!(fetch_one(&album, "A", &server, &dir.0).is_ok());
+        assert_eq!(server.asked(), [""; 0]);
+
+        // Damaged: replaced in its place.
+        fs::write(&old, data(9, 100)).unwrap();
+        assert!(fetch_one(&album, "A", &server, &dir.0).is_ok());
+        assert_eq!(tree(&dir.0), ["Test Album", "Test Album/01 A.m4a"]);
+        assert_eq!(fs::read(&old).unwrap(), a);
+    }
+
+    #[test]
+    fn removes_one_song_whatever_its_number_and_nothing_else() {
+        let album = album(vec![track("A", "a.m4a", b"a"), track("B", "b.m4a", b"b")]);
+        let files = [
+            "01 A.m4a",
+            "07 b.m4a",
+            "12 Gone.m4a",
+            "B.m4a",
+            "03 B.mp3",
+            "3 B.m4a",
+            "02 Mine.m4a",
+            "08 A B.m4a",
+        ];
+        let dir = on_disk("rm-one", &files);
+        let left = || tree(&dir.0.join("Test Album"));
+        let remove = |titles: &[&str]| {
+            let titles: Vec<String> = titles.iter().map(|t| t.to_string()).collect();
+            delete_songs(&album, Some(&titles), &dir.0)
+        };
+
+        assert_eq!(remove(&["B"]), Ok(()));
+        assert_eq!(
+            left(),
+            [
+                "01 A.m4a",
+                "02 Mine.m4a",
+                "03 B.mp3",
+                "08 A B.m4a",
+                "12 Gone.m4a",
+                "3 B.m4a",
+                "B.m4a"
+            ]
+        );
+        for bad in ["Mine", "../Test Album/01 A", "*", ""] {
+            assert_eq!(remove(&["A", bad]), Err("Unknown song".to_string()));
+        }
+        assert_eq!(left().len(), 7);
+
+        // One that left the list is ours too.
+        assert_eq!(remove(&["Gone"]), Ok(()));
+        assert!(!left().contains(&"12 Gone.m4a".to_string()));
+        assert_eq!(delete_songs(&album, None, &dir.0), Ok(()));
+        assert_eq!(
+            left(),
+            ["02 Mine.m4a", "03 B.mp3", "08 A B.m4a", "3 B.m4a", "B.m4a"]
+        );
     }
 
     #[test]
@@ -1029,7 +1171,7 @@ mod tests {
         let (kept, gone) = (dir.0.join("Test Album"), dir.0.join("Other"));
         for folder in [&kept, &gone] {
             fs::create_dir(folder).unwrap();
-            fs::write(folder.join("02 B.m4a.part"), b"x").unwrap();
+            fs::write(folder.join("05 B.m4a.part"), b"x").unwrap();
         }
         fs::write(kept.join("01 A.m4a"), b"x").unwrap();
         let tracks = || vec![track("A", "a.m4a", b"a"), track("B", "b.m4a", b"b")];
@@ -1073,9 +1215,15 @@ mod tests {
         for album in free_albums() {
             assert!(!album.tracks.is_empty(), "{}", album.name);
             assert_eq!(safe_name(&album.name), album.name);
-            let found = track_paths(album, Path::new(&album.name));
-            assert_eq!(found.len(), album.tracks.len());
-            paths.extend(found);
+            for title in album.tracks.iter().map(|t| &t.title) {
+                assert!(
+                    album.released.contains(title),
+                    "{title}: run scripts/albums.mjs"
+                );
+            }
+            // Songs are found by name, so also one that left the list needs its own.
+            let titles = album.released.iter();
+            paths.extend(titles.map(|t| (&album.name, safe_name(t).to_lowercase())));
         }
         let count = paths.len();
         paths.sort();

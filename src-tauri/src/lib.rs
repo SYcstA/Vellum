@@ -286,9 +286,9 @@ pub fn run() {
             set_reminder_task,
             set_focus_alarm,
             list_audio,
-            albums::download_album,
+            albums::download_song,
             albums::cancel_download,
-            albums::delete_album,
+            albums::remove_songs,
             albums::album_folder
         ])
         .run(tauri::generate_context!())
