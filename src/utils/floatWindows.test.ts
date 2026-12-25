@@ -193,6 +193,41 @@ describe("switching the display mode", () => {
     expect(take()).toEqual(["flush dock", "flush todo", "close_widgets dock+todo", "set_floating false", "dashboard on", "main show", "update_tray_text Hide Dashboard"]);
   });
 
+  it("lays the open widgets out tidily the first time, before any of them shows", async () => {
+    useAppStore.setState({ isNotesOpen: true });
+    await start();
+    store().setDisplayMode("floating");
+    await settle("dock", "todo", "notes");
+    const at = Object.fromEntries(invoke.mock.calls.filter(([c]) => c === "show_widget").map(([, a]) => [a.name, a.place]));
+    const want = tidyScreen(1920, 1032, 0, 84, ["todo", "notes"]);
+    expect(at).toMatchObject({ ...want, dock: { x: (1920 - DOCK.width) / 2, y: 1032 - DOCK.height - 16 } });
+    expect(store().floatPositions).toMatchObject(want);
+    expect(take().filter((c) => c.startsWith("show_widget"))).toHaveLength(3);
+  });
+
+  it.each<[string, Partial<ReturnType<typeof store>>]>([
+    ["a place", { floatPositions: { log: { monitor: "A", x: 1, y: 2, width: 300, height: 300 } } }],
+    ["a place at another Size", { zoomed: { floating: { size: 2, places: { log: { monitor: "A", x: 1, y: 2, width: 300, height: 300 } } } } }],
+  ])("never rearranges a user who has %s", async (_, saved) => {
+    useAppStore.setState({ isNotesOpen: true, ...saved });
+    await start();
+    store().setDisplayMode("floating");
+    await settle("dock", "todo", "notes");
+    expect(store().floatPositions).toEqual(saved.floatPositions ?? {});
+  });
+
+  it("a pin alone is no place, and starting in Floating mode moves nothing", async () => {
+    useAppStore.setState({ floatPositions: { todo: { pin: true } }, displayMode: "floating" });
+    await start();
+    await settle("dock", "todo");
+    expect(store().floatPositions).toEqual({ todo: { pin: true } });
+    store().setDisplayMode("dashboard");
+    await settle();
+    store().setDisplayMode("floating");
+    await settle("dock", "todo");
+    expect(store().floatPositions.todo).toMatchObject({ pin: true, x: expect.any(Number) });
+  });
+
   it("starts in floating mode without ever showing the dashboard", async () => {
     store().setDisplayMode("floating");
     await start();

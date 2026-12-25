@@ -235,16 +235,20 @@ async function reshapeSound(): Promise<void> {
   if (place) await invoke("place_widget", { name: "sound", place });
 }
 
+/** Has any window a place of its own, at any Size? A pin alone is none. */
+const placed = ({ floatPositions, zoomed }: AppState): boolean =>
+  [floatPositions, zoomed.floating?.places ?? {}].some((places) => Object.values(places).some((p) => Number.isFinite(p?.x)));
+
 /** Tidies the open widgets on the monitor the dock is on, the least relevant ones in front. */
 export const tidyFloating = fromMain("tidyFloating", () => async (): Promise<void> => {
   await savePlace("dock");
   const screens = await getScreens(), look = lookNow();
   const state = useAppStore.getState();
-  const dock = windows.get("dock")?.last;
-  const s = dock && (screenOf(dock.rect, screens) ?? screens[0]);
-  if (!s) return;
-  const area = areaOf(s), home = state.dashboardPlace?.home ?? area;
-  const names = openWidgets(state).filter((n) => windows.has(n)), keys = names.map(placeName);
+  const shown = windows.get("dock")?.last;
+  const dock = shown ? { s: screenOf(shown.rect, screens) ?? screens[0], place: shown.place } : spot("dock", savedPlace("dock"), screens, look, state.dashboardPlace?.home);
+  if (!dock?.s) return;
+  const { s } = dock, area = areaOf(s), home = state.dashboardPlace?.home ?? area;
+  const names = wantedWindows(state).filter((n): n is Widget => n !== "dock"), keys = names.map(placeName);
 
   /** Free above or below the dock; a dock in the middle goes back to the bottom. */
   const { y, height } = toScreen(dock.place, s, look, MIN.dock);
@@ -269,7 +273,8 @@ export const tidyFloating = fromMain("tidyFloating", () => async (): Promise<voi
   useAppStore.setState({ floatPositions, zoomed: { ...state.zoomed, floating: look.size === 1 ? undefined : zoomed } });
 
   for (const name of [...RANK.filter((n): n is Widget => n !== "soundBar" && names.includes(n)), ...(stays ? [] : ["dock" as const])]) {
-    const w = windows.get(name)!;
+    const w = windows.get(name);
+    if (!w) continue; // about to open, see pass()
     clearTimeout(w.timer);
     w.moved = w.for = undefined;
     if (w.ready) await show(name, false);
@@ -331,6 +336,8 @@ async function pass(): Promise<void> {
   }
   if (asleep) { dashboard = false; return; }
   const first = !windows.has("dock");
+  // The first time in Floating mode: laid out for what is open, not at places made for all widgets.
+  if (first && dashboard && !placed(s)) await tidyFloating();
   if (!first) for (const name of openWidgets(s).filter((n) => !before.includes(n))) await makeRoom(name);
   for (const name of want) {
     if (windows.has(name)) continue;
