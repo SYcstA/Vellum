@@ -43,7 +43,7 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 ### Linking Notes and Tasks
 - Under a note's title you now see its linked tasks, with what is done. Press one to open it in To-Do; the small **x** unlinks it.
 - **+ Link** next to them opens one list with a search field: open tasks, finished ones and tags. A press links or unlinks at once, and the list stays open. It replaces **Link to tags…** at the bottom of the note.
-- A tag now says what it does, for example "All tasks tagged Skripsi: 5 tasks, 2 done, and new ones". A task that gets the tag later is linked too.
+- A tag now says what it does, for example "All tasks tagged Skripsi: 5 tasks, 2 done, plus any added later".
 - Linking a note to a single task no longer links new tasks that share a tag with it, unless the note is linked to all tasks with that tag.
 - In To-Do, a task shows its linked notes by name, and one press opens a note. **Link notes** uses the same list. All existing links stay.
 

@@ -27,13 +27,21 @@ export function Linked({ items, onOpen, onUnlink, onMore, className = "" }: { it
   const [fit, setFit] = useState(items.length);
   // They wrap, and only the first row of them is seen. Each gives up width down to 112 px before one goes.
   useLayoutEffect(() => {
-    const all = [...line.current!.children] as HTMLElement[];
-    const measure = () => setFit(all.filter((e) => e.offsetTop === all[0].offsetTop).length);
+    const box = line.current!, all = [...box.children] as HTMLElement[];
+    const measure = () => {
+      box.style.maxWidth = "";
+      const seen = all.filter((e) => e.offsetTop === all[0].offsetTop), last = seen[seen.length - 1];
+      // No gap where the next one found no place: "+3 more" follows the last one.
+      if (seen.length < all.length) box.style.maxWidth = `${last.offsetLeft + last.offsetWidth - all[0].offsetLeft + 1}px`;
+      setFit(seen.length);
+    };
     measure();
     const watch = new ResizeObserver(measure);
-    watch.observe(line.current!);
+    // The row around it too: narrowed, this line does not grow with it.
+    watch.observe(box.parentElement!);
+    watch.observe(box.parentElement!.parentElement!);
     return () => watch.disconnect();
-  }, [items.map((i) => i.id + i.title).join()]);
+  }, [fit, items.map((i) => i.id + i.title).join()]);
   return (
     <div className={`min-w-0 flex items-center gap-1 ${className}`}>
       <div ref={line} className="min-w-0 h-6 flex flex-wrap gap-1 overflow-hidden">

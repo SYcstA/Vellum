@@ -134,7 +134,7 @@ function NotesWidget() {
       const all = linked > 0 && linked === tagged.length, count = `${tagged.length} task${tagged.length === 1 ? "" : "s"}`;
       return {
         id: `tag ${tag}`, text: `All tasks tagged ${tag}`, off: tagged.length === 0, linked: all || (linked > 0 && "part"),
-        about: tagged.length === 0 ? "No tasks yet" : linked > 0 && !all ? `${linked} of ${count} linked` : done ? `${count}, ${done} done, and new ones` : `${count} and new ones`,
+        about: tagged.length === 0 ? "No tasks yet" : linked > 0 && !all ? `${linked} of ${count} linked` : done ? `${count}, ${done} done, plus any added later` : `${count}, plus any added later`,
         toggle: () => void (all ? unlinkNoteFromTagName : linkNoteToTagName)(noteId, tag),
       };
     };

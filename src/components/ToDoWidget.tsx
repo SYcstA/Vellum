@@ -222,7 +222,7 @@ function ToDoWidget() {
     return (
       <div key={task.id} ref={drag?.dragRef} {...drag?.dragProps} style={{ ...drag?.dragProps?.style, ...(drag?.isDragging && sheet) }}
         data-task={task.id} data-marked={marked?.id === task.id || undefined}
-        className={`task group relative flex items-start gap-2.5 pl-3 pr-2 py-1.5 rounded-lg transition-colors ${marked?.id === task.id ? "bg-indigo-400/15" : "hover:bg-white/5"}`}>
+        className={`task group relative flex items-start gap-2.5 pl-3 pr-2 py-1.5 rounded-lg transition-colors ${marked?.id === task.id ? "bg-indigo-400/12" : "hover:bg-white/5"}`}>
         {/* In the margin, so that every checkbox stands under the fields; the checkbox lies on top of it. No <button>: from one the drag library starts no drag. */}
         {drag?.handleProps !== undefined && (
           <span {...drag?.handleProps} aria-label={`Move ${task.text}`} title="Drag to reorder"

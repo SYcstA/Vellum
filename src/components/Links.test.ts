@@ -84,13 +84,33 @@ describe("under the title of a note", () => {
   });
 });
 
+describe("with more links than fit in one line", () => {
+  /** Two of 100 px and a gap of 4 fit in a row; jsdom lays nothing out itself. */
+  const at = (e: Element) => [...e.parentElement!.children].indexOf(e);
+  const layout = { offsetTop: (e: Element) => Math.floor(at(e) / 2) * 28, offsetLeft: (e: Element) => 50 + (at(e) % 2) * 104, offsetWidth: () => 100 };
+  beforeEach(() => { for (const [k, f] of Object.entries(layout)) vi.spyOn(HTMLElement.prototype, k as "offsetTop", "get").mockImplementation(function (this: HTMLElement) { return f(this); }); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("the rest is behind +1 more, right after the last one that is seen", async () => {
+    for (const t of ["t1", "t2", "t3"]) await s().linkNote("n1", t);
+    await show(NotesWidget);
+    const more = find("+1 more"), line = more.previousElementSibling as HTMLElement;
+    expect([...line.children].map((e) => e.className.includes("invisible"))).toEqual([false, false, true]);
+    expect(line.style.maxWidth).toBe("205px");
+    await press("+1 more");
+    expect(popup()!.textContent).toBe("Linked tasks (3)Buy paintWrite chapterPay rent");
+    await press("Unlink Pay rent");
+    expect([names().includes("+1 more"), line.style.maxWidth]).toEqual([false, ""]);
+  });
+});
+
 describe("the + Link list of a note", () => {
   beforeEach(async () => { await show(NotesWidget); await press("+ Link"); });
 
   it("holds open tasks, finished ones and tags, and says what a tag does", () => {
     expect(rows()).toEqual([
       "off Buy paint | Home", "off Write chapter | Thesis", `off Pay rent | ${s().tasks.find((t) => t.id === "t1")!.completionDate}`,
-      "off All tasks tagged Empty | No tasks yet", "off All tasks tagged Home | 2 tasks, 1 done, and new ones", "off All tasks tagged Thesis | 1 task and new ones",
+      "off All tasks tagged Empty | No tasks yet", "off All tasks tagged Home | 2 tasks, 1 done, plus any added later", "off All tasks tagged Thesis | 1 task, plus any added later",
     ]);
     expect([...popup()!.querySelectorAll("input[type=checkbox]")].filter((e) => (e as HTMLInputElement).disabled)).toHaveLength(1);
   });
@@ -101,7 +121,7 @@ describe("the + Link list of a note", () => {
     expect(rows().filter((r) => /tagged Home|Buy/.test(r))).toEqual(["on Buy paint | Home", "part All tasks tagged Home | 1 of 2 tasks linked"]);
     await row("tagged Home");
     expect(s().noteTaskLinks.map((l) => l.taskId).sort()).toEqual(["t1", "t2"]);
-    expect(rows().find((r) => r.includes("tagged Home"))).toBe("on All tasks tagged Home | 2 tasks, 1 done, and new ones");
+    expect(rows().find((r) => r.includes("tagged Home"))).toBe("on All tasks tagged Home | 2 tasks, 1 done, plus any added later");
     await row("tagged Home");
     expect(s().noteTaskLinks).toEqual([]);
   });
