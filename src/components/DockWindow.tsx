@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { LayoutDashboard, Pin } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { pillStyle } from "../utils/glass";
@@ -39,12 +39,14 @@ export default function DockWindow() {
           <button onClick={() => setAsking(false)} className={`${ANSWER} text-white/60 hover:text-white bg-white/5 hover:bg-white/10`}>No</button>
         </>
       ) : (
-        <DockButtons onQuit={() => setAsking(true)}
-          extra={<>
-            <DockButton icon={Pin} name="Pin" title="Always on top" pressed={pinned} onClick={() => setPin("dock", !pinned)}
-              tone={pinned ? (theme === "light" ? "text-indigo-600" : "text-indigo-300") : undefined} />
-            <DockButton icon={LayoutDashboard} name="Dashboard" title="Back to Dashboard" onClick={() => setDisplayMode("dashboard")} />
-          </>} />
+        <Fragment key="buttons">
+          <DockButtons onQuit={() => setAsking(true)}
+            mode={<DockButton icon={LayoutDashboard} name="Dashboard" title="Back to Dashboard" onClick={() => setDisplayMode("dashboard")} />} />
+          <button aria-label="Pin" title="Always on top" aria-pressed={pinned} onClick={() => setPin("dock", !pinned)}
+            className={`absolute top-1 right-1 flex items-center justify-center w-6 h-6 rounded-lg transition-colors cursor-pointer hover:bg-white/10 ${pinned ? "text-indigo-300" : "text-white/50 hover:text-white/90"}`}>
+            <Pin size={12} strokeWidth={1.75} fill={pinned ? "currentColor" : "none"} />
+          </button>
+        </Fragment>
       )}
     </div>
   );

@@ -80,8 +80,9 @@ describe("floatPlacement (logical, saved from the work area's corner) → physic
     expect(dock).toMatchObject({ x: (1920 - DOCK.width) / 2, y: 1032 - DOCK.height - 16, ...DOCK });
     for (const r of all) expect(r.y + r.height).toBeLessThanOrEqual(dock.y);
   });
-  it("gives the dock its own size, whatever was saved", () => {
-    expect(floatPlacement("dock", { x: 5, y: 5, width: 50, height: 900, monitor: "A" }, [laptop])).toMatchObject({ x: 5, y: 5, ...DOCK });
+  it("gives the dock its own size, whatever was saved, with its middle where it was", () => {
+    expect(floatPlacement("dock", { x: 590, y: 5, width: 740, height: 900, monitor: "A" }, [laptop])).toMatchObject({ x: 640, y: 5, ...DOCK });
+    expect(floatPlacement("dock", { x: 5, y: 5, ...DOCK, monitor: "A" }, [laptop])).toMatchObject({ x: 5, y: 5, ...DOCK });
   });
   it("lays out tidily for the size, and for the monitor the dashboard was made for", () => {
     const big = floatPlacement("dock", undefined, [laptop], { size: 2, fit: false })!;

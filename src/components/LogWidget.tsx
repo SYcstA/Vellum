@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
-import WidgetFrame from "./WidgetFrame";
+import WidgetFrame, { isFloating } from "./WidgetFrame";
 
 function LogWidget() {
   const logs = useAppStore((s) => s.logs);
+  const toggleLog = useAppStore((s) => s.toggleLog);
   const refreshLogs = useAppStore((s) => s.refreshLogs);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
 
@@ -44,7 +46,7 @@ function LogWidget() {
 
   return (
     <WidgetFrame name="log" title="Activity Log" minWidth={300} minHeight={200} fallback={{ x: 500, y: 470, width: 380, height: 300 }}
-      headerExtra={
+      headerExtra={<div className="flex items-center gap-2.5">
         <div className="flex gap-0.5 rounded-lg p-0.5 bg-white/5">
           {(["simple", "advanced"] as const).map((m) => {
             const active = (m === "advanced") === advanced;
@@ -56,7 +58,13 @@ function LogWidget() {
             );
           })}
         </div>
-      }>
+        {/* A floating window already has its own Close button. */}
+        {!isFloating() && (
+          <button aria-label="Close" title="Close" onClick={toggleLog} className="flex items-center rounded text-white/50 hover:text-white/80 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+            <X size={14} strokeWidth={2} />
+          </button>
+        )}
+      </div>}>
         <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
           {logs.length === 0 && (
             <p className={`text-sm text-center pt-4 ${textTertiary}`}>No activity yet.</p>

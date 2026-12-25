@@ -6,7 +6,7 @@ import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notif
 import { sendReminder } from "../utils/reminderToast";
 import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
-import { X, Check, Trash2 } from "lucide-react";
+import { X, Check, ScrollText, Trash2 } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 import { parseTimePart } from "../utils/timePart";
 import { exportBackup, pickBackup, importBackup } from "../store/backupIO";
@@ -124,6 +124,8 @@ function TimeSelect24({ value, disabled, onChange, isLight }: {
 
 function SettingsWidget() {
   const toggleSettings = useAppStore((s) => s.toggleSettings);
+  const isLogOpen = useAppStore((s) => s.isLogOpen);
+  const toggleLog = useAppStore((s) => s.toggleLog);
   const displayMode = useAppStore((s) => s.displayMode);
   const setDisplayMode = useAppStore((s) => s.setDisplayMode);
   const uiSize = useAppStore((s) => s.uiSize);
@@ -463,6 +465,9 @@ function SettingsWidget() {
                 <p className={`text-[10px] mt-1 break-all ${backupMsg.ok ? (isLight ? "text-gray-500" : "text-white/50") : "text-red-400"}`}>{backupMsg.text}</p>
               )}
             </div>
+            <button aria-pressed={isLogOpen} onClick={toggleLog} className={`${choice(isLogOpen)} w-full flex items-center justify-center gap-1.5 !py-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-indigo-400`}>
+              <ScrollText size={13} strokeWidth={1.75} />Activity Log
+            </button>
             {/* Danger Zone */}
             <div>
               <p className={`text-xs ${textSecondary} mb-2`}>Danger Zone</p>

@@ -6,6 +6,7 @@ import DockWindow from "./DockWindow";
 import MasterDock from "./MasterDock";
 import WindowControls from "./WindowControls";
 import SettingsWidget from "./SettingsWidget";
+import LogWidget from "./LogWidget";
 
 const invoke = vi.hoisted(() => vi.fn(async (_cmd: string) => null));
 vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (p: string) => p }));
@@ -42,13 +43,14 @@ afterEach(() => {
 });
 
 describe("DockWindow", () => {
-  it("has the Dashboard dock's buttons, plus the way back", () => {
+  it("has the Dashboard dock's buttons, what is used most first, plus the way back", () => {
     render(MasterDock);
-    expect(labels()).toEqual(["To-Do", "Calendar", "Notes", "Log", "Focus", "Sound", "Hide", "Settings", "Floating", "Quit"]);
+    expect(labels()).toEqual(["To-Do", "Focus", "Calendar", "Notes", "Sound", "Settings", "Floating", "Hide", "Quit"]);
     click("Floating");
     expect(setDisplayMode).toHaveBeenLastCalledWith("floating");
     render(DockWindow);
-    expect(labels()).toEqual(["To-Do", "Calendar", "Notes", "Log", "Focus", "Sound", "Hide", "Settings", "Pin", "Dashboard", "Quit"]);
+    // The pin is only an icon in the corner.
+    expect(labels()).toEqual(["To-Do", "Focus", "Calendar", "Notes", "Sound", "Settings", "Dashboard", "Hide", "Quit", ""]);
     click("To-Do");
     expect(toggleToDo).toHaveBeenCalledTimes(1);
     click("Dashboard");
@@ -67,9 +69,10 @@ describe("DockWindow", () => {
   it("can be pinned like the widgets", () => {
     useAppStore.setState({ floatPositions: { dock: { x: 5 } } });
     render(DockWindow);
-    expect(button("Pin").getAttribute("aria-pressed")).toBe("false");
-    click("Pin");
-    expect(button("Pin").getAttribute("aria-pressed")).toBe("true");
+    const pin = host.querySelector<HTMLButtonElement>("[aria-label=Pin]")!;
+    expect(pin.getAttribute("aria-pressed")).toBe("false");
+    act(() => pin.click());
+    expect(pin.getAttribute("aria-pressed")).toBe("true");
     expect(setAlwaysOnTop).toHaveBeenLastCalledWith(true);
     expect(useAppStore.getState().floatPositions.dock).toEqual({ x: 5, pin: true });
     expect(button("Quit").hasAttribute("aria-pressed")).toBe(false);
@@ -110,6 +113,24 @@ describe("DockWindow", () => {
     click("Quit");
     await act(async () => button("Yes").click());
     expect(invoke).toHaveBeenCalledWith("kill_app");
+  });
+});
+
+describe("Activity Log", () => {
+  it("opens and closes from Settings", () => {
+    useAppStore.setState({ isLogOpen: false });
+    render(SettingsWidget);
+    expect(button("Activity Log").getAttribute("aria-pressed")).toBe("false");
+    click("Activity Log");
+    expect(useAppStore.getState().isLogOpen).toBe(true);
+    expect(button("Activity Log").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("has a Close button on the Dashboard, as the dock no longer shows it", () => {
+    useAppStore.setState({ isLogOpen: true, refreshLogs: async () => {} } as never);
+    render(LogWidget);
+    act(() => host.querySelector<HTMLButtonElement>("[aria-label=Close]")!.click());
+    expect(useAppStore.getState().isLogOpen).toBe(false);
   });
 });
 

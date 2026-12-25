@@ -13,7 +13,7 @@ import { alike, areaOf, fromScreen, toScreen, zoomOn, type Extent, type Look, ty
  * is...Open flags, widgetsHidden, focusShrunk); syncWindows() makes it so. */
 
 /** The dock window; DockWindow.tsx fills it. */
-export const DOCK = { width: 740, height: 68 };
+export const DOCK = { width: 640, height: 68 };
 const DOCK_MARGIN = 16;
 const MIN: Record<WidgetName, [number, number]> = { ...WIDGET_MIN, dock: [DOCK.width, DOCK.height] };
 const SAVE_DELAY_MS = 300;
@@ -26,8 +26,10 @@ function spot(name: WidgetName, saved: FloatPosition | undefined, screens: Scree
   const s = screens.find((a) => a.name === saved?.monitor) ?? screens[0];
   if ([saved?.x, saved?.y, saved?.width, saved?.height].every(Number.isFinite)) {
     const { pin: _, ...place } = saved as Place & { pin?: boolean };
+    // The dock was wider once; its middle stays where it was.
+    const dock = name === "dock" && { x: place.x + (place.width - DOCK.width) / 2, ...DOCK };
     // Saved by v0.4, so made for the screen it was on.
-    return { s, place: { ...place, home: place.home ?? areaOf(s), ...(name === "dock" && DOCK) } };
+    return { s, place: { ...place, home: place.home ?? areaOf(s), ...dock } };
   }
   const area = areaOf(s);
   let zoom = zoomOn(area, home ?? area, { width: 0, height: 0 }, look);
