@@ -8,7 +8,8 @@ const lofi = { name: "Lo-Fi", path: "C:\\m\\Lo-Fi", tracks: [T("x")] };
 let disk: Record<string, unknown>;
 let scanned: string[] = [];
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: async (_cmd: string, { folder }: { folder: string }) => {
+  invoke: async (cmd: string, { folder, id }: { folder: string; id: string }) => {
+    if (cmd === "album_folder") return `free\\${id}`;
     scanned.push(folder);
     const found = disk[folder];
     if (!found) throw "Folder not found";
@@ -599,11 +600,11 @@ describe("one folder at a time", () => {
 
 it("plays a free album in the order of the list, whatever the numbers on disk; other files come last", async () => {
   const { FREE_ALBUMS } = await import("../utils/albums");
-  const { name, tracks: [one, two, three] } = FREE_ALBUMS[0];
+  const { id, name, tracks: [one, two, three] } = FREE_ALBUMS[0], F = `free\\${id}`;
   const files = [`01 ${three.title}`, `02 ${one.title}`, "03 mine", `04 ${two.title}`];
-  disk["F"] = [{ name, path: "F", tracks: files.map(T) }];
+  disk[F] = [{ name, path: F, tracks: files.map(T) }];
   const s = await launch();
-  await s.getState().addFolder("F");
+  await s.getState().addFolder(F);
   expect(s.songs()).toEqual([files[1], files[3], files[0], files[2]]);
   expect(s.getState().trackPath).toBe(T(files[1]).path);
 });

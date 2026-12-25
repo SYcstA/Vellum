@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { listPlace } from "../utils/albums";
+import { albumFolder, FREE_ALBUMS, listPlace } from "../utils/albums";
 import { AMBIENT } from "../utils/ambientSounds";
 import { draw, neighbour } from "../utils/playlist";
 import * as engine from "../utils/soundEngine";
@@ -87,8 +87,13 @@ export const inside = (folder: string, path: string | null) =>
   path !== null && (path === folder || path.startsWith(folder.replace(/\\?$/, "\\")));
 
 const unique = (tracks: Track[]) => [...new Map(tracks.map((t) => [t.path, t])).values()];
-/** A free album plays in the order of its list: the numbers on disk may be from an older one. */
-const inListOrder = (a: Album): Album => ({ ...a, tracks: [...a.tracks].sort((x, y) => listPlace(a.name, x.name) - listPlace(a.name, y.name)) });
+/** A free album plays in the order of its list: the numbers on disk may be from an older one.
+ *  The user's own album stays as it is, also when it has the same name. */
+const inListOrder = async (a: Album): Promise<Album> => {
+  const free = FREE_ALBUMS.find((f) => f.name === a.name);
+  if (!free || (await albumFolder(free.id).catch(() => null)) !== a.path) return a;
+  return { ...a, tracks: [...a.tracks].sort((x, y) => listPlace(a.name, x.name) - listPlace(a.name, y.name)) };
+};
 /* These three build new arrays: call them in render, not as a store selector. */
 /** The albums as listed, Favorites first (without tracks when there are none). */
 export const albumList = ({ albums, starred }: Pick<SoundStore, "albums" | "starred">): Album[] =>
@@ -246,7 +251,7 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
       const { folders } = get();
       for (const folder of folders) {
         if (only !== undefined && only !== folder && contents.has(folder)) continue;
-        try { contents.set(folder, (await invoke<Album[]>("list_audio", { folder })).map(inListOrder)); }
+        try { contents.set(folder, await Promise.all((await invoke<Album[]>("list_audio", { folder })).map(inListOrder))); }
         catch { contents.set(folder, null); }
       }
       // The list changed during a slow scan; whoever changed it scans again.

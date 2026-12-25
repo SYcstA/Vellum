@@ -135,6 +135,17 @@ describe("the panel", () => {
     expect(find("Download Beta, 4 MB")).toBeDefined();
   });
 
+  it("leaves the user's own album alone when it is named like a free one", async () => {
+    const names = ["01 Alpha 2", "02 Alpha 1"], own = "D:\\Alpha", free = M + "Alpha";
+    await launch({ checked: [own], trackPath: `${own}\\01 Alpha 2.m4a`, starred: [`${own}\\02 Alpha 1.m4a`] }, { [free]: names.map((n) => file(free, n)), [own]: names.map((n) => file(own, n)) });
+    const order = (path: string) => player.getState().albums.find((a) => a.path === path)!.tracks.map((t) => t.name);
+    expect([order(own), order(free)]).toEqual([names, [...names].reverse()]);
+    expect([find("01 Alpha 2"), find("Alpha 2Someone")].map((e) => e !== undefined)).toEqual([true, false]);
+    await press("All albums");
+    await press(/^Favorites, /);
+    expect([find("02 Alpha 1"), find("Alpha 1Someone")].map((e) => e !== undefined)).toEqual([true, false]);
+  });
+
   it("adds a folder of the user, and takes it out after one question without touching the disk", async () => {
     await launch();
     h.disk["E:\\More"] = [file("E:\\More", "Third")];

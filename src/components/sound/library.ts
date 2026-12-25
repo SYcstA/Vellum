@@ -31,8 +31,9 @@ export function about(e: Entry): string {
   return here < e.songs.length ? `${here} of ${count(e.songs.length)}` : count(here);
 }
 
-const known = (album: string, t: Track): AlbumSong => {
-  const info = freeTrack(album, t.name);
+/** `free`: the name of the free album it was downloaded with, if it was. */
+const known = (t: Track, free?: string): AlbumSong => {
+  const info = free === undefined ? undefined : freeTrack(free, t.name);
   return { title: info?.title ?? t.name, artist: info?.artist ?? "", bytes: t.bytes, state: "here", path: t.path, listed: false, ours: false };
 };
 
@@ -41,19 +42,19 @@ export function useLibrary() {
   const player = useSoundStore(useShallow(({ albums, folders, missing, starred, checked, trackPath }) => ({ albums, folders, missing, starred, checked, trackPath })));
   const work = useAlbumStore(useShallow(({ jobs, paths }) => ({ jobs, paths })));
   const { albums, folders, missing, checked, trackPath } = player;
-  const albumOf = (path: string | null) => albums.find((a) => a.tracks.some((t) => t.path === path));
+  const ours = Object.values(work.paths);
+  const freeAlbumOf = (path: string) => albums.find((a) => ours.includes(a.path) && a.tracks.some((t) => t.path === path))?.name;
 
   const favorites: Entry = {
     id: FAVORITES, name: "Favorites", path: FAVORITES,
-    songs: albumList(player)[0].tracks.map((t) => known(albumOf(t.path)!.name, t)),
+    songs: albumList(player)[0].tracks.map((t) => known(t, freeAlbumOf(t.path))),
   };
   const genres = FREE_ALBUMS.map(({ id, name }): Entry =>
     ({ id, name, free: true, songs: songsOf(id, work, player), path: albums.find((a) => a.path === work.paths[id])?.path }));
-  const ours = Object.values(work.paths);
   const own = folders.filter((f) => !ours.includes(f)).flatMap((folder): Entry[] => {
     const held = albums.filter((a) => inside(folder, a.path) && !ours.includes(a.path));
     if (held.length === 0) return [{ id: folder, name: folderName(folder), songs: [], folder, siblings: 0, gone: missing.includes(folder) }];
-    return held.map((a) => ({ id: a.path, name: a.name, path: a.path, songs: a.tracks.map((t) => known(a.name, t)), folder, siblings: held.length }));
+    return held.map((a) => ({ id: a.path, name: a.name, path: a.path, songs: a.tracks.map((t) => known(t)), folder, siblings: held.length }));
   }).filter((e, i, list) => list.findIndex((o) => o.id === e.id) === i);
 
   const every = [favorites, ...genres, ...own];
