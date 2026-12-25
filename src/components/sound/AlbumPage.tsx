@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, LoaderCircle, Play, RotateCw, Trash2 } from "lucide-react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { Download, ImagePlus, LoaderCircle, Play, RotateCw, Trash2 } from "lucide-react";
 import { useAlbumStore } from "../../store/useAlbumStore";
 import { FAVORITES, useSoundStore } from "../../store/useSoundStore";
+import { useTagStore } from "../../store/useTagStore";
 import { totalBytes, type AlbumSong } from "../../utils/albums";
 import Cover from "./Cover";
 import { about, absent, count, folderName, megabytes, playable, type Entry, type Library } from "./library";
 import { Box, IconButton, KeepFocus, QUIET, RING, StarButton, usePrimary } from "./parts";
+import { isOwn, useAlbumPicture } from "./pictures";
 
 /** Only there when the row is pointed at or has the keyboard, so the list stays calm. */
 const ON_ROW = "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity";
@@ -76,11 +79,34 @@ function Leave({ entry, locked, toHeading, onGone }: { entry: Entry; locked: boo
   );
 }
 
+/** What the cover of an own album offers once it is pressed. */
+function CoverChoice({ album, chosen, onDone }: { album: string; chosen: boolean; onDone: () => void }) {
+  const [error, setError] = useState("");
+  const run = async (job: () => Promise<unknown>) => {
+    setError("");
+    try { if ((await job()) !== null) onDone(); } catch (err) { setError(String(err)); }
+  };
+  const { choose, reset } = useTagStore.getState();
+  return (
+    <div role="group" aria-label="Cover" className="flex items-center gap-1.5 pb-2" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onDone(); } }}>
+      <button autoFocus className={QUIET} onClick={() => void run(async () => {
+        const file = await open({ filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp"] }] });
+        return typeof file === "string" ? choose(album, file) : null;
+      })}>Choose image</button>
+      {chosen && <button className={QUIET} onClick={() => void run(() => reset(album))}>Reset</button>}
+      {error && <span role="alert" title={error} className="min-w-0 truncate text-[11px] text-red-300">{error}</span>}
+    </div>
+  );
+}
+
 /** `onStay`: from the first press on, the page no longer follows the player to another album. */
 function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library; onStay: () => void; onGone: () => void }) {
   const job = useAlbumStore((s) => (entry.free ? s.jobs[entry.id] : undefined));
   const primary = usePrimary();
   const page = useRef<HTMLDivElement>(null);
+  const picture = useAlbumPicture(entry);
+  const coverButton = useRef<HTMLButtonElement>(null);
+  const [changing, setChanging] = useState(false);
   const { download, cancel } = useAlbumStore.getState();
   const here = playable(entry), rest = absent(entry);
   const locked = job !== undefined && job.state !== "error";
@@ -98,7 +124,13 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
   return (
     <div ref={page} className="flex flex-col pb-2" onClickCapture={onStay}>
       <div className="flex items-center gap-2.5 pb-2">
-        <Cover id={entry.id} icon={18} faded={here.length === 0} className="w-10 h-10 rounded-lg" />
+        {isOwn(entry) ? (
+          <button ref={coverButton} aria-label={`Cover of ${entry.name}`} aria-expanded={changing} title="Change cover" onClick={() => setChanging(!changing)}
+            className={`group/cover relative shrink-0 rounded-lg cursor-pointer ${RING}`}>
+            <Cover id={entry.id} picture={picture?.url} icon={18} className="w-10 h-10 rounded-lg" />
+            <span aria-hidden="true" style={{ color: "white" }} className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/45 opacity-0 group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100 transition-opacity"><ImagePlus size={16} strokeWidth={1.75} /></span>
+          </button>
+        ) : <Cover id={entry.id} icon={18} faded={here.length === 0} className="w-10 h-10 rounded-lg" />}
         <div className="flex-1 min-w-0">
           <h3 data-heading tabIndex={-1} className="truncate text-[13px] font-semibold text-white/90 outline-none" title={entry.folder ?? entry.name}>{entry.name}</h3>
           <p className={`truncate text-[10px] ${entry.gone ? "text-amber-300" : "text-white/50"}`}>
@@ -114,6 +146,7 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
           </button>
         </>}
       </div>
+      {changing && isOwn(entry) && <CoverChoice album={entry.path!} chosen={picture?.chosen ?? false} onDone={() => { setChanging(false); coverButton.current?.focus(); }} />}
       <KeepFocus className="flex flex-col" next={heading}>
         {downloading ? <button className={`${QUIET} mb-1.5`} onClick={() => cancel(entry.id)}>Cancel</button>
           : rest.length > 0 && !locked && (

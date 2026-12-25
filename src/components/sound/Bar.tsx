@@ -8,6 +8,7 @@ import { dragWindow, isFloating, WindowButtons } from "../WidgetFrame";
 import Cover from "./Cover";
 import Downloads, { failure } from "./Downloads";
 import type { Library } from "./library";
+import { usePlayerPicture } from "./pictures";
 import { FormButton, RING, Said, Seek, Transport, Volume } from "./parts";
 import { Chips, Content, FocusSwitch, type Go, type View } from "./Views";
 
@@ -20,6 +21,7 @@ function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: bool
   const list = useRef<HTMLButtonElement>(null);
   const setOpen = useSoundStore.getState().setListOpen;
   const { song, current } = lib;
+  const picture = usePlayerPicture(lib);
   const floating = isFloating();
   const done = progress && `${progress.total ? Math.floor((progress.done / progress.total) * 100) : 0}%`;
 
@@ -30,7 +32,7 @@ function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: bool
         className={`drag-header shrink-0 flex items-stretch gap-2 pl-3 pr-2.5 py-2.5 select-none cursor-move ${up ? "order-last" : ""}`}>
         <div className="flex-1 min-w-0 flex flex-col justify-between">
           <div className="flex items-center gap-2.5">
-            <Cover id={current?.id} icon={18} className="w-10 h-10 rounded-lg" />
+            <Cover id={current?.id} picture={picture} icon={18} className="w-10 h-10 rounded-lg" />
             <div className="flex-1 min-w-0">
               <p className="truncate text-xs font-semibold text-white/90" title={song?.title}>{song?.title ?? lib.silent}</p>
               <Said>{current?.name}</Said>

@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /* The real stores run on this disk; only Rust, the folder picker and the speakers are played by the test. */
 type File = { name: string; path: string; bytes: number };
-const h = vi.hoisted(() => ({ disk: {} as Record<string, File[]>, calls: [] as string[], end: (_?: string) => {}, picked: "", listener: (_: unknown) => {} }));
+const h = vi.hoisted(() => ({ disk: {} as Record<string, File[]>, calls: [] as string[], end: (_?: string) => {}, picked: "", listener: (_: unknown) => {},
+  tags: {} as Record<string, object>, covers: [] as string[], small: 0 }));
 const startDragging = vi.hoisted(() => vi.fn(async () => {}));
 const M = "C:\\music\\";
 const MB = 1e6;
@@ -29,6 +30,10 @@ vi.mock("@tauri-apps/api/core", () => ({
       if (inside.length === 0) throw "Folder not found";
       return inside.map((f) => ({ name: f.split("\\").pop(), path: f, tracks: [...h.disk[f]] }));
     }
+    if (cmd === "song_tags") return args.paths.map((p: string) => h.tags[p] ?? null);
+    if (cmd === "song_picture" || cmd === "image_file") return { byteLength: 1, of: args.path };
+    if (cmd === "album_cover") return { byteLength: h.covers.includes(args.album) ? 1 : 0 };
+    if (cmd === "set_album_cover") { h.covers = args.picture ? [args.album] : []; return; }
     h.calls.push([cmd, args?.id, args?.title ?? args?.titles?.join("+")].filter(Boolean).join(" "));
     if (cmd === "download_song") return new Promise<string>((resolve, reject) => {
       h.end = (failure) => {
@@ -44,8 +49,11 @@ vi.mock("@tauri-apps/api/core", () => ({
     }
   },
 }));
+vi.mock("../../utils/picture", () => ({
+  smallCopy: async ({ of }: { of: string }) => { if (of.endsWith("bad.png")) throw "This image is damaged"; return { of, arrayBuffer: async () => new ArrayBuffer(1) }; },
+}));
 vi.mock("../../utils/soundEngine", () => ({
-  duck: () => {}, setAmbient: () => {}, onMusic: () => {}, music: { load: () => {}, play: () => {}, pause: () => {}, seek: () => {}, setVolume: () => {} },
+  duck: () => {}, setAmbient: () => {}, onMusic: () => {}, music: { load: () => {}, play: () => {}, pause: () => {}, seek: () => {}, setVolume: () => {}, name: () => {} },
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -89,10 +97,85 @@ beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, "", "/");
   Element.prototype.scrollIntoView = () => {};
-  h.calls = []; h.picked = ""; h.end = () => {};
+  h.calls = []; h.picked = ""; h.end = () => {}; h.tags = {}; h.covers = [];
+  URL.createObjectURL = (b: any) => `blob:${b.of ?? "stored"}`;
+  URL.revokeObjectURL = () => {};
   host = document.body.appendChild(document.createElement("div"));
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
+
+describe("what stands in the user's own songs", () => {
+  const one = "D:\\Mine\\Song one.m4a", two = "D:\\Mine\\Song two.m4a", alpha = M + "Alpha\\Alpha 1.m4a";
+  const tags = { [one]: { title: "海", artist: "Someone", picture: false }, [two]: { title: null, artist: null, picture: true }, [alpha]: { title: "Other", artist: "Else", picture: true } };
+  /** The pictures on screen, the player's first. */
+  const pictures = () => [...host.querySelectorAll("img")].map((i) => i.getAttribute("src"));
+  const inTile = (name: string) => tile(name).querySelector("img")?.getAttribute("src");
+
+  it("gives title and artist, in the player, the album and Favorites; without them the file name stays", async () => {
+    h.tags = tags;
+    await launch({ checked: ["D:\\Mine"], trackPath: one, starred: [one, alpha], skipped: [two] });
+    expect(host.querySelector(".sound-player p")!.textContent).toBe("海");
+    expect(find("海Someone")!.getAttribute("aria-current")).toBe("true");
+    expect(find("Song two")).toBeDefined();
+    expect(find("Include Song two")).toMatchObject({ checked: false });
+    await press("All albums");
+    await press(/^Favorites, /);
+    expect([find("海Someone"), find("Alpha 1Someone"), find("OtherElse")].map((e) => e !== undefined)).toEqual([true, true, false]);
+  });
+
+  it("the player's picture follows the song, a tile shows the first one, a free album keeps its colour", async () => {
+    h.tags = tags;
+    await launch({ checked: ["D:\\Mine"], trackPath: one });
+    expect(pictures()).toEqual([`blob:${two}`]); // the album's page; the song has none
+    await press("Song two");
+    expect(pictures()).toEqual([`blob:${two}`, `blob:${two}`]);
+    await press("All albums");
+    expect([inTile("Mine"), inTile("Alpha"), inTile("Favorites")]).toEqual([`blob:${two}`, undefined, undefined]);
+    await press(/^Alpha, /);
+    await press("Alpha 1Someone");
+    expect(pictures()).toEqual([]);
+    expect(find(/^Cover of/)).toBeUndefined();
+  });
+
+  it("the cover of an own album takes an image, which wins everywhere, and Reset takes it away", async () => {
+    h.tags = tags;
+    await launch({ checked: ["D:\\Mine"], trackPath: two });
+    await press("Cover of Mine");
+    expect(find("Cover of Mine")!.getAttribute("aria-expanded")).toBe("true");
+    expect(find("Reset")).toBeUndefined();
+    h.picked = "E:\\me.png";
+    await press("Choose image");
+    expect(pictures()).toEqual(["blob:E:\\me.png", "blob:E:\\me.png"]);
+    expect(find("Choose image")).toBeUndefined();
+    expect(document.activeElement).toBe(find("Cover of Mine"));
+    await press("Cover of Mine");
+    await press("Reset");
+    expect(pictures()).toEqual([`blob:${two}`, `blob:${two}`]);
+    expect(h.covers).toEqual([]);
+    expect(document.activeElement).toBe(find("Cover of Mine"));
+  });
+
+  it("says why an image does not work, and Escape or no choice changes nothing", async () => {
+    await launch({ checked: ["D:\\Mine"], trackPath: one });
+    await press("Cover of Mine");
+    h.picked = "E:\\bad.png";
+    await press("Choose image");
+    expect(host.querySelector("[role=alert]")!.textContent).toBe("This image is damaged");
+    h.picked = null as never;
+    await press("Choose image");
+    expect(pictures()).toEqual([]);
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await wait();
+    expect(find("Choose image")).toBeUndefined();
+    expect(document.activeElement).toBe(find("Cover of Mine"));
+  });
+
+  it("the bar shows the picture too, and a chosen one is there at the next start", async () => {
+    h.tags = tags; h.covers = ["D:\\Mine"];
+    await launch({ form: "bar", checked: ["D:\\Mine"], trackPath: one });
+    expect(pictures()).toEqual(["blob:stored"]);
+  });
+});
 
 describe("the panel", () => {
   it("shows the songs of the album that plays under the player", async () => {

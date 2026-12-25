@@ -6,6 +6,7 @@ import { totalBytes } from "../../utils/albums";
 import Cover from "./Cover";
 import { about, absent, megabytes, playable, type Entry, type Library } from "./library";
 import { Box, RING } from "./parts";
+import { useAlbumPicture } from "./pictures";
 
 async function pickFolder(): Promise<void> {
   try {
@@ -23,6 +24,7 @@ const include = (e: Entry, lib: Library) => (
 function Tile({ entry, lib, onOpen }: { entry: Entry; lib: Library; onOpen: () => void }) {
   const job = useAlbumStore((s) => (entry.free ? s.jobs[entry.id] : undefined));
   const here = playable(entry).length > 0;
+  const picture = useAlbumPicture(entry)?.url;
   const busy = job?.state === "downloading" || job?.state === "waiting";
   const plays = lib.current === entry;
   const corner = "absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center rounded-md bg-black/45";
@@ -30,7 +32,7 @@ function Tile({ entry, lib, onOpen }: { entry: Entry; lib: Library; onOpen: () =
     <li className="relative min-w-0">
       <button data-open onClick={onOpen} aria-label={`${entry.name}, ${about(entry)}`} title={entry.folder ?? entry.name} aria-current={plays}
         className={`group block w-full text-left rounded-xl cursor-pointer ${RING}`}>
-        <Cover id={entry.id} icon={24} faded={!here} className="w-full aspect-[4/3] rounded-xl group-hover:brightness-110" />
+        <Cover id={entry.id} picture={picture} icon={24} faded={!here} className="w-full aspect-[4/3] rounded-xl group-hover:brightness-110" />
         <span className={`block truncate mt-1 px-0.5 text-[11px] font-medium leading-tight ${plays ? "text-indigo-300" : here ? "text-white/90" : "text-white/60"}`}>{entry.name}</span>
         <span className={`block truncate px-0.5 pb-0.5 text-[10px] leading-tight ${entry.gone ? "text-amber-300" : "text-white/50"}`}>{about(entry)}</span>
       </button>

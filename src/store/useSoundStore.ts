@@ -12,7 +12,8 @@ const DEFAULT_VOLUME = 0.6;
 export const FAVORITES = "favorites";
 const NOTHING = "No checked songs to play";
 
-export type Track = { name: string; path: string; bytes: number };
+/** `name` is the file's; `modified` in ms. */
+export type Track = { name: string; path: string; bytes: number; modified?: number };
 export type Album = { name: string; path: string; tracks: Track[] };
 /** By sound id; `level` is an index into its levels. */
 type Ambient = Record<string, { on: boolean; volume: number; level: number }>;

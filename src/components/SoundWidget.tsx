@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAlbumStore } from "../store/useAlbumStore";
 import { useAppStore } from "../store/useAppStore";
 import { useSoundStore } from "../store/useSoundStore";
+import { useTagStore } from "../store/useTagStore";
 import { MIN } from "../utils/layout";
 import Bar from "./sound/Bar";
 import { useLibrary } from "./sound/library";
@@ -24,6 +25,10 @@ function SoundWidget() {
     if (useSoundStore.getState().missing.length > 0) void useSoundStore.getState().refresh();
     void useAlbumStore.getState().load();
   }, []);
+
+  const albums = useSoundStore((s) => s.albums);
+  const free = useAlbumStore((s) => s.paths);
+  useEffect(() => { void useTagStore.getState().read(); }, [albums, free]);
 
   const place = bar ? "soundBar" : "sound";
   const [minWidth, minHeight] = MIN[place];

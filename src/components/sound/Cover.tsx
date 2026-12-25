@@ -21,13 +21,13 @@ const COVERS: Record<string, [string, LucideIcon]> = {
 };
 const OTHERS = ["#5d6b8c", "#7a6384", "#4f7680", "#80684f", "#5f7a5c", "#86596a"];
 
-/** No picture: a calm colour and an icon that always stay the same for an album. `id` may be a path. */
-function Cover({ id, className = "", icon = 20, faded = false }: { id?: string; className?: string; icon?: number; faded?: boolean }) {
+/** `picture`, or without one a calm colour and an icon that always stay the same for an album. `id` may be a path. */
+function Cover({ id, className = "", icon = 20, faded = false, picture }: { id?: string; className?: string; icon?: number; faded?: boolean; picture?: string }) {
   const [color, Icon] = COVERS[id ?? ""] ?? [OTHERS[[...(id ?? "")].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % OTHERS.length], Disc3];
   return (
-    <span aria-hidden="true" className={`shrink-0 flex items-center justify-center transition-opacity ${faded ? "opacity-45" : ""} ${className}`}
+    <span aria-hidden="true" className={`relative overflow-hidden shrink-0 flex items-center justify-center transition-opacity ${faded ? "opacity-45" : ""} ${className}`}
       style={{ background: `linear-gradient(145deg, rgb(255 255 255 / 0.16), transparent 65%), ${color}`, color: "rgb(255 255 255 / 0.92)" }}>
-      <Icon size={icon} strokeWidth={1.6} />
+      {picture ? <img src={picture} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> : <Icon size={icon} strokeWidth={1.6} />}
     </span>
   );
 }

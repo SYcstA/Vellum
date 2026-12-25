@@ -27,6 +27,8 @@ export const music = {
     audio.src = convertFileSrc(path);
     if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title });
   },
+  /** What the media controls of Windows say. */
+  name: (title: string, artist: string) => { if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title, artist }); },
   // A broken file reports through "error"; the promise only repeats that.
   play: () => { if (audio.paused) audio.play().catch(() => {}); },
   pause: () => audio.pause(),
