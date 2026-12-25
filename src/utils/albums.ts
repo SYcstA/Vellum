@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import albums from "../assets/albums.json";
 import released from "../assets/released-songs.json";
 
-export type AlbumTrack = { title: string; artist: string; file: string; bytes: number; sha256: string; licence: "CC0" | "CC BY 2.5" | "CC BY 3.0" | "CC BY 4.0"; source: string };
+export type AlbumTrack = { title: string; artist: string; file: string; bytes: number; sha256: string; licence: "Public domain" | "CC0" | "CC BY 2.5" | "CC BY 3.0" | "CC BY 4.0"; source: string };
 export type FreeAlbum = { id: string; name: string; artist: string; tracks: AlbumTrack[] };
 
 /** What a song is called and who to credit for it. */
@@ -15,6 +15,7 @@ export const FREE_ALBUMS = albums as FreeAlbum[];
 export const RELEASED = released as Record<string, SongInfo[]>;
 
 export const LICENCE_URLS: Record<AlbumTrack["licence"], string> = {
+  "Public domain": "https://creativecommons.org/publicdomain/mark/1.0/",
   "CC0": "https://creativecommons.org/publicdomain/zero/1.0/",
   "CC BY 2.5": "https://creativecommons.org/licenses/by/2.5/",
   "CC BY 3.0": "https://creativecommons.org/licenses/by/3.0/",
