@@ -138,3 +138,13 @@ describe("repeating tasks", () => {
     expect(before[2].repeatFrom).toBe("t2");
   });
 });
+
+it("a note linked to a tag stays linked to every task with that tag, also where it is not the first one", async () => {
+  await db.initSchema();
+  await db.createTask("First tag", ["PKL"]);
+  await db.createTask("Second tag", ["Urgent", "PKL"]);
+  await db.createTask("Another tag", ["Urgent"]);
+  const { noteId } = await db.createNote("Report", "<p>x</p>");
+  await db.linkNoteToTag(noteId, "PKL");
+  expect(all("SELECT Task_ID FROM Note_Task_Tags ORDER BY Task_ID")).toEqual([{ Task_ID: 1 }, { Task_ID: 2 }]);
+});

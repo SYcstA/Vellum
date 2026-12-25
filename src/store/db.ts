@@ -534,10 +534,10 @@ export async function linkNoteToTag(
   tagName: string
 ): Promise<void> {
   const d = await getDb();
-  // Find all task IDs with this category
+  // Through Task_Tags: Tasks.Category_ID is only the first tag of a task.
   const rows = await d.select<{ ID: number }[]>(
-    `SELECT Tasks.ID FROM Tasks
-     JOIN Categories ON Tasks.Category_ID = Categories.ID
+    `SELECT Task_Tags.Task_ID AS ID FROM Task_Tags
+     JOIN Categories ON Task_Tags.Tag_ID = Categories.ID
      WHERE Categories.Name = ?1`,
     [tagName]
   );
