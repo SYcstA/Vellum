@@ -64,7 +64,8 @@ interface SoundStore extends Saved {
   toggleStar: (path: string) => void;
   /** Plays this album and no other. */
   playAlbum: (path: string) => void;
-  selectTrack: (path: string) => void;
+  /** `from`: the album it was pressed in. If that one is not checked, the music goes on through it alone. */
+  selectTrack: (path: string, from?: string) => void;
   play: () => void;
   pause: () => void;
   next: () => void;
@@ -131,6 +132,8 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
   /** Songs that failed since one last played; a whole queue of them stops the player. */
   const broken = new Set<string>();
   let loaded: string | null = null;
+  /** The album that isn't checked but plays, because one of its songs was pressed. */
+  let visited: string | null = null;
   let focusing = false;
   let scanned = false;
   /** What each folder held when it was last read; null if it could not be found. */
@@ -143,10 +146,15 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
     const saved: Saved = { folders, checked, skipped, starred, trackPath, volume, shuffle, onlyFocus, form, ambient, playing };
     try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* best-effort */ }
   };
-  const queue = () => new Set(songList(get()).map((t) => t.path).filter((p) => !get().skipped.includes(p)));
+  const visitedSongs = () => albumList(get()).find((a) => a.path === visited)?.tracks ?? [];
+  const queue = (without: string[] = []) => {
+    const of = (tracks: Track[]) => new Set(tracks.map((t) => t.path).filter((p) => !get().skipped.includes(p) && !without.includes(p)));
+    const here = of(visitedSongs());
+    return here.size ? here : of(songList(get()));
+  };
   const reorder = () => {
     const { shuffle, checked } = get();
-    const listed = albumList(get()).filter((a) => a.path !== FAVORITES || checked.includes(FAVORITES));
+    const listed = albumList(get()).filter((a) => a.path !== FAVORITES || visited === FAVORITES || checked.includes(FAVORITES));
     order = shuffle ? [] : unique(listed.flatMap((a) => a.tracks)).map((t) => t.path);
   };
   /** Bring the speakers in line with the state. */
@@ -172,17 +180,16 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
   const apply = (change: Partial<SoundStore>) => { set(change); save(); sync(); };
   /** The song to go to from the current one, null when no song is checked. */
   const following = (by: 1 | -1, without: string[] = []) => {
-    const now = get().trackPath ?? "", songs = queue();
-    const queued = songs.has(now);
-    for (const path of without) songs.delete(path);
+    const now = get().trackPath ?? "", songs = queue(without);
     if (songs.size === 0) return null;
     if (get().shuffle) order = draw(order, songs, now, by);
-    else if (queued) reorder(); // a song that left the queue goes on from its old place
+    else if (queue().has(now)) reorder(); // a song that left the queue goes on from its old place
     return neighbour(order, songs, now, by) ?? null;
   };
   /** Follow a change of the lists, and never cut a song that has begun. */
   const settle = () => {
     const { checked, missing, trackPath, playing, musicOpen, position } = get();
+    if (visitedSongs().length === 0) visited = null;
     if (missing.length === 0 && albumList(get())[0].tracks.length === 0) set({ checked: checked.filter((p) => p !== FAVORITES) });
     const begun = currentSong(get()) && (position > 0 || (playing && musicOpen));
     if (!begun && !queue().has(trackPath ?? "")) {
@@ -277,11 +284,14 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
       const next = trackPath !== null && paths.includes(trackPath) && { trackPath: following(1, paths), playing: false };
       apply({ skipped: skipped.filter((p) => !paths.includes(p)), ...next });
     },
-    toggleAlbum: toggle("checked"),
+    toggleAlbum: (path) => { if (!get().checked.includes(path)) visited = null; toggle("checked")(path); },
     toggleSong: toggle("skipped"),
     toggleStar: toggle("starred"),
-    playAlbum: (path) => { set({ checked: [path] }); start([...queue()][0] ?? null); },
-    selectTrack: start,
+    playAlbum: (path) => { visited = null; set({ checked: [path] }); start([...queue()][0] ?? null); },
+    selectTrack: (path, from = get().albums.find((a) => a.tracks.some((t) => t.path === path))?.path) => {
+      visited = from !== undefined && !get().checked.includes(from) ? from : null;
+      start(path);
+    },
     play: () => apply(currentSong(get()) || !scanned ? { playing: true, musicOpen: true, error: "" } : { playing: false, error: NOTHING }),
     pause: () => apply({ playing: false }),
     next: () => step(1),

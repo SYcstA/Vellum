@@ -42,7 +42,9 @@ function Tile({ entry, lib, onOpen }: { entry: Entry; lib: Library; onOpen: () =
         <label className={`${corner} cursor-pointer`}>{include(entry, lib)}</label>
       ) : entry.free && (
         <button className={`${corner} cursor-pointer hover:bg-black/65 transition-colors ${RING}`} style={{ color: "white" }} title="Download"
-          aria-label={`Download ${entry.name}, ${megabytes(totalBytes(absent(entry)))}`} onClick={() => useAlbumStore.getState().download(entry.id)}>
+          aria-label={`Download ${entry.name}, ${megabytes(totalBytes(absent(entry)))}`}
+          // This button goes away.
+          onClick={(e) => { e.currentTarget.parentElement!.querySelector<HTMLElement>("[data-open]")!.focus(); useAlbumStore.getState().download(entry.id); }}>
           <Download size={13} strokeWidth={2} />
         </button>
       )}

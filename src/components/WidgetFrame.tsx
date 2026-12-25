@@ -5,7 +5,7 @@ import { Pin, X } from "lucide-react";
 import { useAppStore, zoomedPlaces } from "../store/useAppStore";
 import { glassStyle, pillStyle } from "../utils/glass";
 import { useSoundStore } from "../store/useSoundStore";
-import { BOTTOM, unfold, type PlaceName, type Rect, type WidgetName } from "../utils/layout";
+import { BOTTOM, tidyLayout, unfold, type PlaceName, type Rect, type WidgetName } from "../utils/layout";
 import { clampWidgetPosition, useInView } from "../utils/window";
 import { close, setPin } from "./floatingActions";
 
@@ -50,7 +50,7 @@ type Props = {
   /** Limits of the Dashboard box; a floating window gets its limits from whoever opens it. */
   minWidth: number;
   minHeight: number;
-  /** Dashboard box while no position is saved. */
+  /** Dashboard box while no position is saved; by default where Tidy up puts it. */
   fallback?: Rect;
   titleClass?: string;
   divider?: string;
@@ -67,7 +67,7 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
   const level = useAppStore((s) => s.stack.indexOf(name) + 1);
   const theme = useAppStore((s) => s.widgetThemeColor);
   const opacity = useAppStore((s) => s.widgetOpacity);
-  const own = stored ?? fallback ?? { x: 50, y: 50, width: minWidth, height: minHeight };
+  const own = stored ?? fallback ?? tidyLayout(window.innerWidth, window.innerHeight, [place])[place]!;
   const pos = useInView(own, minWidth, minHeight);
   const floating = isFloating();
   const listOpen = useSoundStore((s) => bar && s.listOpen);

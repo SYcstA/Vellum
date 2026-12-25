@@ -130,6 +130,30 @@ describe("the two forms of Sound", () => {
     act(() => useSoundStore.getState().setForm("panel"));
     expect(store().widgetPositions).toMatchObject({ sound, soundBar: { x: 20 } });
   });
+  it.each([1, 1.5])("at %dx the bar gets its corner in the Dashboard, also when it was only ever open in Floating", (uiSize) => {
+    useAppStore.setState({ isSoundOpen: true, uiSize });
+    useSoundStore.setState({ form: "bar" });
+    show(false);
+    show();
+    const { soundBar, todo, notes } = { ...store().widgetPositions, ...store().zoomed.dashboard?.places };
+    expect(soundBar).toMatchObject({ height: BAR });
+    expect(soundBar!.y).toBeGreaterThan(980 / 2);
+    expect([hit(soundBar!, todo!), hit(soundBar!, notes!)]).toEqual([false, false]);
+    act(() => store().toFront("todo"));
+    act(() => store().toggleCalendar());
+    expect(order().slice(-2)).toEqual(["todo", "calendar"]);
+  });
+  it("the bar is in its corner at a Size where it has no place yet, and once the window has that size", () => {
+    const bar = createElement(WidgetFrame, { name: "sound", place: "soundBar", bar: true, title: "Sound", minWidth: 360, minHeight: BAR, children: createElement("p", null, "sound") });
+    act(() => store().setWidgetPosition("soundBar", { x: 0, y: 0, width: 440, height: BAR })); // without a layout, the drag library adds where it was first drawn
+    act(() => root.render(bar));
+    act(() => useAppStore.setState({ widgetPositions: {} }));
+    for (const [innerWidth, innerHeight] of [[1216, 653], [1824, 980]]) {
+      act(() => { Object.assign(window, { innerWidth, innerHeight }); window.dispatchEvent(new Event("resize")); });
+      const { x, y } = tidyLayout(innerWidth, innerHeight, ["soundBar"]).soundBar!;
+      expect(box("sound").style.transform).toBe(`translate(${x}px,${y}px)`);
+    }
+  });
   it("Tidy up follows the form", () => {
     act(() => { store().toggleSound(); useSoundStore.getState().setForm("bar"); tidyDashboard(); });
     expect(store().widgetPositions.soundBar).toEqual(tidyLayout(1824, 980, ["todo", "notes", "soundBar"]).soundBar);

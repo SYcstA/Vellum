@@ -51,7 +51,10 @@ export function useDashboardWidgets(dashboard: boolean): void {
     known.current = open;
     const switched = knownForm.current !== form;
     knownForm.current = form;
-    for (const name of openWidgets(useAppStore.getState()).filter((n) => !before.includes(n) || (n === "sound" && switched))) {
+    // The bar may have been open in Floating only, and then has no place here yet.
+    const now = useAppStore.getState();
+    const lost = (n: Widget) => placeName(n) === "soundBar" && !(zoomedPlaces(now, "dashboard")?.soundBar ?? now.widgetPositions.soundBar);
+    for (const name of openWidgets(now).filter((n) => !before.includes(n) || (n === "sound" && switched) || lost(n))) {
       const s = useAppStore.getState();
       const zoomed = zoomedPlaces(s, "dashboard"), places = { ...s.widgetPositions, ...zoomed };
       const key = placeName(name);

@@ -360,12 +360,74 @@ describe("the queue", () => {
 
   it("a broken unchecked song does not stop the good ones", async () => {
     const s = await both();
-    s.getState().toggleAlbum(jazz.path);
-    s.getState().selectTrack(a);
+    s.getState().toggleSong(b);
+    s.getState().selectTrack(b);
     on.failed();
-    expect([s.getState().trackPath, musicOn()]).toEqual([x, true]);
-    on.failed();
+    expect([s.getState().trackPath, musicOn()]).toEqual([c, true]);
+    on.failed(); on.failed(); on.failed();
     expect(s.getState()).toMatchObject({ playing: false, error: "None of these files can be played" });
+  });
+
+  describe("a song pressed in an album that is not checked", () => {
+    it.each([["another album is", [lofi.path]], ["nothing is", []]])("goes on through that album when %s checked, and checks nothing", async (_, checked) => {
+      const s = await both();
+      s.getState().toggleAlbum(jazz.path);
+      if (!checked.length) s.getState().toggleAlbum(lofi.path);
+      s.getState().toggleSong(b);
+      s.getState().selectTrack(a);
+      expect(follow(s, 2)).toEqual([c, a]);
+      s.getState().prev();
+      expect([s.getState().trackPath, musicOn()]).toEqual([c, true]);
+      expect(s.getState()).toMatchObject({ checked, error: "" });
+    });
+
+    it("shuffles that album only", async () => {
+      const s = await both();
+      s.getState().toggleAlbum(jazz.path);
+      s.getState().setShuffle(true);
+      s.getState().selectTrack(a);
+      expect(new Set([a, ...follow(s, 2)])).toEqual(new Set([a, b, c]));
+    });
+
+    it("goes back to the checked ones once an album is checked, or a song of a checked one is pressed", async () => {
+      const s = await both();
+      s.getState().toggleAlbum(jazz.path);
+      s.getState().selectTrack(a);
+      s.getState().toggleAlbum(lofi.path);
+      expect(follow(s, 1)).toEqual([b]); // unchecking says nothing about this album
+      s.getState().toggleAlbum(lofi.path);
+      expect([s.getState().trackPath, ...follow(s, 1)]).toEqual([b, x]);
+      s.getState().selectTrack(a);
+      s.getState().selectTrack(x);
+      expect(follow(s, 1)).toEqual([x]);
+    });
+
+    it("goes on with the next favorite when it was pressed in Favorites", async () => {
+      const s = await withMusic();
+      [a, c, x].forEach((p) => s.getState().toggleStar(p));
+      s.getState().selectTrack(c, "favorites");
+      expect(follow(s, 2)).toEqual([x, a]);
+    });
+
+    it("falls back to the checked ones when that album is gone, also once it is back", async () => {
+      const s = await both();
+      s.getState().toggleAlbum(jazz.path);
+      s.getState().selectTrack(a);
+      disk["C:\\m"] = [lofi];
+      await s.getState().refresh();
+      expect(s.getState().trackPath).toBe(x);
+      disk["C:\\m"] = [jazz, lofi];
+      await s.getState().refresh();
+      expect(follow(s, 1)).toEqual([x]);
+    });
+
+    it("letting go of all its songs leaves the next checked one ready", async () => {
+      const s = await both();
+      s.getState().toggleAlbum(jazz.path);
+      s.getState().selectTrack(a);
+      s.getState().letGo([a, b, c]);
+      expect(s.getState()).toMatchObject({ playing: false, trackPath: x });
+    });
   });
 
   it("shuffle finds the only file that works", async () => {

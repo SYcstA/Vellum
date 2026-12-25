@@ -5,7 +5,7 @@ import { FAVORITES, useSoundStore } from "../../store/useSoundStore";
 import { totalBytes, type AlbumSong } from "../../utils/albums";
 import Cover from "./Cover";
 import { about, absent, count, folderName, megabytes, playable, type Entry, type Library } from "./library";
-import { Box, IconButton, QUIET, RING, StarButton, usePrimary } from "./parts";
+import { Box, IconButton, KeepFocus, QUIET, RING, StarButton, usePrimary } from "./parts";
 
 /** Only there when the row is pointed at or has the keyboard, so the list stays calm. */
 const ON_ROW = "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity";
@@ -25,7 +25,7 @@ function Song({ song, entry, locked, keepFocus }: { song: AlbumSong; entry: Entr
     <li className={`group -mx-2 px-2 flex items-center gap-2.5 rounded-lg [content-visibility:auto] [contain-intrinsic-size:auto_38px] ${current ? "bg-white/10" : "hover:bg-white/5"}`}>
       {path ? <Box checked={on} onChange={() => player.toggleSong(path)} aria-label={`Include ${title}`} title="Play" /> : <span className="w-3.5 shrink-0" />}
       {path ? (
-        <button aria-current={current} title={title} onClick={() => player.selectTrack(path)}
+        <button aria-current={current} title={title} onClick={() => player.selectTrack(path, entry.path)}
           className={`flex-1 min-w-0 min-h-[38px] py-1 text-left rounded cursor-pointer ${RING} focus-visible:ring-inset`}>{name}</button>
       ) : <span className="flex-1 min-w-0 min-h-[38px] py-1 flex flex-col justify-center">{name}</span>}
       <span className="shrink-0 flex items-center gap-0.5 -mr-1">
@@ -45,7 +45,7 @@ function Song({ song, entry, locked, keepFocus }: { song: AlbumSong; entry: Entr
 }
 
 /** The question before something leaves; the answer replaces the button. */
-function Leave({ entry, locked, onGone }: { entry: Entry; locked: boolean; onGone: () => void }) {
+function Leave({ entry, locked, toHeading, onGone }: { entry: Entry; locked: boolean; toHeading: () => void; onGone: () => void }) {
   const [asking, setAsking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const own = !entry.free;
@@ -67,7 +67,7 @@ function Leave({ entry, locked, onGone }: { entry: Entry; locked: boolean; onGon
       <button className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-red-500/30 bg-red-500/20 text-red-300 hover:bg-red-500/30 transition-colors cursor-pointer ${RING}`}
         onClick={() => {
           setAsking(false);
-          if (!own) return void useAlbumStore.getState().remove(entry.id);
+          if (!own) { toHeading(); return void useAlbumStore.getState().remove(entry.id); }
           void useSoundStore.getState().removeFolder(entry.folder!);
           onGone();
         }}>Remove</button>
@@ -88,10 +88,11 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
   const size = megabytes(totalBytes(rest));
 
   useEffect(() => { page.current?.querySelector("li [aria-current=true]")?.scrollIntoView({ block: "nearest" }); }, [entry.id]);
+  const heading = () => page.current?.querySelector<HTMLElement>("[data-heading]");
   /** The pressed button goes away; the keyboard stays on this page. */
   const keepFocus = (e: React.MouseEvent) => {
     const li = e.currentTarget.closest("li"), next = li?.nextElementSibling ?? li?.previousElementSibling;
-    if (e.detail === 0) setTimeout(() => { if (document.activeElement === document.body) (((li?.isConnected ? li : next)?.querySelector("button, input") ?? page.current?.querySelector("[data-heading]")) as HTMLElement | null)?.focus(); }, 50);
+    if (e.detail === 0) setTimeout(() => { if (document.activeElement === document.body) (((li?.isConnected ? li : next)?.querySelector("button, input") ?? heading()) as HTMLElement | null)?.focus(); }, 50);
   };
 
   return (
@@ -113,14 +114,16 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
           </button>
         </>}
       </div>
-      {downloading ? <button className={`${QUIET} mb-1.5`} onClick={() => cancel(entry.id)}>Cancel</button>
-        : rest.length > 0 && !locked && (
-          <button className={`${here.length ? QUIET : `${primary} gap-1.5 text-xs font-medium rounded-lg py-1.5`} mb-1.5`} onClick={() => download(entry.id)}>
-            <Download size={12} strokeWidth={2} />{here.length ? `Download the rest, ${size}` : `Download ${size}`}
-          </button>
-        )}
+      <KeepFocus className="flex flex-col" next={heading}>
+        {downloading ? <button className={`${QUIET} mb-1.5`} onClick={() => cancel(entry.id)}>Cancel</button>
+          : rest.length > 0 && !locked && (
+            <button className={`${here.length ? QUIET : `${primary} gap-1.5 text-xs font-medium rounded-lg py-1.5`} mb-1.5`} onClick={() => download(entry.id)}>
+              <Download size={12} strokeWidth={2} />{here.length ? `Download the rest, ${size}` : `Download ${size}`}
+            </button>
+          )}
+      </KeepFocus>
       <ul>{entry.songs.map((s) => <Song key={s.path ?? s.title} song={s} entry={entry} locked={locked} keepFocus={keepFocus} />)}</ul>
-      {(entry.free ? here.some((s) => s.ours) : entry.folder !== undefined) && <Leave key={entry.id} entry={entry} locked={locked} onGone={onGone} />}
+      {(entry.free ? here.some((s) => s.ours) : entry.folder !== undefined) && <Leave key={entry.id} entry={entry} locked={locked} toHeading={() => heading()?.focus()} onGone={onGone} />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Pause, PanelBottom, PanelRight, Play, Shuffle, SkipBack, SkipForward, Star, Volume2, type LucideIcon } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { useSoundStore } from "../../store/useSoundStore";
@@ -39,6 +39,14 @@ export function IconButton({ icon: Icon, name, title = name, size = 15, tone = "
       <Icon size={size} strokeWidth={1.75} />
     </button>
   );
+}
+
+/** If a control in here goes away while it has the keyboard, that moves to what is left, or to `next`. */
+export function KeepFocus({ next, className, children }: { next: () => HTMLElement | null | undefined; className?: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const held = box.current?.contains(document.activeElement);
+  useLayoutEffect(() => { if (held && document.activeElement === document.body) (box.current!.querySelector("button") ?? next())?.focus(); });
+  return <div ref={box} className={className}>{children}</div>;
 }
 
 export function StarButton({ path, title, ...rest }: { path: string; title: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "title">) {

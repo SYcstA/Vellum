@@ -30,7 +30,7 @@ function Chip({ on, onClick, wide, children }: { on: boolean; onClick: () => voi
 export function Tabs({ view, go, lib }: { view: View; go: Go; lib: Library }) {
   const albums = inAlbums(view, lib);
   return (
-    <div role="group" aria-label="View" className="shrink-0 flex gap-1 px-4 pb-2 [@container_(max-height:300px)]:pb-1">
+    <div data-views role="group" aria-label="View" className="shrink-0 flex gap-1 px-4 pb-2 [@container_(max-height:300px)]:pb-1">
       <Chip wide on={view.at === "songs" && !albums} onClick={() => go({ at: "songs" })}>Songs</Chip>
       <Chip wide on={albums} onClick={() => go({ at: "albums" })}>All albums</Chip>
       <Chip wide on={view.at === "ambient"} onClick={() => go({ at: "ambient" })}>Ambient</Chip>
@@ -45,7 +45,7 @@ export function Chips({ view, go, lib }: { view: View; go: Go; lib: Library }) {
   useEffect(() => { row.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [open?.id]);
   const quick = lib.every.filter((e) => e === lib.favorites || lib.on(e) || e === lib.current || e === open);
   return (
-    <div data-chips role="group" aria-label="View" className="shrink-0 flex items-center gap-1 px-3 py-2">
+    <div data-views role="group" aria-label="View" className="shrink-0 flex items-center gap-1 px-3 py-2">
       <div ref={row} className="flex-1 min-w-0 flex gap-1 overflow-x-auto [scrollbar-width:none]" onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
         {quick.map((e) => <Chip key={e.id} on={e === open} onClick={() => go({ at: "songs", id: e.id })}>{e.name}</Chip>)}
       </div>
@@ -68,7 +68,7 @@ export function Content({ view, go, lib }: { view: View; go: Go; lib: Library })
     // What was pressed is gone; the keyboard goes to the new page, or back to where it came from.
     if (document.activeElement !== document.body) return;
     const back = place === "albums" && [...box.current!.querySelectorAll<HTMLElement>("[data-open]")][lib.every.findIndex((e) => e.id === from)];
-    (back || box.current!.querySelector<HTMLElement>("[data-heading], button"))?.focus({ preventScroll: !back });
+    (back || box.current!.querySelector<HTMLElement>("[data-heading], [data-open]:enabled") || box.current!.querySelector<HTMLElement>("button:enabled"))?.focus({ preventScroll: !back });
   }, [place]);
 
     return (

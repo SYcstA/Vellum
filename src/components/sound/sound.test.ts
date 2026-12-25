@@ -227,6 +227,74 @@ describe("the panel", () => {
     expect([find("Retry"), albums.getState().jobs]).toEqual([undefined, {}]);
   });
 
+  it("a song pressed in an album that is not checked is followed by the next one there, also in Favorites", async () => {
+    await launch({ starred: [M + "Alpha\\Alpha 1.m4a", M + "Alpha\\Alpha 3.m4a"] });
+    await press("All albums");
+    await press(/^Mine, /);
+    await press("Song one");
+    act(() => player.getState().next());
+    expect(player.getState()).toMatchObject({ trackPath: "D:\\Mine\\Song two.m4a", checked: [M + "Alpha"] });
+    await press("All albums");
+    await press(/^Favorites, /);
+    await press("Alpha 1Someone");
+    act(() => player.getState().next());
+    expect(player.getState().trackPath).toBe(M + "Alpha\\Alpha 3.m4a");
+  });
+
+  describe("what is pressed and goes away hands the keyboard on", () => {
+    const at = () => (document.activeElement === document.body ? "nowhere" : nameOf(document.activeElement!));
+    it("from a tile's download to the tile", async () => {
+      await launch();
+      await press("All albums");
+      await press("Download Beta, 4 MB");
+      expect(at()).toMatch(/^Beta, /);
+    });
+
+    it("from Cancel, Retry and Dismiss to what is left", async () => {
+      await launch();
+      await press("All albums");
+      await press("Download Beta, 4 MB");
+      await press("Cancel download");
+      expect(at()).toBe("All albums");
+      await press("Download Beta, 4 MB");
+      h.end("No connection"); await wait();
+      await press("Retry");
+      expect(at()).toBe("Cancel download");
+      h.end("No connection"); await wait();
+      await press("Dismiss");
+      expect(at()).toBe("All albums");
+    });
+
+    it("from an album's Cancel to its heading once all songs are there, and not when it is elsewhere", async () => {
+      await launch({}, { [M + "Alpha"]: [file(M + "Alpha", "Alpha 1"), file(M + "Alpha", "Alpha 2")] });
+      await press("Download the rest, 2 MB");
+      expect(at()).toBe("Cancel");
+      h.end(); await wait();
+      expect(at()).toBe("Alpha");
+      await press("Remove Alpha 3"); await act(() => new Promise((r) => setTimeout(r, 60)));
+      await press("Download the rest, 2 MB");
+      act(() => (document.activeElement as HTMLElement).blur());
+      h.end(); await wait();
+      expect(at()).toBe("nowhere");
+    });
+
+    it("from Remove album to its heading", async () => {
+      await launch();
+      await press("Remove album");
+      await press("Remove");
+      expect(at()).toBe("Alpha");
+    });
+
+    it("from Remove from Vellum to the albums, when there are no favorites to land on", async () => {
+      await launch();
+      await press("All albums");
+      await press(/^Mine, /);
+      await press("Remove from Vellum");
+      await press("Remove");
+      expect(at()).toMatch(/^Alpha, /);
+    });
+  });
+
   it("starts on the albums when there is no music", async () => {
     await launch({ checked: [], trackPath: null }, {});
     expect(text()).toContain("No music yet");
@@ -294,7 +362,7 @@ describe("the bar", () => {
   it("has a chip for Favorites and each checked album, then all albums", async () => {
     await launch({ form: "bar", checked: [M + "Alpha", "D:\\Mine"] });
     await press("Songs and albums");
-    const chips = () => [...host.querySelectorAll("[data-chips] button")].map(nameOf);
+    const chips = () => [...host.querySelectorAll("[data-views] button")].map(nameOf);
     expect(chips()).toEqual(["Favorites", "Alpha", "Mine", "All albums", "Ambient"]);
     await press("Mine");
     expect(find("Song one")).toBeDefined();
@@ -308,5 +376,18 @@ describe("the bar", () => {
     act(() => albums.getState().download("b")); await wait();
     act(() => h.listener({ payload: { id: "b", title: "Beta 1", done: 2 * MB } }));
     expect(find("Songs and albums, 50% downloaded")!.textContent).toContain("50%");
+  });
+
+  it("shows that a download failed while the list is in, until it is retried or dismissed", async () => {
+    await launch({ form: "bar" });
+    act(() => albums.getState().download("b")); await wait();
+    h.end("No connection"); await wait();
+    const button = () => find(/^Songs and albums/)!;
+    expect([nameOf(button()), button().title]).toEqual(["Songs and albums. Beta: No connection", "Beta: No connection"]);
+    expect(button().querySelectorAll("svg")).toHaveLength(2);
+    act(() => albums.getState().retry()); await wait();
+    expect(nameOf(button())).toBe("Songs and albums, 0% downloaded");
+    act(() => albums.getState().cancel()); await wait();
+    expect([nameOf(button()), button().querySelectorAll("svg").length]).toEqual(["Songs and albums", 1]);
   });
 });

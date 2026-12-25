@@ -1,12 +1,12 @@
 import { useRef } from "react";
-import { ListMusic } from "lucide-react";
+import { CircleAlert, ListMusic } from "lucide-react";
 import { useAlbumStore } from "../../store/useAlbumStore";
 import { useAppStore } from "../../store/useAppStore";
 import { useSoundStore } from "../../store/useSoundStore";
 import { BAR } from "../../utils/layout";
 import { dragWindow, isFloating, WindowButtons } from "../WidgetFrame";
 import Cover from "./Cover";
-import Downloads from "./Downloads";
+import Downloads, { failure } from "./Downloads";
 import type { Library } from "./library";
 import { FormButton, RING, Said, Seek, Transport, Volume } from "./parts";
 import { Chips, Content, FocusSwitch, type Go, type View } from "./Views";
@@ -15,6 +15,7 @@ import { Chips, Content, FocusSwitch, type Go, type View } from "./Views";
 function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: boolean }) {
   const open = useSoundStore((s) => s.listOpen);
   const progress = useAlbumStore((s) => s.progress);
+  const failed = useAlbumStore((s) => (s.progress ? undefined : failure(s.jobs)));
   const isLight = useAppStore((s) => s.widgetThemeColor) === "light";
   const list = useRef<HTMLButtonElement>(null);
   const setOpen = useSoundStore.getState().setListOpen;
@@ -35,10 +36,11 @@ function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: bool
               <Said>{current?.name}</Said>
             </div>
             <Transport shuffleLast />
-            <button ref={list} aria-expanded={open} aria-label={done ? `Songs and albums, ${done} downloaded` : "Songs and albums"} title="Songs and albums" onClick={() => setOpen(!open)}
+            <button ref={list} aria-expanded={open} aria-label={done ? `Songs and albums, ${done} downloaded` : failed ? `Songs and albums. ${failed}` : "Songs and albums"} title={failed ?? "Songs and albums"} onClick={() => setOpen(!open)}
               className={`h-7 min-w-7 px-1.5 -ml-1.5 shrink-0 flex items-center justify-center gap-1 rounded-lg transition-colors cursor-pointer hover:bg-white/10 ${RING} ${open ? "bg-white/10 text-white/90" : "text-white/60"}`}>
               <ListMusic size={15} strokeWidth={1.75} />
               {done && <span className={`text-[10px] font-mono ${isLight ? "text-indigo-700" : "text-indigo-300"}`}>{done}</span>}
+              {failed && <CircleAlert size={13} strokeWidth={2} className="text-red-300" />}
             </button>
             <span className="-ml-1.5 flex"><FormButton /></span>
           </div>
