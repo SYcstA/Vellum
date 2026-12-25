@@ -23,7 +23,9 @@
 
 /* ── Toolbar ── */
 .tox :is(.tox-toolbar, .tox-toolbar-overlord, .tox-toolbar__primary) { background: transparent; }
-.tox .tox-toolbar-overlord .tox-toolbar__primary { padding: 0 10px 6px; }
+/* The space at the sides belongs to the box around it: TinyMCE takes padding for room, and its "…" fell onto a second row. */
+.tox .tox-toolbar-overlord { padding: 0 10px 6px; }
+.tox .tox-toolbar-overlord .tox-toolbar__primary { padding: 0; }
 .tox .tox-toolbar__group { gap: 2px; padding: 0; border: 0; }
 .tox .tox-toolbar__group:not(:last-of-type)::after { content: ""; width: 1px; height: 14px; margin: 0 5px; background: rgb(var(--ink) / 0.14); }
 .tox .tox-tbtn { width: 28px; height: 28px; margin: 0; border-radius: 8px; background: transparent; color: rgb(var(--ink) / 0.7); cursor: pointer; transition: color 120ms, background-color 120ms; }
