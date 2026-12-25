@@ -209,8 +209,8 @@ function ToDoWidget() {
             aria-label={task.text} title={isCompleted ? "Reopen task" : "Mark as completed"} />
         </span>
         <div className="flex-1 min-w-0">
-          {/* Over the end of the first line, which fades there (App.css). Beside it where there is no hover and they always show. */}
-          <div className="absolute right-1 top-1.5 [@media(hover:none)]:static [@media(hover:none)]:float-right [@media(hover:none)]:-mr-1 [@media(hover:none)]:pl-2 flex h-5 items-center transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+          {/* Over the end of the first line, which fades there (App.css) and by its mask would lie on top. Beside it where there is no hover and they always show. */}
+          <div className="absolute z-10 right-1 top-1.5 [@media(hover:none)]:static [@media(hover:none)]:float-right [@media(hover:none)]:-mr-1 [@media(hover:none)]:pl-2 flex h-5 items-center transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
             {/* Opens the timer; a session already running is left alone. */}
             {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={() => { openFocus(); startSession({ id: task.id, title: task.text }); }} />}
             <IconButton icon={FileText} name={`Link notes to ${task.text}`} title="Link notes" small onClick={() => setLinkNotesTaskId(task.id)} />
