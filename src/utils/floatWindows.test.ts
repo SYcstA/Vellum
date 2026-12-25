@@ -42,8 +42,9 @@ Object.assign(window.screen, { addEventListener: screenEvents.addEventListener.b
 vi.mock("../store/shared", async (original) => ({ ...(await original<object>()), openWidget }));
 
 import { useAppStore } from "../store/useAppStore";
+import { useSoundStore } from "../store/useSoundStore";
 import { DOCK, closeWidget, floatPlacement, floatRecord, startDisplayMode, syncWindows, tidyFloating, wantedWindows, widgetReady } from "./floatWindows";
-import { tidyScreen } from "./layout";
+import { BAR, tidyScreen } from "./layout";
 import type { Screen } from "./zoom";
 
 const screen = (name: string, x: number, y: number, width: number, height: number, scale = 1): Screen => ({ name, x, y, width, height, scale });
@@ -96,7 +97,7 @@ describe("floatPlacement (logical, saved from the work area's corner) → physic
       const { width, height, zoom } = floatPlacement(n, undefined, screens, { size, fit: true }, home)!;
       return [width / zoom, height / zoom].map(Math.round);
     });
-    for (const size of [1.25, 1.5, 2]) expect(at(size)).toEqual(at(1).map(([w, h]) => [w, Math.min(h, 1032 / size)])); // never higher than the screen
+    for (const size of [1.25, 1.5, 2]) expect(at(size)).toEqual(at(1).map(([w, h]) => [w, Math.min(h, Math.round(1032 / size))])); // never higher than the screen
     expect(floatPlacement("todo", undefined, [laptop], { size: 2, fit: true }, HOME)).toMatchObject({ zoom: 2 });
     expect(at(1, [screen("L", 0, 0, 2560, 1376)])).toEqual(at(1));
   });
@@ -305,7 +306,7 @@ describe("in floating mode", () => {
     expect(store().floatPositions.todo).toEqual({ monitor: "A", x: 10, y: 20, width: 500, height: 400, home: HOME, pin: true });
     store().toggleToDo();
     await settle("todo");
-    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, zoom: 1, min: [320, 280], pin: true }, focus: true });
+    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, zoom: 1, min: [320, 280], maxHeight: null, pin: true }, focus: true });
   });
 
   it("hides everything from the dock and brings it back from the tray", async () => {
@@ -355,7 +356,7 @@ describe("in floating mode", () => {
     invoke.mockClear();
     await move(300);
     expect(store().floatPositions.todo).toEqual(saved);
-    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, zoom: 1, min: [320, 280], pin: false }, focus: false });
+    expect(invoke).toHaveBeenLastCalledWith("show_widget", { name: "todo", place: { x: 10, y: 20, width: 500, height: 400, zoom: 1, min: [320, 280], maxHeight: null, pin: false }, focus: false });
     await move(300);
     expect(store().floatPositions.todo).toMatchObject({ monitor: "A", x: 300 });
     vi.useRealTimers();
@@ -371,7 +372,7 @@ describe("in floating mode", () => {
     store().setUiSize(2);
     await settle();
     expect(take()).toEqual(["place_widget dock", "place_widget todo"]);
-    expect(placed().pop()).toEqual({ x: 10, y: 432, width: 1000, height: 600, zoom: 2, min: [640, 560], pin: false });
+    expect(placed().pop()).toEqual({ x: 10, y: 432, width: 1000, height: 600, zoom: 2, min: [640, 560], maxHeight: null, pin: false });
     // Windows reports our own move; it is not the user's.
     vi.useFakeTimers();
     emit("widget-moved", ["todo", 10, 432, 1000, 600]);
@@ -379,7 +380,7 @@ describe("in floating mode", () => {
     vi.useRealTimers();
     store().setUiSize(1);
     await settle();
-    expect(placed().pop()).toEqual({ x: 10, y: 700, width: 500, height: 300, zoom: 1, min: [320, 280], pin: false });
+    expect(placed().pop()).toEqual({ x: 10, y: 700, width: 500, height: 300, zoom: 1, min: [320, 280], maxHeight: null, pin: false });
   });
 
   describe("Tidy up", () => {
@@ -544,10 +545,10 @@ describe("in floating mode", () => {
       const zoom = 816 / 1032;
       for (let i = 0; i < 3; i++) {
         await drop(2000 + i, 100, 625, 500);
-        expect(placed().pop()).toEqual({ x: 2000 + i, y: 100, width: Math.round(625 * zoom), height: Math.round(500 * zoom), zoom, min: [320 * zoom, 280 * zoom], pin: false });
+        expect(placed().pop()).toEqual({ x: 2000 + i, y: 100, width: Math.round(625 * zoom), height: Math.round(500 * zoom), zoom, min: [320 * zoom, 280 * zoom], maxHeight: null, pin: false });
         expect(store().floatPositions.todo).toMatchObject({ monitor: "S", width: 500, height: 400, home: HOME });
         await drop(300, 200, Math.round(500 * zoom), Math.round(400 * zoom));
-        expect(placed().pop()).toEqual({ x: 300, y: 200, width: 500, height: 400, zoom: 1, min: [320, 280], pin: false });
+        expect(placed().pop()).toEqual({ x: 300, y: 200, width: 500, height: 400, zoom: 1, min: [320, 280], maxHeight: null, pin: false });
         expect(store().floatPositions.todo).toMatchObject({ monitor: "A", x: 300, y: 200, width: 500, height: 400 });
       }
     });
@@ -579,6 +580,64 @@ describe("in floating mode", () => {
       screenEvents.dispatchEvent(new Event("change"));
       await vi.advanceTimersByTimeAsync(700);
       expect(placed().pop()).toMatchObject({ x: 200, zoom: 672 / 1032 });
+    });
+  });
+
+  describe("Sound", () => {
+    type Px = { x: number; y: number; width: number; height: number; min: number[]; maxHeight: number | null };
+    const last = (): Px => invoke.mock.calls.filter(([c, a]) => /show_widget|place_widget/.test(c) && a.name === "sound" && a.place).pop()![1].place;
+    const sound = useSoundStore.getState;
+    const move = async (r: Pick<Px, "x" | "y" | "width" | "height">) => {
+      vi.useFakeTimers();
+      emit("widget-moved", ["sound", r.x, r.y, r.width, r.height]);
+      await vi.advanceTimersByTimeAsync(400);
+      vi.useRealTimers();
+    };
+    beforeEach(async () => {
+      useSoundStore.setState({ form: "panel", listOpen: false });
+      useAppStore.setState({ isSoundOpen: true });
+      await settle("sound");
+    });
+    afterEach(() => { useSoundStore.setState({ form: "panel", listOpen: false }); });
+
+    it("becomes a bar of one height with a place of its own, and a panel again where that was", async () => {
+      await move({ x: 900, y: 100, width: 340, height: 700 });
+      sound().setForm("bar");
+      await settle();
+      expect(last()).toMatchObject({ height: BAR, min: [360, BAR], maxHeight: BAR });
+      await move({ ...last(), x: 30, y: 40 });
+      expect(store().floatPositions).toMatchObject({ sound: { x: 900, y: 100, width: 340, height: 700 }, soundBar: { x: 30, y: 40, height: BAR } });
+      sound().setForm("panel");
+      await settle();
+      expect(last()).toMatchObject({ x: 900, y: 100, width: 340, height: 700, maxHeight: null });
+    });
+
+    it("grows for its list and shrinks back, down from the top and up from the bottom of the screen", async () => {
+      sound().setForm("bar");
+      await settle();
+      for (const [y, up] of [[40, false], [900, true]] as const) {
+        await move({ ...last(), x: 30, y });
+        sound().setListOpen(true);
+        await settle();
+        const open = last();
+        expect([open.height > 3 * BAR, open.maxHeight === open.height, sound().listUp]).toEqual([true, true, up]);
+        expect(up ? open.y + open.height : open.y).toBe(up ? y + BAR : y);
+        // Moved with the list out: what is saved is the bar.
+        await move({ ...open, x: 60 });
+        expect(store().floatPositions.soundBar).toMatchObject({ x: 60, y, height: BAR });
+        sound().setListOpen(false);
+        await settle();
+        expect(last()).toMatchObject({ x: 60, y, height: BAR, maxHeight: BAR });
+      }
+    });
+
+    it("Tidy up lays out the form that is chosen", async () => {
+      sound().setForm("bar");
+      await settle();
+      await tidyFloating();
+      const want = tidyScreen(1920, 1032, 0, 84, ["todo", "soundBar"]);
+      expect(last()).toMatchObject(want.soundBar!);
+      expect(store().floatPositions.soundBar).toMatchObject(want.soundBar!);
     });
   });
 

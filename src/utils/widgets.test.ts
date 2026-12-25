@@ -8,7 +8,8 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => null }));
 
 import WidgetFrame from "../components/WidgetFrame";
 import { useAppStore } from "../store/useAppStore";
-import { tidyLayout, type Rect } from "./layout";
+import { useSoundStore } from "../store/useSoundStore";
+import { BAR, tidyLayout, type Rect } from "./layout";
 import { openWidgets, tidyDashboard, useDashboardWidgets } from "./widgets";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -111,6 +112,28 @@ describe("opening a widget", () => {
     expect(store().widgetPositions.calendar).toMatchObject({ x: 110 });
     show();
     expect(hit(store().widgetPositions.calendar!, TODO)).toBe(false);
+  });
+});
+
+describe("the two forms of Sound", () => {
+  afterEach(() => useSoundStore.setState({ form: "panel" }));
+  it("each have a place of their own; the bar starts flat in a corner, free of the others", () => {
+    show();
+    act(() => store().toggleSound());
+    const { sound } = store().widgetPositions;
+    act(() => useSoundStore.getState().setForm("bar"));
+    const { soundBar, todo, notes } = store().widgetPositions;
+    expect(soundBar).toMatchObject({ height: BAR });
+    expect(soundBar!.y).toBeGreaterThan(980 / 2);
+    expect([hit(soundBar!, todo!), hit(soundBar!, notes!)]).toEqual([false, false]);
+    act(() => store().setWidgetPosition("soundBar", { ...soundBar!, x: 20 }));
+    act(() => useSoundStore.getState().setForm("panel"));
+    expect(store().widgetPositions).toMatchObject({ sound, soundBar: { x: 20 } });
+  });
+  it("Tidy up follows the form", () => {
+    act(() => { store().toggleSound(); useSoundStore.getState().setForm("bar"); tidyDashboard(); });
+    expect(store().widgetPositions.soundBar).toEqual(tidyLayout(1824, 980, ["todo", "notes", "soundBar"]).soundBar);
+    expect(store().widgetPositions.sound).toMatchObject({ x: 1300 });
   });
 });
 

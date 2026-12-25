@@ -1,19 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { dashboardRoom, freePlace, tidyLayout, tidyScreen, type Rect, type WidgetName } from "./layout";
+import { BAR, dashboardRoom, freePlace, tidyLayout, tidyScreen, unfold, type PlaceName, type Rect, type WidgetName } from "./layout";
 
 const ALL: WidgetName[] = ["todo", "calendar", "notes", "log", "settings", "focus", "sound"];
-const MIN = { todo: [320, 280], calendar: [300, 340], notes: [380, 280], log: [300, 200], settings: [280, 260], focus: [280, 260], sound: [280, 260] };
+const MIN = { todo: [320, 280], calendar: [300, 340], notes: [380, 280], log: [300, 200], settings: [280, 260], focus: [280, 260], sound: [280, 260], soundBar: [360, BAR] };
 const SUBSETS = Array.from({ length: 127 }, (_, i) => ALL.filter((_, bit) => (i + 1) & (1 << bit)));
+/** The same with Sound as a bar. */
+const withBar = (names: PlaceName[]) => names.map((n) => (n === "sound" ? "soundBar" : n));
 const hit = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 const area = (r: Rect) => r.width * r.height;
-const entries = (l: ReturnType<typeof tidyLayout>) => Object.entries(l) as [WidgetName, Rect][];
+const entries = (l: ReturnType<typeof tidyLayout>) => Object.entries(l) as [PlaceName, Rect][];
 const overlaps = (l: ReturnType<typeof tidyLayout>) =>
   entries(l).flatMap(([a, ra], i) => entries(l).slice(i + 1).filter(([, rb]) => hit(ra, rb)).map(([b]) => `${a}+${b}`));
 
 describe("tidyLayout", () => {
   it.each([[1459, 775], [1824, 980], [1920, 1032], [2560, 1392]])("%ix%i: any widgets, apart, clear of dock and controls", (w, h) => {
     const controls = { x: w - 144, y: 0, width: 144, height: 50 };
-    for (const names of SUBSETS) {
+    for (const names of [...SUBSETS, ...SUBSETS.filter((s) => s.includes("sound")).map(withBar)]) {
       const l = tidyLayout(w, h, names);
       expect(Object.keys(l).sort()).toEqual([...names].sort());
       expect([names, overlaps(l)]).toEqual([names, []]);
@@ -42,19 +44,44 @@ describe("tidyLayout", () => {
   it.each([[1459, 775], [1824, 980]])("%ix%i: next to the main three, Log stands in a bottom corner", (w, h) => {
     for (const names of SUBSETS.filter((s) => ["notes", "todo", "calendar", "log"].every((n) => s.includes(n as WidgetName)))) {
       const l = tidyLayout(w, h, names);
-      const all = entries(l).map(([, r]) => r);
-      const { x, y, width, height } = l.log!;
+      const { x, y, height } = l.log!;
+      // Sound has the right edge, alone or with Log beside it.
+      const beside = l.sound?.y === y, all = entries(l).filter(([n]) => n !== "sound" || beside).map(([, r]) => r);
+      const width = beside ? l.sound!.x + l.sound!.width - x : l.log!.width;
       const side = x === Math.min(...all.map((r) => r.x)) || x + width === Math.max(...all.map((r) => r.x + r.width));
       expect([names, side, y + height === Math.max(...all.map((r) => r.y + r.height))]).toEqual([names, true, true]);
     }
   });
 
   it("keeps a single widget reasonable, in the middle", () => {
-    for (const n of ALL) {
+    for (const n of ALL.filter((n) => n !== "sound")) {
       const { x, width, height } = tidyLayout(2560, 1392, [n])[n]!;
       expect([n, width <= 1250, height <= 1000, Math.abs(2560 - 2 * x - width) <= 1]).toEqual([n, true, true, true]);
     }
     expect(tidyLayout(1824, 980, ["focus"]).focus).toMatchObject({ width: 420, height: 360 });
+  });
+
+  it.each([[1459, 775], [1824, 980], [2560, 1392]])("%ix%i: Sound stands tall at the right edge, and as a bar flat in the bottom right corner", (w, h) => {
+    for (const names of SUBSETS.filter((s) => s.includes("sound"))) {
+      const { sound } = tidyLayout(w, h, names), { soundBar } = tidyLayout(w, h, withBar(names));
+      const end = (l: ReturnType<typeof tidyLayout>) => Math.max(...Object.values(l).map((r) => r.x + r.width));
+      expect([names, sound!.x + sound!.width]).toEqual([names, end(tidyLayout(w, h, names))]);
+      expect([names, soundBar!.height, soundBar!.y > h / 2]).toEqual([names, BAR, true]);
+    }
+    const alone = tidyLayout(w, h, ["sound"]).sound!, bar = tidyLayout(w, h, ["soundBar"]).soundBar!;
+    expect([alone.x + alone.width, bar.x + bar.width]).toEqual([w - 16, w - 16]);
+    expect(alone.height).toBeGreaterThan(1.5 * alone.width);
+  });
+
+  it.each([[1459, 775], [1824, 980], [2560, 1392]])("%ix%i: Sound stands tall at the right edge, and as a bar flat in the bottom right corner", (w, h) => {
+    for (const names of SUBSETS.filter((s) => s.includes("sound"))) {
+      const l = tidyLayout(w, h, names), { soundBar } = tidyLayout(w, h, withBar(names));
+      expect([names, l.sound!.x + l.sound!.width]).toEqual([names, Math.max(...Object.values(l).map((r) => r.x + r.width))]);
+      expect([names, soundBar!.height, soundBar!.y > h / 2]).toEqual([names, BAR, true]);
+    }
+    const alone = tidyLayout(w, h, ["sound"]).sound!, bar = tidyLayout(w, h, ["soundBar"]).soundBar!;
+    expect([alone.x + alone.width, bar.x + bar.width]).toEqual([w - 16, w - 16]);
+    expect(alone.height).toBeGreaterThan(1.5 * alone.width);
   });
 
   it("1920x1080 at 150%: goes beside the window controls rather than overlap", () => {
@@ -86,6 +113,29 @@ describe("tidyScreen", () => {
       expect([names, overlaps(l)]).toEqual([names, []]);
       for (const [, r] of entries(l)) expect([r.y >= top, r.y + r.height <= 1032 - bottom]).toEqual([true, true]);
     }
+  });
+});
+
+describe("unfold", () => {
+  const room = { x: 0, y: 0, width: 1800, height: 900 };
+  it("folds the list out below the bar, or above it near the bottom, never out of the room", () => {
+    const at = (y: number, height = 900) => unfold({ x: 10, y, width: 440, height: BAR }, { ...room, height });
+    const low = at(100), high = at(800);
+    expect(low).toMatchObject({ x: 10, y: 100, width: 440, up: false });
+    expect(low.height).toBeGreaterThan(BAR + 300);
+    expect([high.up, high.y + high.height]).toEqual([true, 800 + BAR]);
+    expect(at(200, 400)).toMatchObject({ y: 0, height: 200 + BAR, up: true });
+  });
+});
+
+describe("unfold", () => {
+  it("folds the list out below the bar, or above it near the bottom, never out of the room", () => {
+    const at = (y: number, height = 900) => unfold({ x: 10, y, width: 440, height: BAR }, { x: 0, y: 0, width: 1800, height });
+    const low = at(100), high = at(800);
+    expect(low).toMatchObject({ x: 10, y: 100, width: 440, up: false });
+    expect(low.height).toBeGreaterThan(BAR + 300);
+    expect([high.up, high.y + high.height]).toEqual([true, 800 + BAR]);
+    expect(at(200, 400)).toMatchObject({ y: 0, height: 200 + BAR, up: true });
   });
 });
 
