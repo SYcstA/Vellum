@@ -151,8 +151,8 @@ export default function RichTextEditor({ value, onChange, dark }: Props) {
             if (href && /^(https?:|mailto:)/i.test(href)) openUrl(href).catch((err) => console.error("openUrl failed:", err));
           });
 
-          // Neither do presses, which put the widget in front of the others.
-          if (!floating) editor.on("mousedown", () => useAppStore.getState().toFront("notes"));
+          // Neither do presses and focus, which put the widget in front of the others.
+          if (!floating) editor.on("mousedown focus", () => useAppStore.getState().toFront("notes"));
 
           // Key presses in this iframe never reach the window, so forward the app
           // hotkeys (New note, ...) ourselves. Ctrl+F stays TinyMCE's Find & Replace.

@@ -11,7 +11,7 @@ import { useAppStore } from "../store/useAppStore";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-it.each([[true, "255, 255, 255"], [false, "0, 0, 0"]])("the page in the editor has Vellum's thin scrollbar (dark: %s) and brings Notes to the front when pressed", async (dark, ink) => {
+it.each([[true, "255, 255, 255"], [false, "0, 0, 0"]])("the page in the editor has Vellum's thin scrollbar (dark: %s) and brings Notes to the front when pressed or focused", async (dark, ink) => {
   const { default: RichTextEditor } = await import("./RichTextEditor");
   const root = createRoot(document.createElement("div"));
   act(() => root.render(createElement(RichTextEditor, { value: "", onChange: () => {}, dark })));
@@ -19,9 +19,11 @@ it.each([[true, "255, 255, 255"], [false, "0, 0, 0"]])("the page in the editor h
   expect(editor.init.content_style).toMatch(new RegExp(`::-webkit-scrollbar-thumb \\{[^}]*rgba\\(${ink}`));
 
   const on: Record<string, () => void> = {};
-  useAppStore.setState({ stack: ["notes", "todo"] });
-  editor.init.setup({ ui: { registry: { addMenuItem: () => {}, addContextMenu: () => {} } }, on: (names: string, f: () => void) => names.split(" ").forEach((n) => { if (n === "mousedown") on[n] = f; }) });
-  on.mousedown?.();
-  expect(useAppStore.getState().stack).toEqual(["todo", "notes"]);
+  editor.init.setup({ ui: { registry: { addMenuItem: () => {}, addContextMenu: () => {} } }, on: (names: string, f: () => void) => names.split(" ").forEach((n) => { if (n === "mousedown" || n === "focus") on[n] = f; }) });
+  for (const event of ["mousedown", "focus"]) {
+    useAppStore.setState({ stack: ["notes", "todo"] });
+    on[event]?.();
+    expect([event, useAppStore.getState().stack]).toEqual([event, ["todo", "notes"]]);
+  }
   act(() => root.unmount());
 });

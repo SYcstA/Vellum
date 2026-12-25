@@ -88,6 +88,7 @@ function WidgetFrame({ name, title, minWidth, minHeight, fallback, titleClass, d
       dragHandleClassName="drag-header"
       style={{ zIndex: level }}
       onPointerDownCapture={() => toFront(name)}
+      onFocusCapture={() => toFront(name)}
       // A mere click ends here too, and must not save a place that is only pulled in.
       onDragStop={(_e: any, d: { x: number; y: number }) => { if (d.x !== pos.x || d.y !== pos.y) save(d.x, d.y, own.width, own.height); }}
       onResizeStop={(_e: any, _dir: any, ref: any, delta: { width: number; height: number }, p: { x: number; y: number }) => save(p.x, p.y,

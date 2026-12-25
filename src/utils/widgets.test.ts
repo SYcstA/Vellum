@@ -60,6 +60,15 @@ describe("the order of the widgets in the Dashboard", () => {
     for (const b of boxes()) expect(Number(b.style.zIndex)).toBeLessThan(40);
   });
 
+  it("brings a widget to the front when the keyboard focus goes into it", () => {
+    show();
+    expect(order()).toEqual(["todo", "notes"]);
+    const text = box("todo").querySelector("p")!;
+    text.tabIndex = 0;
+    act(() => text.focus());
+    expect(order()).toEqual(["notes", "todo"]);
+  });
+
   it("puts a widget in front that was just opened or asked for", () => {
     show();
     act(() => store().toggleSound());
