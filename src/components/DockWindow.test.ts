@@ -44,7 +44,9 @@ afterEach(() => {
 describe("DockWindow", () => {
   it("has the Dashboard dock's buttons, plus the way back", () => {
     render(MasterDock);
-    expect(labels()).toEqual(["To-Do", "Calendar", "Notes", "Log", "Focus", "Sound", "Hide", "Settings", "Quit"]);
+    expect(labels()).toEqual(["To-Do", "Calendar", "Notes", "Log", "Focus", "Sound", "Hide", "Settings", "Floating", "Quit"]);
+    click("Floating");
+    expect(setDisplayMode).toHaveBeenLastCalledWith("floating");
     render(DockWindow);
     expect(labels()).toEqual(["To-Do", "Calendar", "Notes", "Log", "Focus", "Sound", "Hide", "Settings", "Pin", "Dashboard", "Quit"]);
     click("To-Do");

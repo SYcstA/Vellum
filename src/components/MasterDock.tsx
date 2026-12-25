@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { glassStyle } from "../utils/glass";
 import QuitModal from "./QuitModal";
-import { ListTodo, CalendarDays, NotebookPen, ScrollText, Settings, Power, Minimize2, Timer, Music, type LucideIcon } from "lucide-react";
+import { ListTodo, CalendarDays, NotebookPen, ScrollText, Settings, Power, Minimize2, AppWindow, Timer, Music, type LucideIcon } from "lucide-react";
 
 const dockItems = [
   { icon: ListTodo, name: "To-Do" as const },
@@ -68,13 +68,16 @@ export function DockButtons({ onQuit, extra }: { onQuit: () => void; extra?: Rea
 function MasterDock() {
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
+  const setDisplayMode = useAppStore((s) => s.setDisplayMode);
   const [showQuitModal, setShowQuitModal] = useState(false);
 
   return (
     <>
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50">
-        <div className="relative glass-noise flex items-center gap-1 px-3 py-2 rounded-2xl" style={glassStyle(widgetThemeColor, widgetOpacity)}>
-          <DockButtons onQuit={() => setShowQuitModal(true)} />
+        {/* A narrow Dashboard gets icons only, with their names as tooltips. */}
+        <div className="relative glass-noise flex items-center gap-1 px-3 py-2 rounded-2xl max-[700px]:gap-0 max-[700px]:px-1.5 max-[700px]:[&_button]:min-w-0 max-[700px]:[&_button]:px-2 max-[700px]:[&_button_span]:hidden max-[400px]:[&_button]:px-1" style={glassStyle(widgetThemeColor, widgetOpacity)}>
+          <DockButtons onQuit={() => setShowQuitModal(true)}
+            extra={<DockButton icon={AppWindow} name="Floating" title="Every widget in its own window" onClick={() => setDisplayMode("floating")} />} />
         </div>
       </div>
       <QuitModal open={showQuitModal} onCancel={() => setShowQuitModal(false)} />
