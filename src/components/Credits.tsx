@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import SOUNDS from "../assets/sounds/credits.json";
-import { FREE_ALBUMS, LICENCE_URLS } from "../utils/albums";
+import { FREE_ALBUMS, LICENCE_URLS, RELEASED } from "../utils/albums";
 
 const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
+/** Also what left the list: it may still be on disk, and then it needs its credit. */
+const MUSIC = FREE_ALBUMS.map(({ id, name, tracks }) => ({ id, name, songs: [...tracks, ...(RELEASED[id] ?? []).filter((r) => !tracks.some((t) => t.title === r.title))] }));
 const TABS = ["Music", "Sounds", "Libraries"] as const;
 
 function Link({ href, children }: { href: string; children: string }) {
@@ -39,12 +41,12 @@ function Credits() {
       </div>
       {/* A new element per list, so each one starts at its top. */}
       <div key={tab} className="flex-1 min-h-0 overflow-y-auto select-text cursor-text [overflow-wrap:anywhere]" tabIndex={0} role="region" aria-label="Credits">
-        {tab === "Music" && FREE_ALBUMS.map((a) => (
+        {tab === "Music" && MUSIC.map((a) => (
           <section key={a.id} className="pb-2">
             <h4 className="font-semibold text-white/90">{a.name}</h4>
             <ul>
-              {a.tracks.map((t) => (
-                <li key={t.file} className="pt-0.5">
+              {a.songs.map((t) => (
+                <li key={t.title} className="pt-0.5">
                   "{t.title}" by {t.artist} · <Link href={t.source}>Source</Link> · <Link href={LICENCE_URLS[t.licence]}>{t.licence}</Link> · levelled, converted to AAC
                 </li>
               ))}

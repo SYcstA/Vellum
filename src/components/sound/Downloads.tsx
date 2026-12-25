@@ -1,0 +1,48 @@
+import { X } from "lucide-react";
+import { useAlbumStore } from "../../store/useAlbumStore";
+import { useAppStore } from "../../store/useAppStore";
+import { FREE_ALBUMS } from "../../utils/albums";
+import { count } from "./library";
+import { IconButton, QUIET } from "./parts";
+
+const albumNames = (ids: string[]) => (ids.length === 1 ? FREE_ALBUMS.find((a) => a.id === ids[0])!.name : count(ids.length, "album"));
+
+/** All downloads together; stands above every view, so it can't scroll away. */
+function Downloads() {
+  const jobs = useAlbumStore((s) => s.jobs);
+  const progress = useAlbumStore((s) => s.progress);
+  const isLight = useAppStore((s) => s.widgetThemeColor) === "light";
+  const { cancel, retry } = useAlbumStore.getState();
+  const inState = (...states: string[]) => Object.keys(jobs).filter((id) => states.includes(jobs[id].state));
+  const active = inState("downloading", "waiting"), failed = inState("error");
+
+  if (progress) {
+    const done = progress.total ? Math.floor((progress.done / progress.total) * 100) : 0;
+    return (
+      <div className="shrink-0 px-4 py-1.5">
+        <div className="flex items-center gap-2 text-[11px] text-white/70">
+          <span className="flex-1 min-w-0 truncate">Downloading {albumNames(active)}</span>
+          <span className="shrink-0 font-mono text-[10px]">{done}%</span>
+          <IconButton icon={X} name="Cancel download" title="Cancel" size={13} className="!w-6 !h-6 -mr-1.5" onClick={() => cancel()} />
+        </div>
+        <div role="progressbar" aria-label={`Downloading ${albumNames(active)}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={done}
+          className="h-1 rounded-full overflow-hidden" style={{ background: isLight ? "rgb(0 0 0 / 0.12)" : "rgb(255 255 255 / 0.14)" }}>
+          <div className={`h-full rounded-full transition-[width] duration-300 ${isLight ? "bg-indigo-600" : "bg-indigo-400"}`} style={{ width: `${done}%` }} />
+        </div>
+      </div>
+    );
+  }
+  if (failed.length > 0) {
+    const what = `${albumNames(failed)}: ${jobs[failed[0]].message}`;
+    return (
+      <div className="shrink-0 px-4 py-1.5 flex items-center gap-2">
+        <span className="flex-1 min-w-0 truncate text-[11px] text-red-300" title={what}>{what}</span>
+        <button className={QUIET} onClick={() => retry()}>Retry</button>
+        <IconButton icon={X} name="Dismiss" size={13} className="!w-6 !h-6 -mr-1.5" onClick={() => failed.forEach((id) => cancel(id))} />
+      </div>
+    );
+  }
+  return null;
+}
+
+export default Downloads;

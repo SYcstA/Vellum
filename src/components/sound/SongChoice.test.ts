@@ -1,0 +1,74 @@
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../assets/albums.json", () => ({
+  default: [["a", "Alpha", 3], ["b", "Beta", 2]].map(([id, name, n]) => ({
+    id, name, artist: "Someone",
+    tracks: Array.from({ length: Number(n) }, (_, i) => ({ title: `${name} ${i + 1}`, artist: "Someone", file: "", bytes: 2e6, sha256: "", licence: "CC0", source: "" })),
+  })),
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => null }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({}) }));
+
+import { useAlbumStore } from "../../store/useAlbumStore";
+import { useAppStore } from "../../store/useAppStore";
+import SongChoice from "./SongChoice";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const download = vi.fn();
+let host: HTMLDivElement;
+let root: Root;
+const nameOf = (e: Element) => (e.getAttribute("aria-label") ?? e.textContent ?? "").trim();
+const find = (name: string) => [...host.querySelectorAll<HTMLElement>("button, input")].find((e) => nameOf(e) === name) as HTMLInputElement;
+const press = (name: string) => act(() => find(name).click());
+
+beforeEach(() => {
+  download.mockClear();
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+  useAlbumStore.setState({ songChoice: "open", download });
+  useAppStore.setState({ isSoundOpen: false, raised: null });
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  act(() => root.render(createElement(SongChoice)));
+});
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+
+describe("the first-start screen", () => {
+  it("starts with all albums; Download fetches them, closes and shows Sound with the progress", () => {
+    expect([find("Alpha").checked, find("Beta").checked]).toEqual([true, true]);
+    press("Download 10 MB");
+    expect(download.mock.calls).toEqual([["a", undefined], ["b", undefined]]);
+    expect(useAlbumStore.getState().songChoice).toBe("done");
+    expect(useAppStore.getState()).toMatchObject({ isSoundOpen: true, raised: { name: "sound" } });
+    expect(host.querySelector("dialog")).toBeNull();
+  });
+
+  it("an album opens to leave out single songs", () => {
+    press("Beta");
+    expect(find("Download 6 MB")).toBeDefined();
+    press("Open Alpha");
+    press("Alpha 2");
+    expect(find("Download 4 MB")).toBeDefined();
+    press("Back");
+    expect([find("Alpha").checked, find("Alpha").indeterminate]).toEqual([false, true]);
+    press("Download 4 MB");
+    expect(download.mock.calls).toEqual([["a", ["Alpha 1", "Alpha 3"]]]);
+  });
+
+  it("nothing chosen can only be skipped, and Skip downloads nothing", () => {
+    press("Alpha"); press("Beta");
+    expect(find("Download 0 MB").disabled).toBe(true);
+    press("Skip");
+    expect([download.mock.calls.length, useAlbumStore.getState().songChoice, useAppStore.getState().isSoundOpen]).toEqual([0, "done", false]);
+  });
+
+  it("Escape skips, but in an album it goes back", () => {
+    const escape = () => act(() => { host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true })); });
+    press("Open Alpha");
+    escape();
+    expect(find("Open Alpha")).toBeDefined();
+    escape();
+    expect(useAlbumStore.getState().songChoice).toBe("done");
+  });
+});

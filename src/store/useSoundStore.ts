@@ -82,7 +82,7 @@ interface SoundStore extends Saved {
 }
 
 /** Whether `path` is `folder` or lies in it. */
-const inside = (folder: string, path: string | null) =>
+export const inside = (folder: string, path: string | null) =>
   path !== null && (path === folder || path.startsWith(folder.replace(/\\?$/, "\\")));
 
 const unique = (tracks: Track[]) => [...new Map(tracks.map((t) => [t.path, t])).values()];

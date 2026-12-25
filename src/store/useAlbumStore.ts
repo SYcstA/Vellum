@@ -33,7 +33,7 @@ interface AlbumStore {
   download: (id: string, titles?: string[]) => void;
   /** What failed, of this album or of all. */
   retry: (id?: string) => void;
-  /** Finished songs stay. Without an id, everything stops. */
+  /** Finished songs stay, and a failure is forgotten. Without an id, everything stops. */
   cancel: (id?: string) => void;
   /** Deletes these songs, or the album. Does nothing while the album downloads. */
   remove: (id: string, titles?: string[]) => Promise<void>;
@@ -191,7 +191,8 @@ export const useAlbumStore = shared("useAlbumStore", () => create<AlbumStore>()(
     },
     cancel: (only) => {
       for (const [id, job] of Object.entries(get().jobs)) {
-        if ((job.state !== "waiting" && job.state !== "downloading") || (only !== undefined && only !== id)) continue;
+        if (job.state === "removing" || (only !== undefined && only !== id)) continue;
+        if (job.state === "error") { put(id, undefined); continue; }
         queue = queue.filter((s) => s.id !== id);
         put(id, undefined, `${albumOf(id).name} cancelled`);
         if (running?.id === id) running.abort.abort();

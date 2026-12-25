@@ -1,0 +1,296 @@
+import { act } from "react";
+import type { Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/* The real stores run on this disk; only Rust, the folder picker and the speakers are played by the test. */
+type File = { name: string; path: string; bytes: number };
+const h = vi.hoisted(() => ({ disk: {} as Record<string, File[]>, calls: [] as string[], end: (_?: string) => {}, picked: "", listener: (_: unknown) => {} }));
+const M = "C:\\music\\";
+const MB = 1e6;
+const file = (folder: string, name: string, bytes = 2 * MB): File => ({ name, path: `${folder}\\${name}.m4a`, bytes });
+
+vi.mock("../../assets/albums.json", () => ({
+  default: [["a", "Alpha", 3], ["b", "Beta", 2]].map(([id, name, n]) => ({
+    id, name, artist: "Someone",
+    tracks: Array.from({ length: Number(n) }, (_, i) => ({ title: `${name} ${i + 1}`, artist: "Someone", file: "", bytes: 2e6, sha256: "", licence: "CC0", source: "" })),
+  })),
+}));
+vi.mock("../../assets/released-songs.json", () => ({ default: { a: [{ title: "Alpha old", artist: "Someone else", licence: "CC BY 4.0", source: "https://x" }] } }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async (_: string, on: (e: unknown) => void) => { h.listener = on; return () => {}; } }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({}) }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: async () => h.picked }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: async (cmd: string, args: any) => {
+    const name = ({ a: "Alpha", b: "Beta" } as Record<string, string>)[args?.id], folder = M + name;
+    if (cmd === "album_folder") return folder;
+    if (cmd === "list_audio") {
+      const inside = Object.keys(h.disk).filter((f) => f === args.folder || f.startsWith(args.folder + "\\"));
+      if (inside.length === 0) throw "Folder not found";
+      return inside.map((f) => ({ name: f.split("\\").pop(), path: f, tracks: [...h.disk[f]] }));
+    }
+    h.calls.push([cmd, args?.id, args?.title ?? args?.titles?.join("+")].filter(Boolean).join(" "));
+    if (cmd === "download_song") return new Promise<string>((resolve, reject) => {
+      h.end = (failure) => {
+        if (failure) return reject(failure);
+        (h.disk[folder] ??= []).push(file(folder, args.title));
+        resolve(folder);
+      };
+    });
+    if (cmd === "cancel_download") h.end("Cancelled");
+    if (cmd === "remove_songs") {
+      h.disk[folder] = h.disk[folder].filter((f) => args.titles && !args.titles.includes(f.name));
+      if (!h.disk[folder].length) delete h.disk[folder];
+    }
+  },
+}));
+vi.mock("../../utils/soundEngine", () => ({
+  duck: () => {}, setAmbient: () => {}, onMusic: () => {}, music: { load: () => {}, play: () => {}, pause: () => {}, seek: () => {}, setVolume: () => {} },
+}));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let player: typeof import("../../store/useSoundStore").useSoundStore;
+let albums: typeof import("../../store/useAlbumStore").useAlbumStore;
+let host: HTMLDivElement;
+let root: Root;
+
+const wait = () => act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r)); });
+/** The buttons, boxes and progress on screen by the name a screen reader says. */
+const nameOf = (e: Element) => (e.getAttribute("aria-label") ?? e.textContent ?? "").trim();
+const all = () => [...host.querySelectorAll<HTMLElement>("button, input, [role=progressbar]")];
+const find = (name: string | RegExp) => all().find((e) => (typeof name === "string" ? nameOf(e) === name : name.test(nameOf(e))));
+const press = async (name: string | RegExp) => {
+  const el = find(name);
+  if (!el) throw new Error(`No "${name}" among: ${all().map(nameOf).join(" | ")}`);
+  act(() => { el.focus(); el.click(); });
+  await wait();
+};
+const tile = (name: string) => find(new RegExp(`^${name}, `))!;
+const text = () => host.textContent ?? "";
+
+/** Fresh modules = fresh app start. Alpha is wholly there and checked, Beta is not; "Mine" is the user's own. */
+async function launch(saved: object = {}, disk?: Record<string, File[]>) {
+  h.disk = disk ?? { [M + "Alpha"]: [1, 2, 3].map((n) => file(M + "Alpha", `Alpha ${n}`)), "D:\\Mine": [file("D:\\Mine", "Song one"), file("D:\\Mine", "Song two")] };
+  localStorage.setItem("vellum_sound", JSON.stringify({ folders: Object.keys(h.disk), checked: [M + "Alpha"], trackPath: M + "Alpha\\Alpha 1.m4a", ...saved }));
+  vi.resetModules();
+  const react = await import("react-dom/client");
+  ({ useSoundStore: player } = await import("../../store/useSoundStore"));
+  ({ useAlbumStore: albums } = await import("../../store/useAlbumStore"));
+  const { default: SoundWidget } = await import("../SoundWidget");
+  await player.getState().refresh();
+  await albums.getState().load();
+  const { createElement: make } = await import("react");
+  const { act: run } = await import("react");
+  root = react.createRoot(host);
+  run(() => root.render(make(SoundWidget)));
+  await wait();
+}
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
+  Element.prototype.scrollIntoView = () => {};
+  h.calls = []; h.picked = ""; h.end = () => {};
+  host = document.body.appendChild(document.createElement("div"));
+});
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+
+describe("the panel", () => {
+  it("shows the songs of the album that plays under the player", async () => {
+    await launch();
+    expect(find("Alpha 1Someone")!.getAttribute("aria-current")).toBe("true");
+    expect(find("Alpha 3Someone")).toBeDefined();
+    expect(find(/^Song one/)).toBeUndefined();
+  });
+
+  it("a name plays, a box only chooses, a star only makes a favourite", async () => {
+    await launch();
+    await press("Alpha 2Someone");
+    expect(player.getState()).toMatchObject({ playing: true, trackPath: M + "Alpha\\Alpha 2.m4a", skipped: [], checked: [M + "Alpha"] });
+    await press("Include Alpha 3");
+    expect(player.getState()).toMatchObject({ trackPath: M + "Alpha\\Alpha 2.m4a", skipped: [M + "Alpha\\Alpha 3.m4a"] });
+    await press("Favorite Alpha 1");
+    expect(player.getState().starred).toEqual([M + "Alpha\\Alpha 1.m4a"]);
+  });
+
+  it("a tile opens the album and does not check it; its box checks it and opens nothing", async () => {
+    await launch();
+    await press("All albums");
+    await press(/^Mine, /);
+    expect(player.getState().checked).toEqual([M + "Alpha"]);
+    expect(find("Song one")).toBeDefined();
+    await press("All albums");
+    await press("Include Mine");
+    expect(player.getState().checked).toEqual([M + "Alpha", "D:\\Mine"]);
+    expect(tile("Mine")).toBeDefined();
+  });
+
+  it("lists every album once: free ones under Genres, the user's folders under Your music", async () => {
+    // The parent of the free albums, so that Alpha is found twice.
+    await launch({ folders: [M + "Alpha", "C:\\music", "D:\\Mine"] }, { [M + "Alpha"]: [file(M + "Alpha", "Alpha 1")], [M + "Other"]: [file(M + "Other", "x")], "D:\\Mine": [file("D:\\Mine", "y")] });
+    await press("All albums");
+    const group = (name: string) => [...host.querySelectorAll(`[role=group][aria-label="${name}"] [data-open]`)].map((e) => nameOf(e).split(",")[0]);
+    expect([group("Genres"), group("Your music")]).toEqual([["Alpha", "Beta"], ["Other", "Mine"]]);
+    expect(nameOf(tile("Beta"))).toBe("Beta, 4 MB");
+    expect(find("Include Beta")).toBeUndefined();
+    expect(find("Download Beta, 4 MB")).toBeDefined();
+  });
+
+  it("adds a folder of the user, and takes it out after one question without touching the disk", async () => {
+    await launch();
+    h.disk["E:\\More"] = [file("E:\\More", "Third")];
+    h.picked = "E:\\More";
+    await press("All albums");
+    await press("Add folder");
+    await press(/^More, /);
+    await press("Remove from Vellum");
+    expect(player.getState().folders).toContain("E:\\More");
+    await press("Remove");
+    expect(player.getState().folders).not.toContain("E:\\More");
+    expect(find(/^More, /)).toBeUndefined();
+    expect(h.calls.filter((c) => c.startsWith("remove"))).toEqual([]);
+    expect(find("Remove Song one")).toBeUndefined();
+  });
+
+  it("says when removing a folder takes several albums along", async () => {
+    await launch({ folders: ["D:\\Rock"], checked: [], trackPath: null }, { "D:\\Rock\\One": [file("D:\\Rock\\One", "x")], "D:\\Rock\\Two": [file("D:\\Rock\\Two", "y")] });
+    await press("All albums");
+    await press(/^One, /);
+    await press("Remove from Vellum");
+    expect(text()).toContain("Rock, 2 albums");
+  });
+
+  it("a folder that is gone stays under Your music and can be taken out", async () => {
+    await launch({ folders: [M + "Alpha", "F:\\Gone"] }, { [M + "Alpha"]: [file(M + "Alpha", "Alpha 1")] });
+    await press("All albums");
+    expect(nameOf(tile("Gone"))).toBe("Gone, Not found");
+    await press(/^Gone, /);
+    await press("Remove from Vellum");
+    await press("Remove");
+    expect(player.getState().folders).toEqual([M + "Alpha"]);
+  });
+
+  it("removes one song at once, which can then be downloaded on its own", async () => {
+    await launch();
+    await press("Remove Alpha 1");
+    // It played, so the player goes on elsewhere, but the page stays.
+    expect(player.getState().trackPath).toBe(M + "Alpha\\Alpha 2.m4a");
+    expect(find("Download Alpha 1")).toBeDefined();
+    h.calls = [];
+    await press("Remove Alpha 2");
+    expect(h.calls).toEqual(["remove_songs a Alpha 2"]);
+    expect(find("Include Alpha 2")).toBeUndefined();
+    await press("Download Alpha 2");
+    expect(h.calls.pop()).toBe("download_song a Alpha 2");
+    h.end(); await wait();
+    expect(find("Include Alpha 2")).toBeDefined();
+  });
+
+  it("removes an album after one question", async () => {
+    await launch();
+    await press("Remove album");
+    expect(h.calls).toEqual([]);
+    await press("Cancel");
+    await press("Remove album");
+    await press("Remove");
+    expect(h.calls).toEqual(["remove_songs a"]);
+    expect(find("Download 6 MB")).toBeDefined();
+  });
+
+  it("offers what a partly downloaded album misses, one by one or all", async () => {
+    await launch({}, { [M + "Alpha"]: [file(M + "Alpha", "Alpha 1")] });
+    expect(text()).toContain("1 of 3 songs");
+    await press("Download Alpha 3");
+    expect(h.calls).toEqual(["download_song a Alpha 3"]);
+    await press("Cancel");
+    await press("Download the rest, 4 MB");
+    expect(h.calls.pop()).toBe("download_song a Alpha 2");
+  });
+
+  it("shows the download in every view, with Cancel, and an error with Retry until it is dismissed", async () => {
+    await launch();
+    await press("All albums");
+    await press("Download Beta, 4 MB");
+    act(() => h.listener({ payload: { id: "b", title: "Beta 1", done: MB } }));
+    for (const view of ["Songs", "Ambient", "All albums"]) {
+      await press(view);
+      expect([view, find("Downloading Beta")?.getAttribute("aria-valuenow")]).toEqual([view, "25"]);
+    }
+    await press("Cancel download");
+    expect(find("Downloading Beta")).toBeUndefined();
+    await press("Download Beta, 4 MB");
+    h.end("No connection"); await wait();
+    expect(text()).toContain("Beta: No connection");
+    await press("Retry");
+    expect(h.calls.filter((c) => c === "download_song b Beta 1")).toHaveLength(3);
+    h.end("No connection"); await wait();
+    await press("Dismiss");
+    expect([find("Retry"), albums.getState().jobs]).toEqual([undefined, {}]);
+  });
+
+  it("starts on the albums when there is no music", async () => {
+    await launch({ checked: [], trackPath: null }, {});
+    expect(text()).toContain("No music yet");
+    expect(tile("Alpha")).toBeDefined();
+  });
+
+  it("keeps Ambient, Only while focusing, Favorites and Credits within reach", async () => {
+    await launch({ starred: ["D:\\Mine\\Song one.m4a"] });
+    await press("Only while focusing");
+    expect(player.getState().onlyFocus).toBe(true);
+    await press("All albums");
+    await press(/^Favorites, 1 song/);
+    expect(find("Song one")).toBeDefined();
+    await press("All albums");
+    await press("Credits");
+    // Its files may still be on disk, so it is credited as long as it was ever released.
+    expect(text()).toContain("Alpha old");
+    await press("Back");
+    expect(tile("Alpha")).toBeDefined();
+    await press("Ambient");
+    expect(host.querySelector("[role=switch][id^=ambient-chip]")).not.toBeNull();
+  });
+});
+
+describe("the bar", () => {
+  it("is one press away from the panel, and remembered", async () => {
+    await launch();
+    await press("Switch to bar");
+    expect(JSON.parse(localStorage.getItem("vellum_sound")!).form).toBe("bar");
+    expect(nameOf(document.activeElement!)).toBe("Switch to panel");
+    expect(host.querySelector(".drag-header")!.textContent).not.toContain("Sound");
+    await press("Switch to panel");
+    expect(player.getState().form).toBe("panel");
+  });
+
+  it("folds its list out and in, by button and by Escape", async () => {
+    await launch({ form: "bar" });
+    for (const n of ["Previous track", "Play", "Next track", "Shuffle", "Seek", "Music volume"]) expect([n, !!find(n)]).toEqual([n, true]);
+    expect(find("Alpha 2Someone")).toBeUndefined();
+    await press("Songs and albums");
+    expect(player.getState().listOpen).toBe(true);
+    await press("Alpha 2Someone");
+    expect(player.getState().trackPath).toBe(M + "Alpha\\Alpha 2.m4a");
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await wait();
+    expect(player.getState().listOpen).toBe(false);
+    expect(nameOf(document.activeElement!)).toBe("Songs and albums");
+  });
+
+  it("has a chip for Favorites and each checked album, then all albums", async () => {
+    await launch({ form: "bar", checked: [M + "Alpha", "D:\\Mine"] });
+    await press("Songs and albums");
+    const chips = () => [...host.querySelectorAll("[data-chips] button")].map(nameOf);
+    expect(chips()).toEqual(["Favorites", "Alpha", "Mine", "All albums", "Ambient"]);
+    await press("Mine");
+    expect(find("Song one")).toBeDefined();
+    await press("All albums");
+    await press(/^Beta, /);
+    expect(chips()).toContain("Beta");
+  });
+
+  it("shows how far a download is while the list is in", async () => {
+    await launch({ form: "bar" });
+    act(() => albums.getState().download("b")); await wait();
+    act(() => h.listener({ payload: { id: "b", title: "Beta 1", done: 2 * MB } }));
+    expect(find("Songs and albums, 50% downloaded")!.textContent).toContain("50%");
+  });
+});

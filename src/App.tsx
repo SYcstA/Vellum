@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { getCurrentWindow, currentMonitor, primaryMonitor, PhysicalSize } from "@tauri-apps/api/window";
 import { saveWindowState, StateFlags } from "@tauri-apps/plugin-window-state";
 import Logo from "./components/Logo";
@@ -9,11 +9,13 @@ import NotesWidget from "./components/NotesWidget";
 import LogWidget from "./components/LogWidget";
 import FocusWidget from "./components/FocusWidget";
 import SoundWidget from "./components/SoundWidget";
+import SongChoice from "./components/sound/SongChoice";
 import SettingsWidget from "./components/SettingsWidget";
 import WindowControls from "./components/WindowControls";
 import { quitApp } from "./components/QuitModal";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { useAlbumStore } from "./store/useAlbumStore";
 import { useAppStore } from "./store/useAppStore";
 import { placeDashboard, settleDashboard, useWindowBoundaryGuard } from "./utils/window";
 import { tidyLayout, type Rect } from "./utils/layout";
@@ -45,6 +47,8 @@ function App() {
   const isSoundOpen = useAppStore((s) => s.isSoundOpen);
   const isSettingsOpen = useAppStore((s) => s.isSettingsOpen);
   const loading = useAppStore((s) => s.loading);
+  const loaded = useAppStore((s) => s.loaded);
+  const [visible, setVisible] = useState(false);
   const loadData = useAppStore((s) => s.loadData);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const wallpaperPath = useAppStore((s) => s.wallpaperPath);
@@ -139,10 +143,14 @@ function App() {
       try { if (await invoke<boolean>("launched_at_sign_in")) return; } catch { /* not in Tauri */ }
       await appWindow.show();
       await appWindow.setFocus();
+      setVisible(true);
     };
     initApp();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Not when Vellum came up by itself: then nobody has asked for a window yet.
+  useEffect(() => { if (visible && loaded) useAlbumStore.getState().openSongChoice(); }, [visible, loaded]);
 
   const handleBackgroundDrag = async (e: React.MouseEvent) => {
     // Left-button drags only, and only when the bare background is the target
@@ -205,6 +213,7 @@ function App() {
       <div className="z-50">
         <MasterDock />
       </div>
+      <SongChoice />
     </div>
   );
 }
