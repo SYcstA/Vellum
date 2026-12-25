@@ -11,6 +11,8 @@ type DatePickerProps = {
   onChange: (date: string) => void;
   /** Text shown when empty (default "Deadline"). */
   placeholder?: string;
+  /** What the date is for, read aloud with it (default: the placeholder). */
+  label?: string;
   /** Earlier days (YYYY-MM-DD) are greyed out and cannot be picked. */
   minDate?: string;
 };
@@ -20,7 +22,7 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: DatePickerProps) {
+function DatePicker({ value, onChange, placeholder = "Deadline", label = placeholder, minDate }: DatePickerProps) {
   const sheet = useSheet();
   const [open, setOpen] = useState(false);
   const now = value ? new Date(value) : new Date();
@@ -79,8 +81,8 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
     const isToday = dateStr === todayStr;
     const blocked = !!minDate && dateStr < minDate;
     cells.push(
-      <button key={d} onClick={() => handleSelect(d)} disabled={blocked} title={blocked ? "Already passed" : isToday ? "Today" : undefined}
-        className={`h-7 text-xs tabular-nums rounded-lg transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-default ${RING} ${isSel ? "bg-(--main) text-white font-semibold" : `enabled:hover:bg-white/10 ${isToday ? "text-indigo-300 font-semibold" : "text-white/80"}`}`}>
+      <button key={d} aria-pressed={isSel} onClick={() => handleSelect(d)} disabled={blocked} title={blocked ? "Already passed" : isToday ? "Today" : undefined}
+        className={`h-7 text-xs tabular-nums rounded-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default ${RING} ${isSel ? "bg-(--main) text-white font-semibold focus-visible:inset-ring-2 focus-visible:inset-ring-white/60" : `enabled:hover:bg-white/10 ${isToday ? "text-indigo-300 font-semibold" : "text-white/80"}`}`}>
         {d}
       </button>
     );
@@ -88,11 +90,11 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
 
   return (
     <div className="relative" ref={popupRef}>
-      <button ref={btnRef} onClick={() => setOpen(!open)}
+      <button ref={btnRef} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={value || label !== placeholder ? `${label}: ${displayValue}` : undefined}
         className={`w-full h-8 flex items-center gap-1.5 px-2.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-left text-[13px] whitespace-nowrap transition-colors cursor-pointer ${RING} ${value ? "text-white/90" : "text-white/60"}`}
       >
         <CalendarDays size={13} strokeWidth={1.75} className="shrink-0" />
-        {displayValue}
+        <span className="truncate">{displayValue}</span>
       </button>
       {open && createPortal(
         <div

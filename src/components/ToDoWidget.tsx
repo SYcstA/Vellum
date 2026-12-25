@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { motion } from "framer-motion";
 import { useAppStore } from "../store/useAppStore";
 import { localDateStr, useLocalToday } from "../utils/date";
 import { REPEAT_KINDS, repeatKind, repeatLabel, type RepeatKind } from "../utils/repeat";
@@ -14,8 +13,12 @@ import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
 import { startSession } from "../utils/useMiniSync";
 import { Dialog, useSheet } from "./Overlay";
-import { choice, LARGE, MAIN, PLAIN, SMALL, SOFT } from "./ui";
+import { Box, choice, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, PLAIN, QUIET, RING, Select, SMALL, SOFT, TAG } from "./ui";
 import WidgetFrame from "./WidgetFrame";
+
+/** One line high, like the date and the select next to it. */
+const INPUT = `${FIELD} h-8 !py-0 text-ellipsis`;
+const HINT = "text-white/60 bg-white/5";
 
 function ToDoWidget() {
   const tasks = useAppStore((s) => s.tasks);
@@ -35,16 +38,9 @@ function ToDoWidget() {
   const activeCategoryFilter = useAppStore((s) => s.activeCategoryFilter);
   const activeDateFilter = useAppStore((s) => s.activeDateFilter);
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
-  const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const sheet = useSheet();
 
   const todayStr = useLocalToday();
-
-  const isLight = widgetThemeColor === "light";
-  const tw = (light: string, dark: string) => isLight ? light : dark;
-
-  const txtBody = tw("text-gray-900", "text-white/80");
-  const txtMuted = tw("text-gray-400", "text-white/30");
 
   const [draft] = useState(() => useAppStore.getState().taskDraft);
   const [inputTitle, setInputTitle] = useState(draft?.title ?? "");
@@ -88,8 +84,6 @@ function ToDoWidget() {
     setTaskDraft(isToDoOpen ? draftRef.current : null);
   }, []);
 
-  const inputRef = useRef<HTMLInputElement>(null);
-  const parentRef = useRef<HTMLDivElement>(null);
   const tagDatalistId = "todo-tag-suggestions";
 
   const handleTagInput = (value: string) => {
@@ -128,18 +122,12 @@ function ToDoWidget() {
   const changeInputDeadline = (val: string) => { setInputDeadline(val); if (!val) setInputRepeat(""); };
   const changeEditDeadline = (val: string) => { setFullEditDeadline(val); if (!val) setFullEditRepeat(""); };
 
-  const repeatSelect = (value: RepeatKind | "", onChange: (kind: RepeatKind | "") => void) => {
-    const option = tw("bg-white text-gray-900", "bg-zinc-900 text-gray-200");
-    return (
-      <div className={`shrink-0 flex items-center gap-1.5 text-xs pl-3 pr-2 rounded-lg border transition-colors focus-within:ring-1 focus-within:ring-indigo-400/80 ${tw("bg-white/50 border-gray-300 text-gray-700", "bg-white/5 border-white/10 text-white/70")}`}>
-        <Repeat size={13} strokeWidth={1.75} className="shrink-0" aria-hidden />
-        <select value={value} onChange={(e) => onChange(e.target.value as RepeatKind | "")} aria-label="Repeat" title="Repeat" className="bg-transparent py-2 outline-none cursor-pointer">
-          <option value="" className={option}>None</option>
-          {REPEAT_KINDS.map((kind) => <option key={kind} value={kind} className={option}>{repeatLabel(kind)}</option>)}
-        </select>
-      </div>
-    );
-  };
+  const repeatSelect = (value: RepeatKind | "", onChange: (kind: RepeatKind | "") => void) => (
+    <Select icon={Repeat} value={value} onChange={(e) => onChange(e.target.value as RepeatKind | "")} aria-label="Repeat" title="Repeat" className="grow">
+      <option value="">None</option>
+      {REPEAT_KINDS.map((kind) => <option key={kind} value={kind}>{repeatLabel(kind)}</option>)}
+    </Select>
+  );
 
   /* Full edit handlers */
   const openFullEdit = (task: typeof tasks[0]) => {
@@ -199,7 +187,7 @@ function ToDoWidget() {
   const renderTask = (
     task: typeof tasks[0],
     isCompleted: boolean,
-    drag?: { dragRef?: (el: HTMLElement | null) => void; dragProps?: object; handleProps?: object | null; isDragging?: boolean }
+    drag?: { dragRef?: (el: HTMLElement | null) => void; dragProps?: { style?: React.CSSProperties }; handleProps?: object | null; isDragging?: boolean }
   ) => {
     const isEditing = editingTaskId === task.id;
     // Reactive via todayStr. `isCompleted` is the list the row sits in.
@@ -208,18 +196,32 @@ function ToDoWidget() {
     const completedLate = timing === "done-late";
     const linkedNoteCount = noteTaskLinks.filter((l) => l.taskId === task.id).length;
     return (
-      <div key={task.id} ref={drag?.dragRef} {...(drag?.dragProps || {})} className={`group flex items-start gap-2 p-2 rounded-lg transition-colors ${drag?.isDragging ? "bg-zinc-800 shadow-xl ring-1 ring-indigo-400/40" : "bg-white/5 hover:bg-white/10"}`}>
+      <div key={task.id} ref={drag?.dragRef} {...drag?.dragProps} style={{ ...drag?.dragProps?.style, ...(drag?.isDragging && sheet) }}
+        className="group relative flex items-start gap-2.5 px-2 py-1.5 rounded-lg transition-colors hover:bg-white/5">
+        {/* In the margin, so that every checkbox stands under the fields; the checkbox lies on top of it. No <button>: from one the drag library starts no drag. */}
         {drag?.handleProps !== undefined && (
-          <button {...(drag?.handleProps || {})} className="mt-0.5 shrink-0 cursor-grab active:cursor-grabbing text-white/20 hover:text-white/50 opacity-0 group-hover:opacity-100 transition-opacity" title="Drag to reorder"><GripVertical size={13} strokeWidth={1.75} /></button>
+          <span {...drag?.handleProps} aria-label={`Move ${task.text}`} title="Drag to reorder"
+            className={`absolute inset-y-0 -left-1 w-7 pl-px flex justify-start pt-2 rounded-lg cursor-grab active:cursor-grabbing text-white/60 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity ${RING}`}>
+            <GripVertical size={13} strokeWidth={1.75} />
+          </span>
         )}
-        <button onClick={() => handleToggle(task.id, isCompleted)} className={`mt-0.5 w-4 h-4 rounded-full shrink-0 transition-colors flex items-center justify-center ${isCompleted ? "bg-indigo-500/40 border border-indigo-400" : "border-2 border-white/40 hover:border-indigo-400"}`} title={isCompleted ? "Reopen task" : "Mark as completed"}>
-          {isCompleted && <Check size={10} strokeWidth={3} className="text-indigo-200" />}
-        </button>
+        <span className={`relative flex mt-0.5 ${drag?.handleProps ? "[&>.check-box::after]:!left-0" : ""}`}>
+          <Box checked={isCompleted} onChange={() => handleToggle(task.id, isCompleted)} onKeyDown={(e) => { if (e.key === "Enter") handleToggle(task.id, isCompleted); }}
+            aria-label={task.text} title={isCompleted ? "Reopen task" : "Mark as completed"} />
+        </span>
         <div className="flex-1 min-w-0">
+          {/* Beside the first line only: a long title goes on under it. */}
+          <div className="float-right flex h-5 items-center -mr-1 pl-2 transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+            {/* Opens the timer; a session already running is left alone. */}
+            {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={() => { openFocus(); startSession({ id: task.id, title: task.text }); }} />}
+            <IconButton icon={FileText} name={`Link notes to ${task.text}`} title="Link notes" small onClick={() => setLinkNotesTaskId(task.id)} />
+            <IconButton icon={Pencil} name={`Edit ${task.text}`} title="Edit task details" small size={13} onClick={() => openFullEdit(task)} />
+            <IconButton icon={X} name={`Delete ${task.text}`} title="Delete task" small tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ taskId: task.id, taskTitle: task.text })} />
+          </div>
           {isEditing ? (
-            <input type="text" value={editValue} onChange={(e) => setEditValue(e.target.value)} onBlur={handleEditBlur} onKeyDown={handleEditKeyDown} autoFocus className="w-full bg-white/10 border border-indigo-400/60 rounded px-2 py-0.5 text-sm text-white/90 outline-none" placeholder="Edit task" />
+            <input type="text" value={editValue} onChange={(e) => setEditValue(e.target.value)} onBlur={handleEditBlur} onKeyDown={handleEditKeyDown} autoFocus className={`${FIELD} block !w-[calc(100%-104px)] !px-1.5 !py-0.5 -ml-[7px] -my-[3px]`} placeholder="Edit task" />
           ) : (
-            <p className={`text-sm leading-relaxed transition-colors cursor-pointer ${isCompleted ? "text-white/40 line-through hover:text-indigo-300/60" : `${txtBody} hover:text-indigo-300`}`}
+            <p className={`text-[13px] leading-5 break-words cursor-pointer ${isCompleted ? "text-white/60 line-through" : "text-white/90"}`}
               onClick={() => handleTaskClick(task.id)} onDoubleClick={() => handleDoubleClick(task.id, task.text)}
               title="Click for linked notes • Double-click to edit">
               {task.text}
@@ -227,22 +229,19 @@ function ToDoWidget() {
           )}
           <div className="flex items-center gap-1.5 mt-1 flex-wrap">
             {task.tags.map((tag) => (
-              <span key={tag} className="text-[10px] font-medium text-indigo-300 bg-indigo-500/20 px-1.5 py-0.5 rounded">{tag}</span>
+              <span key={tag} className={`${TAG} min-w-0 max-w-full ${isCompleted ? HINT : "text-indigo-300 bg-indigo-500/15"}`}><span className="truncate">{tag}</span></span>
             ))}
             {task.deadlineDate && (
-              <span
-                className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${isOverdue ? "text-red-300 bg-red-500/20 font-medium" : "text-amber-300/70 bg-amber-500/10"}`}
-                title={isOverdue ? "Overdue" : "Deadline"}
-              >
+              <span className={`${TAG} ${isOverdue ? "text-red-300 bg-red-500/15 in-data-[theme=light]:bg-red-500/10" : timing === "due-today" ? "warn bg-amber-500/15" : HINT}`} title={isOverdue ? "Overdue" : "Deadline"}>
                 {task.deadlineDate}{isOverdue ? " · overdue" : ""}
               </span>
             )}
-            {!isCompleted && task.repeat && <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded text-white/50 bg-white/5"><Repeat size={10} strokeWidth={2} /> {repeatLabel(task.repeat)}</span>}
-            {task.completionDate && <span className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded ${completedLate ? "text-orange-300 bg-orange-500/20 font-medium" : "text-emerald-300/70 bg-emerald-500/10"}`} title={completedLate ? "Completed late" : "Completed on time"}><Check size={10} strokeWidth={3} /> {task.completionDate}{completedLate ? " · late" : ""}</span>}
+            {!isCompleted && task.repeat && <span className={`${TAG} ${HINT}`}><Repeat size={10} strokeWidth={2} /> {repeatLabel(task.repeat)}</span>}
+            {task.completionDate && <span className={`${TAG} ${completedLate ? "warn bg-amber-500/15" : "text-emerald-300 bg-emerald-500/15"}`} title={completedLate ? "Completed late" : "Completed on time"}><Check size={11} strokeWidth={2.5} /> {task.completionDate}{completedLate ? " · late" : ""}</span>}
             {linkedNoteCount > 0 && (
               <button
                 onClick={(e) => { e.stopPropagation(); handleTaskClick(task.id); }}
-                className="inline-flex items-center gap-1 text-[10px] text-sky-300 bg-sky-500/15 hover:bg-sky-500/30 px-1.5 py-0.5 rounded transition-colors"
+                className={`${QUIET} h-6 px-1.5 gap-1 rounded-md text-[11px]`}
                 title={`Open linked note${linkedNoteCount > 1 ? "s" : ""} in the Notes widget`}
               >
                 <FileText size={11} strokeWidth={1.75} /> {linkedNoteCount === 1 ? "Note" : `${linkedNoteCount} Notes`}
@@ -250,16 +249,6 @@ function ToDoWidget() {
             )}
           </div>
         </div>
-        {/* Focus button: opens the timer; a session already running is left alone. */}
-        {!isCompleted && (
-          <button onClick={() => { openFocus(); startSession({ id: task.id, title: task.text }); }} className="mt-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-white/40 hover:text-indigo-300 px-1" title="Focus on this task" aria-label="Focus on this task"><Timer size={13} strokeWidth={1.75} /></button>
-        )}
-        {/* Link notes button */}
-        <button onClick={() => setLinkNotesTaskId(task.id)} className="mt-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-white/40 hover:text-sky-400 px-1" title="Link notes"><FileText size={13} strokeWidth={1.75} /></button>
-        {/* Edit (pencil) button */}
-        <button onClick={() => openFullEdit(task)} className="mt-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-white/40 hover:text-sky-400 px-1" title="Edit task details"><Pencil size={13} strokeWidth={1.75} /></button>
-        {/* Delete button */}
-        <button onClick={() => setConfirmDelete({ taskId: task.id, taskTitle: task.text })} className="mt-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-white/30 hover:text-red-500 px-1" title="Delete task"><X size={14} strokeWidth={2} /></button>
       </div>
     );
   };
@@ -268,58 +257,54 @@ function ToDoWidget() {
     <>
       <WidgetFrame name="todo" title="To-Do" minWidth={320} minHeight={280} fallback={{ x: 50, y: 50, width: 420, height: 400 }}
         headerExtra={<button onClick={() => setShowAddForm(!showAddForm)} className={`${SOFT} ${SMALL}`}>{showAddForm ? "Close" : "New"}</button>}>
-          {showAddForm && (
-            <div className="px-3 pt-3 pb-2 space-y-2 border-b border-white/5">
-              <input ref={inputRef} type="text" value={inputTitle} onChange={(e) => setInputTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSave(); }} placeholder="Task title…" autoFocus
-                className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white/90 placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors" />
-              <div className="flex gap-2">
-                <div className="flex-1 relative">
-                  <input type="text" value={inputTag} onChange={(e) => handleTagInput(e.target.value)} list={tagDatalistId} placeholder="Tags (comma-separated, e.g. PKL, Urgent)"
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white/90 placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors" />
-                  <datalist id={tagDatalistId}>{tags.map((t) => (<option key={t} value={t} />))}</datalist>
-                  {tagSuggestions.length > 0 && (
-                    <div className="glass-noise absolute top-full left-0 right-0 mt-1 rounded-xl overflow-hidden p-1 z-10" style={sheet}>
-                      {tagSuggestions.map((t) => (<button key={t} onClick={() => selectTagSuggestion(t)} className={choice()}>{t}</button>))}
-                    </div>
-                  )}
-                </div>
-                <DatePicker value={inputDeadline} onChange={changeInputDeadline} />
-              </div>
-              <div className="space-y-1">
+        {/* With the form open the fixed part can be higher than the window: then everything scrolls. */}
+        <div className={`flex-1 min-h-0 flex flex-col ${showAddForm ? "overflow-y-auto" : ""}`}>
+          <div className="shrink-0 px-4 py-3 space-y-2 border-b border-white/8">
+            {showAddForm && (
+              <div className="pb-2 space-y-2">
+                <input type="text" value={inputTitle} onChange={(e) => setInputTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSave(); }} placeholder="Task title…" autoFocus className={INPUT} />
                 <div className="flex gap-2">
-                  <div className="flex-1 min-w-0">
+                  <div className="flex-1 min-w-0 relative">
+                    <input type="text" value={inputTag} onChange={(e) => handleTagInput(e.target.value)} list={tagDatalistId} placeholder="Tags (comma-separated, e.g. PKL, Urgent)" className={INPUT} />
+                    <datalist id={tagDatalistId}>{tags.map((t) => (<option key={t} value={t} />))}</datalist>
+                    {tagSuggestions.length > 0 && (
+                      <div className="glass-noise absolute top-full left-0 right-0 mt-1 rounded-xl max-h-32 overflow-y-auto p-1 z-10" style={sheet}>
+                        {tagSuggestions.map((t) => (<button key={t} onClick={() => selectTagSuggestion(t)} className={choice()}>{t}</button>))}
+                      </div>
+                    )}
+                  </div>
+                  <DatePicker value={inputDeadline} onChange={changeInputDeadline} />
+                </div>
+                {/* The two part when the window is narrow. */}
+                <div className="flex flex-wrap gap-2">
+                  <div className="grow-[99] basis-48">
                     <DatePicker value={inputReminder} onChange={(val) => { setInputReminder(val); setReminderError(""); }} placeholder="Remind me on… (optional)" minDate={todayStr} />
                   </div>
                   {repeatSelect(inputRepeat, setInputRepeat)}
                 </div>
-                {reminderError && <p className="text-[10px] text-red-400">{reminderError}</p>}
+                {reminderError && <p role="alert" className="text-[11px] text-red-300">{reminderError}</p>}
+                <button onClick={handleSave} disabled={!inputTitle.trim()} className={`${MAIN} ${LARGE} w-full`}>+ Add Task</button>
               </div>
-              <button onClick={handleSave} disabled={!inputTitle.trim()} className="w-full text-xs font-medium text-white bg-indigo-500/40 hover:bg-indigo-500/60 disabled:opacity-30 disabled:cursor-not-allowed transition-colors px-3 py-1.5 rounded-lg">+ Add Task</button>
-            </div>
-          )}
-          <div className="px-3 pt-2.5 pb-2 border-b border-white/5 space-y-2">
+            )}
             <CategoryCombobox />
-            <input type="text" value={taskSearch} onChange={(e) => setTaskSearch(e.target.value)} placeholder="Search tasks…"
-              className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white/90 placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors" />
-          </div>
-          {activeDateFilter && (
-            <div className="px-3 pt-2 pb-2 border-b border-white/5">
-              <div className="flex items-center gap-2 text-[11px] text-sky-300 bg-sky-500/15 rounded-lg px-2.5 py-1.5">
-                <span className="truncate">Showing tasks for <span className="font-mono">{activeDateFilter}</span></span>
-                <button onClick={() => setActiveDateFilter("")} className="ml-auto shrink-0 flex items-center text-sky-300/70 hover:text-sky-100 transition-colors" title="Clear date filter"><X size={13} strokeWidth={2} /></button>
+            <input type="text" value={taskSearch} onChange={(e) => setTaskSearch(e.target.value)} placeholder="Search tasks…" className={INPUT} />
+            {activeDateFilter && (
+              <div className="flex items-center gap-2 text-[11px] font-medium tabular-nums text-indigo-300 bg-indigo-400/15 rounded-lg pl-2.5 pr-1 py-0.5">
+                <span className="flex-1 truncate">Showing tasks for {activeDateFilter}</span>
+                <IconButton icon={X} name="Clear date filter" small tone="text-indigo-300" onClick={() => setActiveDateFilter("")} />
               </div>
-            </div>
-          )}
-          <div ref={parentRef} className="flex-1 overflow-y-auto p-3">
+            )}
+          </div>
+          <div className={`flex-1 ${showAddForm ? "min-h-32" : "min-h-0"} overflow-y-auto [scrollbar-gutter:stable] fade-end pl-2 pt-1.5 pb-4`}>
             {filteredPending.length === 0 && filteredCompleted.length === 0 ? (
-              <p className={`${txtMuted} text-sm text-center pt-4`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks in [${activeCategoryFilter}].` : "No tasks yet. Click '+ New' to add one!"}</p>
+              <p className={`${EMPTY} pl-2 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks in [${activeCategoryFilter}].` : "No tasks yet. Click '+ New' to add one!"}</p>
             ) : (
               <>
                 {/* Pending: drag-reorder when no filter active; otherwise static. */}
                 <DragDropContext onDragEnd={onTasksDragEnd}>
                   <Droppable droppableId="pending-tasks" isDropDisabled={!canReorderTasks}>
                     {(dp) => (
-                      <div ref={dp.innerRef} {...dp.droppableProps} className="space-y-1.5">
+                      <div ref={dp.innerRef} {...dp.droppableProps}>
                         {filteredPending.map((task, idx) => (
                           <Draggable key={task.id} draggableId={task.id} index={idx} isDragDisabled={!canReorderTasks}>
                             {(drag, snapshot) => {
@@ -339,21 +324,18 @@ function ToDoWidget() {
 
                 {/* Completed: collapsible, never draggable. */}
                 {filteredCompleted.length > 0 && (
-                  <div className="mt-1.5">
-                    <button onClick={() => setCompletedExpanded(!completedExpanded)} className="flex items-center gap-2 pt-2 pb-1 w-full text-left transition-colors hover:opacity-80">
-                      <motion.span animate={{ rotate: completedExpanded ? 90 : 0 }} transition={{ duration: 0.15 }} className="text-white/40 inline-flex"><ChevronRight size={13} strokeWidth={2} /></motion.span>
-                      <span className="text-[11px] font-medium text-white/40 uppercase tracking-wider">Completed ({filteredCompleted.length})</span>
+                  <div className="mt-2">
+                    <button onClick={() => setCompletedExpanded(!completedExpanded)} aria-expanded={completedExpanded} className={`${HEADING} w-full min-h-[30px] px-2 flex items-center gap-2.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
+                      <ChevronRight size={16} strokeWidth={1.75} className={`text-white/60 transition-transform duration-150 motion-reduce:transition-none ${completedExpanded ? "rotate-90" : ""}`} />
+                      <span className="tabular-nums">Completed ({filteredCompleted.length})</span>
                     </button>
-                    {completedExpanded && (
-                      <div className="space-y-1.5">
-                        {filteredCompleted.map((task) => renderTask(task, true))}
-                      </div>
-                    )}
+                    {completedExpanded && filteredCompleted.map((task) => renderTask(task, true))}
                   </div>
                 )}
               </>
             )}
           </div>
+        </div>
       </WidgetFrame>
 
       {/* Full edit modal */}
@@ -362,53 +344,24 @@ function ToDoWidget() {
           <button onClick={cancelFullEdit} className={`${PLAIN} ${LARGE}`}>Cancel</button>
           <button onClick={saveFullEdit} disabled={!fullEditTitle.trim()} className={`${MAIN} ${LARGE}`}>Save</button>
         </>}>
-            <div className="space-y-3">
-              <input
-                type="text"
-                value={fullEditTitle}
-                onChange={(e) => setFullEditTitle(e.target.value)}
-                placeholder="Task title…"
-                autoFocus
-                className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white/90 placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors"
-              />
-              <input
-                type="text"
-                value={fullEditCategory}
-                onChange={(e) => setFullEditCategory(e.target.value)}
-                placeholder="Tags (comma-separated)…"
-                list="edit-tag-suggestions"
-                className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white/90 placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors"
-              />
+            <div className="space-y-2">
+              <input type="text" value={fullEditTitle} onChange={(e) => setFullEditTitle(e.target.value)} placeholder="Task title…" autoFocus className={INPUT} />
+              <input type="text" value={fullEditCategory} onChange={(e) => setFullEditCategory(e.target.value)} placeholder="Tags (comma-separated)…" list="edit-tag-suggestions" className={INPUT} />
               <datalist id="edit-tag-suggestions">
                 {tags.map((t) => (<option key={t} value={t} />))}
               </datalist>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-white/50">Deadline:</span>
+              <div className="pt-2 grid grid-cols-[auto_1fr_24px] items-center gap-x-2 gap-y-2 text-[13px] text-white/70">
+                <span>Deadline:</span>
                 <DatePicker value={fullEditDeadline} onChange={changeEditDeadline} />
-                {fullEditDeadline && (
-                  <button
-                    onClick={() => changeEditDeadline("")}
-                    className="flex items-center text-red-400 hover:text-red-300 transition-colors ml-1"
-                    title="Clear deadline"
-                  ><X size={13} strokeWidth={2} /></button>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-white/50">Repeat:</span>
+                {fullEditDeadline ? <IconButton icon={X} name="Clear deadline" small tone="text-white/60 hover:text-red-400" onClick={() => changeEditDeadline("")} /> : <i />}
+                <span>Repeat:</span>
                 {repeatSelect(fullEditRepeat, setFullEditRepeat)}
+                <i />
+                <span>Remind on:</span>
+                <DatePicker value={fullEditReminder} onChange={(val) => { setFullEditReminder(val); setReminderError(""); }} placeholder="None" label="Remind on" minDate={todayStr} />
+                {fullEditReminder ? <IconButton icon={X} name="Clear reminder" small tone="text-white/60 hover:text-red-400" onClick={() => { setFullEditReminder(""); setReminderError(""); }} /> : <i />}
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-white/50">Remind on:</span>
-                <DatePicker value={fullEditReminder} onChange={(val) => { setFullEditReminder(val); setReminderError(""); }} placeholder="None" minDate={todayStr} />
-                {fullEditReminder && (
-                  <button
-                    onClick={() => { setFullEditReminder(""); setReminderError(""); }}
-                    className="flex items-center text-red-400 hover:text-red-300 transition-colors ml-1"
-                    title="Clear reminder"
-                  ><X size={13} strokeWidth={2} /></button>
-                )}
-              </div>
-              {reminderError && <p className="text-[10px] text-red-400">{reminderError}</p>}
+              {reminderError && <p role="alert" className="text-[11px] text-red-300">{reminderError}</p>}
             </div>
         </Dialog>
       )}
@@ -431,23 +384,22 @@ function ToDoWidget() {
         <Dialog title="Link Notes" aside={`${linkedSet.size} linked`} onBackdrop={closeLinkNotes}
           actions={<button onClick={closeLinkNotes} className={`${MAIN} ${LARGE}`}>Done</button>}>
             <div className="shrink-0 flex items-center gap-2 mb-2">
-              <input type="text" value={noteFilter} onChange={(e) => setNoteFilter(e.target.value)} placeholder="Search notes…" autoFocus
-                className="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white/90 placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors" />
+              <input type="text" value={noteFilter} onChange={(e) => setNoteFilter(e.target.value)} placeholder="Search notes…" autoFocus className={INPUT} />
               {filtered.length > 0 && (
-                <button onClick={toggleAll} className="shrink-0 text-[10px] font-medium text-indigo-300 bg-indigo-500/15 hover:bg-indigo-500/35 px-2.5 py-1.5 rounded-lg transition-colors">{allLinked ? "Unlink all" : "Link all"}</button>
+                <button onClick={toggleAll} className={`${QUIET} h-8 text-[11px] px-2.5 rounded-lg`}>{allLinked ? "Unlink all" : "Link all"}</button>
               )}
             </div>
-            <div className="space-y-1.5 min-h-0 max-h-[50vh] overflow-y-auto">
-              {notes.length === 0 && <p className={`${txtMuted} text-xs text-center py-2`}>No notes yet.</p>}
-              {notes.length > 0 && filtered.length === 0 && <p className={`${txtMuted} text-xs text-center py-2`}>No notes match "{noteFilter}".</p>}
+            <div className="min-h-0 max-h-[50vh] overflow-y-auto -mx-1 px-1">
+              {notes.length === 0 && <p className={EMPTY}>No notes yet.</p>}
+              {notes.length > 0 && filtered.length === 0 && <p className={EMPTY}>No notes match "{noteFilter}".</p>}
               {filtered.map((note) => {
                 const linked = linkedSet.has(note.id);
+                const toggle = () => linked ? unlinkNote(note.id, linkNotesTaskId) : linkNote(note.id, linkNotesTaskId);
                 return (
-                  <button key={note.id} onClick={() => linked ? unlinkNote(note.id, linkNotesTaskId) : linkNote(note.id, linkNotesTaskId)}
-                    className={`w-full flex items-center gap-2 text-left text-xs px-3 py-2 rounded-lg transition-colors ${linked ? "bg-indigo-500/30 text-indigo-200 border border-indigo-400/40" : "bg-white/5 text-white/70 border border-white/10 hover:bg-white/10"}`}>
-                    <span className={`w-4 h-4 rounded shrink-0 flex items-center justify-center ${linked ? "bg-indigo-500/50" : "border border-white/30"}`}>{linked && <Check size={10} strokeWidth={3} className="text-white" />}</span>
-                    <span className="flex-1 truncate">{note.title}</span>
-                  </button>
+                  <label key={note.id} className={choice()}>
+                    <Box look="strong" checked={linked} onChange={toggle} onKeyDown={(e) => { if (e.key === "Enter") toggle(); }} />
+                    <span className="flex-1 truncate" title={note.title}>{note.title}</span>
+                  </label>
                 );
               })}
             </div>
@@ -463,13 +415,12 @@ function ToDoWidget() {
         return (
         <Dialog title="Open Linked Note" onBackdrop={() => setViewNotesTaskId(null)}
           actions={<button onClick={() => setViewNotesTaskId(null)} className={`${PLAIN} ${LARGE}`}>Cancel</button>}>
-            <div className="space-y-1.5 min-h-0 max-h-[50vh] overflow-y-auto">
+            <div className="min-h-0 max-h-[50vh] overflow-y-auto -mx-1 px-1">
               {linkedNotes.map((note) => (
-                <button key={note.id} onClick={() => open(note.id)}
-                  className="w-full flex items-center gap-2 text-left text-xs px-3 py-2 rounded-lg bg-white/5 text-white/70 border border-white/10 hover:bg-sky-500/20 hover:text-sky-200 hover:border-sky-400/40 transition-colors">
-                  <FileText size={12} strokeWidth={1.75} className="shrink-0 text-sky-300" />
-                  <span className="flex-1 truncate">{note.title}</span>
-                  <ChevronRight size={13} strokeWidth={2} className="shrink-0 opacity-50" />
+                <button key={note.id} onClick={() => open(note.id)} className={choice()}>
+                  <FileText size={14} strokeWidth={1.75} className="shrink-0 text-white/60" />
+                  <span className="flex-1 truncate" title={note.title}>{note.title}</span>
+                  <ChevronRight size={13} strokeWidth={2} className="shrink-0 text-white/60" />
                 </button>
               ))}
             </div>

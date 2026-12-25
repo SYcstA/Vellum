@@ -3,8 +3,9 @@ import { useAppStore } from "../store/useAppStore";
 import { fetchTaskTitlesByDate } from "../store/db";
 import { useLocalToday } from "../utils/date";
 import { lateCompletionDates } from "../utils/taskTiming";
-import { ChevronLeft, ChevronRight, Check, X, Clock } from "lucide-react";
+import { ChevronLeft, ChevronRight, Check, X, Clock, type LucideIcon } from "lucide-react";
 import { useSheet } from "./Overlay";
+import { IconButton, RING, Select } from "./ui";
 import WidgetFrame from "./WidgetFrame";
 
 const MONTHS = [
@@ -14,16 +15,32 @@ const MONTHS = [
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+/* The marks of a day, the same in the legend. */
+const Done = ({ late }: { late?: boolean }) => (
+  <span className="relative inline-flex">
+    <Check size={12} strokeWidth={2.5} className="text-emerald-300" />
+    {late && <span className="absolute -top-px -right-1 w-[5px] h-[5px] rounded-full bg-current text-amber-300" />}
+  </span>
+);
+const DUE = "w-1.5 h-1.5 rounded-full bg-current text-amber-300";
+const OVERDUE = "w-1.5 h-1.5 rounded-[1px] rotate-45 bg-current text-red-400 in-data-[theme=light]:text-red-700";
+
+function PopupGroup({ name, icon: Icon, tone, items }: { name: string; icon: LucideIcon; tone: string; items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <h3 className={`flex items-center gap-1.5 text-[11px] font-medium ${tone}`}><Icon size={12} strokeWidth={2.5} /> {name}</h3>
+      <ul className="mt-0.5 pl-[18px] text-xs text-white/80">{items.map((t, i) => <li key={i}>{t}</li>)}</ul>
+    </div>
+  );
+}
+
 function CalendarWidget() {
   const tasks = useAppStore((s) => s.tasks);
   const activeDateFilter = useAppStore((s) => s.activeDateFilter);
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
   const today = useLocalToday();
-  const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const sheet = useSheet();
-  const isLight = widgetThemeColor === "light";
-  const textPrimary = isLight ? "text-gray-900" : "text-white/90";
-
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
@@ -104,34 +121,30 @@ function CalendarWidget() {
     const isToday = day === now.getDate() && month === now.getMonth() && year === now.getFullYear();
     const isSelected = dateStr === activeDateFilter;
 
+    const marks = [hasCompletion && (hasLate ? "Completed (a task was finished late)" : "Completed"), hasOverdue && "Overdue", hasDeadline && "Deadline"].filter(Boolean);
+
     cells.push(
-      <div
+      <button
         key={day}
         onClick={() => handleDateClick(day)}
-        className={`flex flex-col items-center justify-start pt-1.5 rounded-lg transition-colors min-h-11 cursor-pointer ${
-          isSelected
-            ? "bg-sky-500/25 ring-1 ring-sky-400/60"
-            : isToday
-            ? "bg-indigo-500/20 ring-1 ring-indigo-400/40"
-            : "hover:bg-white/5"
-        }`}
+        aria-label={[`${day} ${MONTHS[month]} ${year}`, ...marks].join(", ")}
+        aria-pressed={isSelected}
+        aria-current={isToday ? "date" : undefined}
+        title={marks.join(", ") || undefined}
+        className={`min-h-8 flex flex-col items-center justify-center rounded-lg transition-colors cursor-pointer ${RING} ${
+          isToday ? "bg-indigo-400/20 hover:bg-indigo-400/30" : isSelected ? "bg-white/10" : "hover:bg-white/10"
+        } ${isSelected ? "inset-ring inset-ring-indigo-400" : ""}`}
       >
-        <span className={`text-xs font-mono ${isToday ? "text-indigo-200 font-semibold" : "text-white/60"}`}>
+        <span className={`text-xs leading-4 tabular-nums ${isToday ? "text-indigo-200 font-semibold" : isSelected ? "text-white/90 font-semibold" : "text-white/80"}`}>
           {day}
         </span>
-        {(hasCompletion || hasOverdue || hasDeadline) && (
-          <div className="flex items-center justify-center gap-1 mt-0.5 leading-none px-1">
-            {hasCompletion && (
-              <span className="relative inline-flex" title={hasLate ? "Completed (a task was finished late)" : "Completed"}>
-                <Check size={11} strokeWidth={3} className="text-emerald-400" aria-label="Task completed" />
-                {hasLate && <span className="absolute -top-0.5 -right-1 w-1 h-1 rounded-full bg-orange-400" />}
-              </span>
-            )}
-            {hasOverdue && <span className="w-1.5 h-1.5 rounded-full bg-red-500" title="Overdue" />}
-            {hasDeadline && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" title="Deadline" />}
-          </div>
-        )}
-      </div>
+        {/* Always there, so that the numbers stand in one line. */}
+        <span className="h-3 flex items-center justify-center gap-1">
+          {hasCompletion && <Done late={hasLate} />}
+          {hasOverdue && <span className={OVERDUE} />}
+          {hasDeadline && <span className={DUE} />}
+        </span>
+      </button>
     );
   }
 
@@ -142,106 +155,52 @@ function CalendarWidget() {
     <WidgetFrame name="calendar" title="Calendar" minWidth={300} minHeight={340} fallback={{ x: 500, y: 50, width: 360, height: 390 }}>
 
         {/* Month nav — arrows + instant jump-to selectors */}
-        <div className="flex items-center justify-between px-3 pt-3 pb-1">
-          <button onClick={prevMonth} title="Previous month" className="flex items-center justify-center w-6 h-6 rounded-md text-white/40 hover:text-white hover:bg-white/10 transition-colors">
-            <ChevronLeft size={15} strokeWidth={2} />
-          </button>
+        <div className="shrink-0 flex items-center justify-between px-3 pt-2 pb-1">
+          <IconButton icon={ChevronLeft} name="Previous month" onClick={prevMonth} />
           <div className="flex items-center gap-1">
-            <select
-              value={month}
-              onChange={(e) => setMonth(Number(e.target.value))}
-              title="Jump to month"
-              className={`text-xs font-semibold tracking-tight bg-transparent outline-none cursor-pointer rounded-md px-1 py-0.5 hover:bg-white/10 transition-colors ${textPrimary}`}
-            >
-              {MONTHS.map((m, i) => (
-                <option key={m} value={i} className="text-gray-900">{m}</option>
-              ))}
-            </select>
-            <select
-              value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
-              title="Jump to year"
-              className={`text-xs font-mono bg-transparent outline-none cursor-pointer rounded-md px-1 py-0.5 hover:bg-white/10 transition-colors ${textPrimary}`}
-            >
-              {yearOptions.map((y) => (
-                <option key={y} value={y} className="text-gray-900">{y}</option>
-              ))}
-            </select>
+            <Select look="bare" value={month} onChange={(e) => setMonth(Number(e.target.value))} title="Jump to month" aria-label="Month" className="!text-[13px]">
+              {MONTHS.map((m, i) => <option key={m} value={i}>{m}</option>)}
+            </Select>
+            <Select look="bare" value={year} onChange={(e) => setYear(Number(e.target.value))} title="Jump to year" aria-label="Year" className="!text-[13px] tabular-nums">
+              {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
+            </Select>
           </div>
-          <button onClick={nextMonth} title="Next month" className="flex items-center justify-center w-6 h-6 rounded-md text-white/40 hover:text-white hover:bg-white/10 transition-colors">
-            <ChevronRight size={15} strokeWidth={2} />
-          </button>
+          <IconButton icon={ChevronRight} name="Next month" onClick={nextMonth} />
         </div>
 
-        {/* Calendar grid */}
-        <div className="flex-1 px-3 pb-2 pt-1">
-          <div className="grid grid-cols-7 mb-1">
+        {/* Calendar grid: the weeks share the height, up to six of them. */}
+        <div className="flex-1 min-h-0 px-3 flex flex-col">
+          <div className="shrink-0 grid grid-cols-7 gap-0.5">
             {DAYS.map((d) => (
-              <div key={d} className="text-center text-[10px] font-medium text-white/30 uppercase tracking-wider py-1">{d}</div>
+              <div key={d} className="text-center text-[11px] text-white/60 py-0.5">{d}</div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-0.5">{cells}</div>
+          <div className="flex-1 min-h-0 grid grid-cols-7 auto-rows-fr gap-0.5">{cells}</div>
         </div>
 
         {/* Legend */}
-        <div className="flex items-center justify-center gap-3 px-3 pb-2">
-          <div className="flex items-center gap-1.5">
-            <Check size={11} strokeWidth={3} className="text-emerald-400" />
-            <span className="text-[10px] text-white/40">Completed</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-orange-400" />
-            <span className="text-[10px] text-white/40">Finished late</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-amber-400" />
-            <span className="text-[10px] text-white/40">Deadline</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-red-500" />
-            <span className="text-[10px] text-white/40">Overdue</span>
-          </div>
+        <div className="shrink-0 w-full max-w-[340px] mx-auto px-3.5 pt-1.5 pb-2.5 flex items-center justify-between text-[11px] text-white/60">
+          <span className="flex items-center gap-1"><Done />Completed</span>
+          <span className="flex items-center gap-1.5"><Done late />Finished late</span>
+          <span className="flex items-center gap-1"><span className={DUE} />Deadline</span>
+          <span className="flex items-center gap-1"><span className={OVERDUE} />Overdue</span>
         </div>
 
         {/* Date click popover */}
         {popup && (
-          <div
-            ref={popupRef}
-            className="glass-noise absolute z-[100] rounded-xl p-3 inset-x-2 bottom-12 max-h-[calc(100%-3.5rem)] flex flex-col break-words"
-            style={sheet}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-mono font-semibold text-white/80">{popup.date}</span>
-              <button onClick={() => setPopup(null)} title="Close" className="text-white/40 hover:text-white/80 flex items-center"><X size={13} strokeWidth={2} /></button>
+          <div ref={popupRef} role="dialog" aria-label={popup.date} style={sheet}
+            className="glass-noise absolute z-[100] rounded-xl p-3 pr-2 inset-x-2 bottom-10 max-h-[calc(100%-3.5rem)] flex flex-col break-words">
+            <div className="shrink-0 flex items-center justify-between mb-1">
+              <span className="text-[13px] font-semibold tabular-nums text-white/90">{popup.date}</span>
+              <IconButton icon={X} name="Close" small onClick={() => setPopup(null)} />
             </div>
-            <div className="min-h-0 overflow-y-auto">
+            <div className="min-h-0 overflow-y-auto space-y-2.5">
               {popup.completions.length === 0 && popup.lates.length === 0 && popup.deadlines.length === 0 && (
-                <p className="text-white/30 text-xs">No task activity on this date.</p>
+                <p className="text-white/60 text-xs">No task activity on this date.</p>
               )}
-              {popup.completions.length > 0 && (
-                <div className="mb-2">
-                  <p className="flex items-center gap-1 text-[10px] font-semibold text-emerald-300 uppercase tracking-wider mb-1"><Check size={11} strokeWidth={3} /> Completed</p>
-                  {popup.completions.map((t, i) => (
-                    <p key={i} className="text-xs text-white/70 ml-2">• {t}</p>
-                  ))}
-                </div>
-              )}
-              {popup.lates.length > 0 && (
-                <div className="mb-2">
-                  <p className="flex items-center gap-1 text-[10px] font-semibold text-orange-300 uppercase tracking-wider mb-1"><Check size={11} strokeWidth={3} /> Completed late</p>
-                  {popup.lates.map((t, i) => (
-                    <p key={i} className="text-xs text-white/70 ml-2">• {t}</p>
-                  ))}
-                </div>
-              )}
-              {popup.deadlines.length > 0 && (
-                <div>
-                  <p className="flex items-center gap-1 text-[10px] font-semibold text-amber-300 uppercase tracking-wider mb-1"><Clock size={11} strokeWidth={2} /> Deadlines</p>
-                  {popup.deadlines.map((t, i) => (
-                    <p key={i} className="text-xs text-white/70 ml-2">• {t}</p>
-                  ))}
-                </div>
-              )}
+              <PopupGroup name="Completed" icon={Check} tone="text-emerald-300" items={popup.completions} />
+              <PopupGroup name="Completed late" icon={Check} tone="warn" items={popup.lates} />
+              <PopupGroup name="Deadlines" icon={Clock} tone="warn" items={popup.deadlines} />
             </div>
           </div>
         )}

@@ -37,6 +37,24 @@ it("closes a dialog about a task whose ID went to another one", () => {
   expect(document.body.textContent).not.toContain("Old task");
 });
 
+it("finishes a task with the mouse and with Enter", () => {
+  const done: unknown[][] = [];
+  act(() => useAppStore.setState({ toggleTask: async (...a: unknown[]) => { done.push(a); } } as never));
+  const box = q<HTMLInputElement>("input[aria-label='Old task']");
+  expect(box.checked).toBe(false);
+  act(() => box.click());
+  press(box, "Enter");
+  expect(done).toEqual([[1, false], [1, false]]);
+});
+
+it("moves tasks by a handle the drag library accepts", () => {
+  act(() => useAppStore.setState({ tasks: [task("Old task"), { ...task("Second"), id: "t2" }] }));
+  // From a <button> or a field it starts no drag, neither by mouse nor by keyboard.
+  const handle = q("[title='Drag to reorder']");
+  expect(handle.closest("button, input")).toBeNull();
+  expect(handle.tabIndex).toBe(0);
+});
+
 describe("a half-typed new task", () => {
   const title = () => q<HTMLInputElement>("[placeholder='Task title…']");
   const type = (el: HTMLInputElement, value: string) => act(() => {

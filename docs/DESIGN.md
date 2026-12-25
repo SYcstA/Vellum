@@ -96,7 +96,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Heading of a group.** `HEADING`, as an `h3`. Something that belongs to the whole group stands on the right in the same line: its value, or its one or two `SMALL` buttons. In a window full of settings that line is often the whole group.
 
-**Rows.** Checkbox or icon, then text (one line 13 or 12 px, second line 11 px at 60%), then what can be done, 24 px each. The current one `bg-white/10` and `text-indigo-200`, 500; hover `bg-white/5`; `rounded-lg`, 8 px beyond the text on both sides (`-mx-2 px-2`). No background of their own at rest. Actions show on hover and on `focus-within`, and always where there is no hover: `opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100`. What tells something (a star, a link count) is always there. A finished or left-out row goes to 60%.
+**Rows.** Checkbox or icon, then text (one line 13 or 12 px, second line 11 px at 60%), then what can be done, 24 px each. The current one `bg-white/10` and `text-indigo-200`, 500; hover `bg-white/5`; `rounded-lg`, 8 px beyond the text on both sides (`-mx-2 px-2`). No background of their own at rest. Actions show on hover and on `focus-within`, and always where there is no hover: `opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100`. What tells something (a star, a link count) is always there. A finished or left-out row goes to 60%. A drag handle stands in the margin left of the row and is a `span`: the drag library starts nothing from a `button`.
 
 **Log.** One quiet heading per day, then the text with its time on the right and the kind below it. Only done (emerald) and deleted (red) have a colour.
 

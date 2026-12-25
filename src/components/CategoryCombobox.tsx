@@ -187,9 +187,9 @@ function CategoryCombobox() {
                       onClick={(e) => e.stopPropagation()}
                     />
                   ) : (
-                    <span className="flex-1 truncate">{tag}</span>
+                    <button className={`flex-1 min-w-0 min-h-[30px] -ml-2 pl-2 truncate text-left rounded-lg cursor-pointer ${RING} focus-visible:ring-inset`}>{tag}</button>
                   )}
-                  <div className="flex -mr-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                  <div className="flex -mr-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
                     <IconButton icon={Pencil} name={`Rename ${tag}`} title="Rename category" small size={12} onClick={(e) => handleStartRename(e, tag)} />
                     <IconButton icon={X} name={`Delete ${tag}`} title="Delete category" small size={13} tone="text-white/60 hover:text-red-400" onClick={(e) => handleDeleteClick(e, tag)} />
                   </div>
