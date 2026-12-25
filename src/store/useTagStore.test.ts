@@ -6,14 +6,16 @@ const h = vi.hoisted(() => ({
   tags: {} as Record<string, Tags>,
   pictures: {} as Record<string, string>, covers: {} as Record<string, string>, images: {} as Record<string, string>,
   perTurn: 500, asked: [] as string[][], opened: [] as string[], slow: null as Promise<void> | null, name: vi.fn(),
+  /** Files that can not be read now. */
+  locked: [] as string[],
 }));
 const bytes = (s = "") => new TextEncoder().encode(s).buffer;
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (cmd: string, a: any) => {
     if (cmd === "album_folder") return `C:\\free\\${a.id}`;
     if (cmd === "list_audio") return h.albums;
-    if (cmd === "song_tags") { h.asked.push(a.paths); return a.paths.slice(0, h.perTurn).map((p: string) => h.tags[p] ?? null); }
-    if (cmd === "song_picture") { h.opened.push(a.path); await h.slow; return bytes(h.pictures[a.path]); }
+    if (cmd === "song_tags") { h.asked.push(a.paths); return a.paths.slice(0, h.perTurn).map((p: string) => (h.locked.includes(p) ? null : h.tags[p] ?? { title: null, artist: null, picture: false })); }
+    if (cmd === "song_picture") { h.opened.push(a.path); await h.slow; if (h.locked.includes(a.path)) throw "This song can't be read now"; return bytes(h.pictures[a.path]); }
     if (cmd === "album_cover") return bytes(h.covers[a.album]);
     if (cmd === "image_file") { if (!h.images[a.path]) throw "Use a JPEG, PNG or WebP image"; return bytes(h.images[a.path]); }
     if (cmd === "set_album_cover") { if (a.picture) h.covers[a.album] = String.fromCharCode(...a.picture); else delete h.covers[a.album]; }
@@ -50,7 +52,7 @@ async function launch() {
 }
 beforeEach(() => {
   localStorage.clear();
-  Object.assign(h, { albums: [album("One", "a", "b", "c"), album("Two", "x")], tags: {}, pictures: {}, covers: {}, images: {}, perTurn: 500, asked: [], opened: [], slow: null });
+  Object.assign(h, { albums: [album("One", "a", "b", "c"), album("Two", "x")], tags: {}, pictures: {}, covers: {}, images: {}, perTurn: 500, asked: [], opened: [], slow: null, locked: [] });
   h.name.mockClear();
   shown = new Map();
   let n = 0;
@@ -88,6 +90,29 @@ describe("reading", () => {
     player.setState({ albums: [...h.albums, album("Three", "z")] });
     await store.getState().read();
     expect(h.asked[1]).toEqual(["a", "b", "c"].map((s) => `${M}One\\${s}.mp3`).concat(`${M}Three\\z.mp3`));
+  });
+
+  it("asks once more at the next read for what could not be read, or when that song plays", async () => {
+    const [a, b] = ["a", "b"].map((s) => `${M}One\\${s}.mp3`);
+    h.locked = [a, b];
+    await launch();
+    await store.getState().read();
+    expect(h.asked).toHaveLength(1);
+    expect(Object.keys(store.getState().songs)).toEqual([`${M}One\\c.mp3`, `${M}Two\\x.mp3`]);
+    await store.getState().read();
+    expect(h.asked.slice(1)).toEqual([[a, b]]);
+    h.tags = { [a]: has("A"), [b]: has("B") };
+    h.locked = [b];
+    player.setState({ trackPath: a, length: 5 });
+    await vi.waitFor(() => expect(store.getState().songs[a]?.title).toBe("A"));
+    h.locked = [];
+    h.asked = [];
+    player.setState({ trackPath: `${M}One\\c.mp3` });
+    player.setState({ position: 1 });
+    expect(h.asked).toEqual([]);
+    await store.getState().read();
+    expect(h.asked).toEqual([[b]]);
+    expect(store.getState().songs[b].title).toBe("B");
   });
 
   it("stops when nothing comes back", async () => {
@@ -134,6 +159,23 @@ describe("pictures", () => {
     await store.getState().read();
     await store.getState().showAlbum(`${M}One`);
     expect(cover("One")).toEqual(["sea", false]);
+  });
+
+  it("a picture that could not be read is tried again the next time, one that is broken is not", async () => {
+    h.tags = { [a]: has(null, true), [`${M}Two\\x.mp3`]: has(null, true) };
+    h.pictures = { [a]: "sea", [`${M}Two\\x.mp3`]: "damaged" };
+    await read();
+    h.locked = [a];
+    const show = () => Promise.all([store.getState().showAlbum(`${M}One`), store.getState().showAlbum(`${M}Two`), store.getState().showSong(a)]);
+    await show();
+    expect([cover("One"), cover("Two"), store.getState().player.url]).toEqual([[undefined, false], [undefined, false], undefined]);
+    h.locked = [];
+    h.opened = [];
+    await show();
+    expect([cover("One"), picture(store.getState().player.url)]).toEqual([["sea", false], "sea"]);
+    expect(h.opened).toEqual([a, a]);
+    await show();
+    expect(h.opened).toHaveLength(2);
   });
 
   it("a chosen image wins, stays after a restart, and Reset brings the other back", async () => {

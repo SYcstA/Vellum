@@ -11,11 +11,11 @@ type Known = { title: string | null; artist: string | null; picture: boolean; of
 interface TagStore {
   /** By path: what stands in the user's own songs, as far as it is read. */
   songs: Record<string, Known>;
-  /** By path: the user's own albums, as far as one was shown. `from`: see firstPicture. */
-  albums: Record<string, { url?: string; chosen: boolean; from: string }>;
+  /** By path: the user's own albums, as far as one was shown. `from`: see firstPicture; undefined if that could not be read now. */
+  albums: Record<string, { url?: string; chosen: boolean; from?: string }>;
   /** The picture in the song that plays. */
-  player: { url?: string; from: string };
-  /** Reads the tags of the user's own songs that are new or have changed. */
+  player: { url?: string; from?: string };
+  /** Reads the tags of the user's own songs that are new, have changed, or could not be read the last time. */
   read: () => Promise<void>;
   /** These two bring the pictures in line with the tags; call them again when those change. */
   showAlbum: (album: string) => Promise<void>;
@@ -38,16 +38,21 @@ export const firstPicture = (paths: (string | undefined)[], songs: TagStore["son
 };
 
 const inSong = (path: string) => invoke<ArrayBuffer>("song_picture", { path });
-/** Undefined if there is no picture that works. */
-async function urlOf(paths: string[]): Promise<string | undefined> {
+/** The first picture that works, with its `from`. Without one, `from` stays undefined if a song could not be read now. */
+async function pictureOf(paths: string[], from: string): Promise<{ url?: string; from?: string }> {
+  let unread = false;
   for (const path of paths) {
-    const small = await inSong(path).then((b) => (b.byteLength ? smallCopy(b) : undefined)).catch(() => undefined);
-    if (small) return URL.createObjectURL(small);
+    const bytes = await inSong(path).catch(() => { unread = true; });
+    const small = bytes?.byteLength ? await smallCopy(bytes).catch(() => undefined) : undefined;
+    if (small) return { url: URL.createObjectURL(small), from };
   }
+  return { from: unread ? undefined : from };
 }
 
 export const useTagStore = shared("useTagStore", () => create<TagStore>()((set, get) => {
   let reading = false;
+  /** Songs that could not be read; left alone until the next `read`, or until they play. */
+  const failed = new Set<string>();
   /** Albums come one after another: a picture takes memory while it is made small. */
   let line: Promise<unknown> = Promise.resolve();
   const inLine = (job: () => Promise<void>) => {
@@ -63,7 +68,7 @@ export const useTagStore = shared("useTagStore", () => create<TagStore>()((set, 
     const free = Object.values(useAlbumStore.getState().paths);
     const plays = albums.find((a) => a.tracks.some((t) => t.path === trackPath));
     return albums.filter((a) => !free.includes(a.path)).sort((a, b) => Number(b === plays) - Number(a === plays))
-      .flatMap((a) => a.tracks).filter((t) => get().songs[t.path]?.of !== version(t));
+      .flatMap((a) => a.tracks).filter((t) => !failed.has(t.path) && get().songs[t.path]?.of !== version(t));
   };
   const put = (album: string, next: TagStore["albums"][string]) => {
     const before = get().albums[album]?.url;
@@ -73,7 +78,7 @@ export const useTagStore = shared("useTagStore", () => create<TagStore>()((set, 
   const fromSongs = async (album: string) => {
     const paths = useSoundStore.getState().albums.find((a) => a.path === album)?.tracks.map((t) => t.path) ?? [];
     const { songs } = get();
-    put(album, { from: firstPicture(paths, songs), chosen: false, url: await urlOf(paths.filter((p) => songs[p]?.picture).slice(0, TRIES)) });
+    put(album, { chosen: false, ...await pictureOf(paths.filter((p) => songs[p]?.picture).slice(0, TRIES), firstPicture(paths, songs)) });
   };
 
   /** For the media controls of Windows, which got the file's name first. */
@@ -81,27 +86,38 @@ export const useTagStore = shared("useTagStore", () => create<TagStore>()((set, 
     const song = get().songs[useSoundStore.getState().trackPath ?? ""];
     if (song?.title) engine.music.name(song.title, song.artist ?? "");
   };
-  useSoundStore.subscribe((s, before) => { if (s.length !== before.length) tell(); });
+  const readNew = async () => {
+    if (reading) return; // the one under way sees the new songs too
+    reading = true;
+    try {
+      for (let next = unread(); next.length > 0; next = unread()) {
+        const asked = next.slice(0, PER_CALL);
+        const found = await invoke<(Omit<Known, "of"> | null)[]>("song_tags", { paths: asked.map((t) => t.path) });
+        if (!found?.length) break;
+        const songs = { ...get().songs };
+        found.forEach((tags, i) => {
+          if (tags) songs[asked[i].path] = { ...tags, of: version(asked[i]) };
+          else failed.add(asked[i].path);
+        });
+        set({ songs });
+        tell();
+      }
+    } catch (err) {
+      console.error("Reading the songs' tags failed:", err);
+    }
+    reading = false;
+  };
+  useSoundStore.subscribe((s, before) => {
+    if (s.length === before.length && s.trackPath === before.trackPath) return;
+    if (s.length !== before.length) tell();
+    // Playing brings an online-only song to this disk, at the latest when it is over.
+    const again = [s.trackPath, before.trackPath].filter((p) => p !== null && failed.delete(p));
+    if (again.length > 0) void readNew();
+  });
 
   return {
     songs: {}, albums: {}, player: { from: "" },
-    read: async () => {
-      if (reading) return; // the one under way sees the new songs too
-      reading = true;
-      try {
-        for (let next = unread(); next.length > 0; next = unread()) {
-          const asked = next.slice(0, PER_CALL);
-          const found = await invoke<(Omit<Known, "of"> | null)[]>("song_tags", { paths: asked.map((t) => t.path) });
-          if (!found?.length) break;
-          const none = { title: null, artist: null, picture: false };
-          set({ songs: { ...get().songs, ...Object.fromEntries(found.map((tags, i) => [asked[i].path, { ...(tags ?? none), of: version(asked[i]) }])) } });
-          tell();
-        }
-      } catch (err) {
-        console.error("Reading the songs' tags failed:", err);
-      }
-      reading = false;
-    },
+    read: () => { failed.clear(); return readNew(); },
     showAlbum: (album) => inLine(async () => {
       const now = get().albums[album];
       const tracks = useSoundStore.getState().albums.find((a) => a.path === album)?.tracks ?? [];
@@ -114,10 +130,10 @@ export const useTagStore = shared("useTagStore", () => create<TagStore>()((set, 
       wanted = firstPicture([path ?? undefined], get().songs);
       if (get().player.from === wanted) return;
       const from = wanted;
-      const url = from && path !== null ? await urlOf([path]) : undefined;
-      if (wanted !== from) { if (url) URL.revokeObjectURL(url); return; }
+      const player = from && path !== null ? await pictureOf([path], from) : { from };
+      if (wanted !== from) { if (player.url) URL.revokeObjectURL(player.url); return; }
       const before = get().player.url;
-      set({ player: { url, from } });
+      set({ player });
       if (before) URL.revokeObjectURL(before);
     },
     choose: (album, file) => inLine(async () => {
