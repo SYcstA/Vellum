@@ -61,7 +61,7 @@ function AlbumGrid({ lib, onOpen, onCredits }: { lib: Library; onOpen: (id: stri
         {extra}
       </div>
       {entries.length > 0 && (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-x-2.5 gap-y-2">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-x-2.5 gap-y-2">
           {entries.map((e) => <Tile key={e.id} entry={e} lib={lib} onOpen={() => onOpen(e.id)} />)}
         </ul>
       )}

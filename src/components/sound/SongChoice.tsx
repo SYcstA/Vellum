@@ -57,7 +57,7 @@ function Screen() {
         <h2 className="flex-1 min-w-0 truncate text-[15px] font-semibold text-white/90">{album ? album.name : "Choose your music"}</h2>
         {album && <span className="shrink-0 text-xs text-white/60">{chosen(album).length} of {count(album.tracks.length)}</span>}
       </div>
-      <ul key={album?.id} className={`flex-1 min-h-0 overflow-y-auto px-3 pb-2 grid content-start ${album ? "" : "gap-y-0.5 sm:grid-cols-2 gap-x-2"}`}>
+      <ul key={album?.id} className={`flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] pl-3 pr-1 pb-2 grid content-start ${album ? "" : "gap-y-0.5 sm:grid-cols-2 gap-x-2"}`}>
         {album ? album.tracks.map((t) => (
           <li key={t.title}>
             <label className={`${row} px-2 py-1.5 cursor-pointer`}>

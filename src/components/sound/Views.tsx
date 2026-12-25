@@ -73,7 +73,7 @@ export function Content({ view, go, lib }: { view: View; go: Go; lib: Library })
 
     return (
     // A new element per page, so each one starts at its top.
-    <div ref={box} key={place} className={`flex-1 min-h-0 px-4 flex flex-col ${view.at === "ambient" ? "" : "overflow-y-auto"}`}>
+    <div ref={box} key={place} className={`flex-1 min-h-0 flex flex-col ${view.at === "ambient" ? "px-4" : "pl-4 pr-2 overflow-y-auto [scrollbar-gutter:stable]"}`}>
       {view.at === "ambient" ? <Ambient />
         : view.at === "credits" ? <>
           <div className="shrink-0 flex items-center gap-1 pb-1">

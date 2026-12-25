@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /* The real stores run on this disk; only Rust, the folder picker and the speakers are played by the test. */
 type File = { name: string; path: string; bytes: number };
 const h = vi.hoisted(() => ({ disk: {} as Record<string, File[]>, calls: [] as string[], end: (_?: string) => {}, picked: "", listener: (_: unknown) => {} }));
+const startDragging = vi.hoisted(() => vi.fn(async () => {}));
 const M = "C:\\music\\";
 const MB = 1e6;
 const file = (folder: string, name: string, bytes = 2 * MB): File => ({ name, path: `${folder}\\${name}.m4a`, bytes });
@@ -17,7 +18,7 @@ vi.mock("../../assets/albums.json", () => ({
 }));
 vi.mock("../../assets/released-songs.json", () => ({ default: { a: [{ title: "Alpha old", artist: "Someone else", licence: "CC BY 4.0", source: "https://x" }] } }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async (_: string, on: (e: unknown) => void) => { h.listener = on; return () => {}; } }));
-vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({}) }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ startDragging }) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: async () => h.picked }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (cmd: string, args: any) => {
@@ -247,6 +248,21 @@ describe("the panel", () => {
     expect(tile("Alpha")).toBeDefined();
     await press("Ambient");
     expect(host.querySelector("[role=switch][id^=ambient-chip]")).not.toBeNull();
+  });
+});
+
+describe("in a window of its own", () => {
+  afterEach(() => { startDragging.mockClear(); });
+  it("the bar can be dragged by its empty parts, pinned and closed", async () => {
+    window.history.replaceState(null, "", "/?w=sound&test");
+    await launch({ form: "bar" });
+    const bar = host.querySelector(".drag-header")!;
+    const down = (el: Element) => act(() => { el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, detail: 1 })); });
+    down(bar.querySelector("p")!);
+    expect(startDragging).toHaveBeenCalledTimes(1);
+    for (const el of [find("Seek")!, find("Play")!, find("Close")!]) down(el);
+    expect(startDragging).toHaveBeenCalledTimes(1);
+    expect(find("Pin")).toBeDefined();
   });
 });
 
