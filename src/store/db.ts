@@ -535,23 +535,24 @@ export async function linkNoteToTag(
 ): Promise<void> {
   const d = await getDb();
   // Through Task_Tags: Tasks.Category_ID is only the first tag of a task.
-  const rows = await d.select<{ ID: number }[]>(
-    `SELECT Task_Tags.Task_ID AS ID FROM Task_Tags
-     JOIN Categories ON Task_Tags.Tag_ID = Categories.ID
-     WHERE Categories.Name = ?1`,
-    [tagName]
+  const { rowsAffected: linkedCount } = await d.execute(
+    `INSERT OR IGNORE INTO Note_Task_Tags (Note_ID, Task_ID)
+     SELECT ?1, Task_Tags.Task_ID FROM Task_Tags JOIN Categories ON Task_Tags.Tag_ID = Categories.ID WHERE Categories.Name = ?2`,
+    [noteId, tagName]
   );
-  let linkedCount = 0;
-  for (const r of rows) {
-    const result = await d.execute(
-      "INSERT OR IGNORE INTO Note_Task_Tags (Note_ID, Task_ID) VALUES (?1, ?2)",
-      [noteId, r.ID]
-    );
-    if (result.rowsAffected > 0) linkedCount++;
-  }
   if (linkedCount > 0) {
     await logAction("NOTE_LINKED", `Linked note #${noteId} to tag "${tagName}" (${linkedCount} tasks)`);
   }
+}
+
+/** Unlink a note from all tasks with a tag */
+export async function unlinkNoteFromTag(noteId: number, tagName: string): Promise<void> {
+  const d = await getDb();
+  await d.execute(
+    `DELETE FROM Note_Task_Tags WHERE Note_ID = ?1 AND Task_ID IN (
+       SELECT Task_Tags.Task_ID FROM Task_Tags JOIN Categories ON Task_Tags.Tag_ID = Categories.ID WHERE Categories.Name = ?2)`,
+    [noteId, tagName]
+  );
 }
 
 /** Rename a category */

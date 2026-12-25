@@ -108,3 +108,56 @@ it.each([
   await act();
   expect(s().logs[0]?.actionType).toBe(type);
 });
+
+describe("a note linked to tasks", () => {
+  const linked = (note = "n1") => s().noteTaskLinks.filter((l) => l.noteId === note).map((l) => l.taskId).sort();
+  const stored = () => all("SELECT Task_ID FROM Note_Task_Tags WHERE Note_ID = 1 ORDER BY Task_ID").map((r) => `t${r.Task_ID}`);
+  beforeEach(async () => { await s().addNote("Note", "x"); });
+
+  it("to one task: new tasks with its tag stay out", async () => {
+    await s().linkNote("n1", "t1");
+    await s().addTask("New", ["Work"]);
+    expect([linked(), stored()]).toEqual([["t1"], ["t1"]]);
+  });
+
+  it("to all tasks with a tag: a new one joins, and so does one that gets the tag later", async () => {
+    await s().linkNoteToTagName("n1", "Work");
+    await s().addTask("New", ["Home", "Work"]);
+    await s().addTask("Elsewhere", ["Garden"]);
+    expect(linked()).toEqual(["t1", "t2", "t3", "t4"]);
+    await s().editTaskFully(5, "Elsewhere", ["Garden", "Work"]);
+    expect([linked(), stored()]).toEqual([["t1", "t2", "t3", "t4", "t5"], ["t1", "t2", "t3", "t4", "t5"]]);
+  });
+
+  it("an edit that adds no tag links nothing", async () => {
+    await s().linkNoteToTagName("n1", "Work");
+    await s().unlinkNote("n1", "t3");
+    await s().editTaskFully(3, "Renamed", ["Work"]);
+    expect(linked()).toEqual(["t1", "t2"]);
+  });
+
+  it("unlinks a tag in one go, and only in this note", async () => {
+    await s().addNote("Other", "x");
+    await s().addTask("Elsewhere", ["Home"]);
+    await s().linkNote("n1", "t4");
+    await s().linkNote("n2", "t1");
+    await s().linkNoteToTagName("n1", "Work");
+    await s().unlinkNoteFromTagName("n1", "Work");
+    expect([linked(), linked("n2"), stored()]).toEqual([["t4"], ["t1"], ["t4"]]);
+  });
+
+  it("a failed unlink of a tag shows what is really stored", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await s().linkNoteToTagName("n1", "Work");
+    failWhen(/DELETE FROM Note_Task_Tags/);
+    await s().unlinkNoteFromTagName("n1", "Work");
+    failWhen(null);
+    expect(linked()).toEqual(["t1", "t2", "t3"]);
+    err.mockRestore();
+  });
+
+  it("opens a task in To-Do and brings that to the front", () => {
+    s().openTask("t2");
+    expect(s()).toMatchObject({ isToDoOpen: true, raised: { name: "todo" }, shownTask: { id: "t2", focus: false } });
+  });
+});

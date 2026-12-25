@@ -21,6 +21,7 @@ import {
   linkNoteToTask,
   unlinkNoteFromTask,
   linkNoteToTag,
+  unlinkNoteFromTag,
   reorderTasksDb,
   reorderNotesDb,
   renameCategory,
@@ -162,6 +163,10 @@ export interface AppState {
   loaded: boolean;
   /** Goes up when all data was replaced: an ID a widget still holds may be another row now. */
   dataEpoch: number;
+  /** A task To-Do has to show; `focus` puts the keyboard on it. A new object each time, and null once it is shown. */
+  shownTask: { id: string; focus: boolean } | null;
+  openTask: (taskId: string, focus?: boolean) => void;
+  clearShownTask: () => void;
   /** Click-through mode, as Rust reports it. */
   ghost: boolean;
   /** To-Do's half-typed new task, kept while the display mode changes. */
@@ -212,6 +217,7 @@ export interface AppState {
   linkNote: (noteId: string, taskId: string) => Promise<void>;
   unlinkNote: (noteId: string, taskId: string) => Promise<void>;
   linkNoteToTagName: (noteId: string, tagName: string) => Promise<void>;
+  unlinkNoteFromTagName: (noteId: string, tagName: string) => Promise<void>;
   refreshNoteTaskLinks: () => Promise<void>;
 
   /* Reordering (drag & drop) */
@@ -334,6 +340,17 @@ function numericNoteId(id: string): number {
   return parseInt(id.replace("n", ""), 10);
 }
 
+/** Only links to single tasks are stored. A note linked to every other task with a tag counts as linked to
+ *  "all tasks tagged ...", so a task that has just got that tag is linked to it too. */
+async function joinNotes(get: StoreGet, taskId: string, newTags: string[]): Promise<void> {
+  const { tasks, noteTaskLinks } = get();
+  const others = newTags.map((tag) => tasks.filter((t) => t.id !== taskId && t.tags.includes(tag))).filter((group) => group.length > 0);
+  for (const noteId of new Set(noteTaskLinks.map((l) => l.noteId))) {
+    const linked = new Set(noteTaskLinks.filter((l) => l.noteId === noteId).map((l) => l.taskId));
+    if (!linked.has(taskId) && others.some((group) => group.every((t) => linked.has(t.id)))) await get().linkNote(noteId, taskId);
+  }
+}
+
 export const useAppStore = shared("useAppStore", () => create<AppState>()(
   persist(
     (set, get) => ({
@@ -419,6 +436,9 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
 
       openNotesWithHighlight: (noteId: string) =>
         set({ isNotesOpen: true, highlightedNoteId: noteId, noteSelectionEpoch: Date.now(), pendingNoteAction: "read", raised: { name: "notes" } }),
+      shownTask: null,
+      openTask: (taskId, focus = false) => set({ isToDoOpen: true, shownTask: { id: taskId, focus }, raised: { name: "todo" } }),
+      clearShownTask: () => set({ shownTask: null }),
       setActiveCategoryFilter: (filter: string) => set({ activeCategoryFilter: filter }),
       // Picking a date in the calendar focuses the To-Do list on that day: open
       // the widget and clear the category filter so the date view isn't empty.
@@ -473,18 +493,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           set((s) => ({
             tasks: s.tasks.map((t) => (t.id === tempId ? { ...t, id: realId } : t)),
           }));
-          // Auto-link the new task to every note already linked to ANY of its tags,
-          // so a note "linked to tag X" stays complete as new tasks join X.
-          const cur = get();
-          const tagTaskIds = new Set(cur.tasks.filter((t) => t.id !== realId && t.tags.some((tg) => cleanTags.includes(tg))).map((t) => t.id));
-          const noteIds = Array.from(new Set(cur.noteTaskLinks.filter((l) => tagTaskIds.has(l.taskId)).map((l) => l.noteId)));
-          if (noteIds.length > 0) {
-            set((s) => ({ noteTaskLinks: [...s.noteTaskLinks, ...noteIds.map((noteId) => ({ noteId, taskId: realId }))] }));
-            for (const noteId of noteIds) {
-              try { await linkNoteToTask(numericNoteId(noteId), result.taskId); }
-              catch (e) { console.error("Auto-link new task to note failed:", e); set((s) => ({ noteTaskLinks: s.noteTaskLinks.filter((l) => !(l.noteId === noteId && l.taskId === realId)) })); }
-            }
-          }
+          await joinNotes(get, realId, cleanTags);
         } catch (err) { console.error("Failed to create task, rolling back:", err); set((s) => ({ tasks: s.tasks.filter((t) => t.id !== tempId) })); }
       },
 
@@ -578,6 +587,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
               };
             },
           });
+          await joinNotes(get, `t${taskId}`, cleanTags.filter((t) => !prev?.tags.includes(t)));
         } catch (err) {
           // mutate() already rolled back the optimistic UI; swallow to preserve
           // the previous non-throwing contract (the edit modal closes regardless).
@@ -700,6 +710,14 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         set((s) => ({ noteTaskLinks: [...s.noteTaskLinks, ...newLinks] }));
         try { await linkNoteToTag(nid, tagName); } catch (err) { set((s) => ({ noteTaskLinks: s.noteTaskLinks.filter((l) => !newLinks.some((nl) => nl.noteId === l.noteId && nl.taskId === l.taskId)) })); }
         await showNewLog(get);
+      },
+
+      unlinkNoteFromTagName: async (noteId, tagName) => {
+        const prev = get().noteTaskLinks;
+        const tagged = new Set(get().tasks.filter((t) => t.tags.includes(tagName)).map((t) => t.id));
+        set({ noteTaskLinks: prev.filter((l) => l.noteId !== noteId || !tagged.has(l.taskId)) });
+        try { await unlinkNoteFromTag(numericNoteId(noteId), tagName); }
+        catch (err) { console.error("Unlinking the tag failed:", err); set({ noteTaskLinks: prev }); }
       },
 
       renameCategoryAction: async (oldName, newName) => {
