@@ -17,12 +17,21 @@ export const LICENCE_URLS: Record<AlbumTrack["licence"], string> = {
 
 export const albumBytes = (a: FreeAlbum): number => a.tracks.reduce((sum, t) => sum + t.bytes, 0);
 
-/** The catalog entry of a downloaded song, going by the names Rust gives the folder and the file. */
+/** Whether Rust calls the file of this song `name`. The number is its place in the list of the day it came. */
+const isFileOf = (title: string, name: string) => {
+  const safe = title.replace(/[<>:"/\\|?*]/g, "_").replace(/[. ]+$/, "").toLowerCase();
+  return [name, name.replace(/^\d{2,} /, "")].some((n) => n.toLowerCase() === safe);
+};
+
+/** The list's entry for a downloaded song. */
 export const freeTrack = (album: string, name: string): AlbumTrack | undefined =>
-  FREE_ALBUMS.find((a) => a.name === album)?.tracks.find((t, i) => {
-    const title = t.title.replace(/[<>:"/\\|?*]/g, "_");
-    return name === title || name === `${String(i + 1).padStart(2, "0")} ${title}`;
-  });
+  FREE_ALBUMS.find((a) => a.name === album)?.tracks.find((t) => isFileOf(t.title, name));
+
+/** Where a downloaded song stands in its album's list; one that is not in it comes last. */
+export const listPlace = (album: string, name: string): number => {
+  const at = FREE_ALBUMS.find((a) => a.name === album)?.tracks.findIndex((t) => isFileOf(t.title, name)) ?? 0;
+  return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+};
 
 /** Resolves to the album's folder; rejects with a short message (a plain string).
  *  After a failure, calling it again only fetches the tracks that are missing. */

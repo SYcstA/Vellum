@@ -6,8 +6,10 @@ const T = (name: string) => ({ name, path: `C:\\m\\${name}.mp3` });
 const jazz = { name: "Jazz", path: "C:\\m\\Jazz", tracks: [T("a"), T("b"), T("c")] };
 const lofi = { name: "Lo-Fi", path: "C:\\m\\Lo-Fi", tracks: [T("x")] };
 let disk: Record<string, unknown>;
+let scanned: string[] = [];
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (_cmd: string, { folder }: { folder: string }) => {
+    scanned.push(folder);
     const found = disk[folder];
     if (!found) throw "Folder not found";
     return found;
@@ -466,6 +468,92 @@ describe("the queue", () => {
     s = await launch();
     expect(s.getState()).toMatchObject({ checked: [], trackPath: null });
   });
+});
+
+describe("one folder at a time", () => {
+  const [a, b, c, x] = ["a", "b", "c", "x"].map((n) => T(n).path);
+  const N = { name: "N", path: "N", tracks: [T("n")] };
+  const two = async () => { const s = await withMusic(); disk["N"] = [N]; await s.getState().addFolder("N"); return s; };
+
+  it("a rescan of one folder reads no other, and keeps their place", async () => {
+    const s = await two();
+    disk["C:\\m"] = [jazz, { ...lofi, tracks: [T("x"), T("y")] }];
+    scanned = [];
+    await s.getState().refresh("C:\\m");
+    expect(scanned).toEqual(["C:\\m"]);
+    expect(s.getState().albums.map((l) => [l.name, l.tracks.length])).toEqual([["Jazz", 3], ["Lo-Fi", 2], ["N", 1]]);
+  });
+
+  it("a slow older scan does not hide what a newer one found", async () => {
+    const s = await two();
+    let finish = () => {};
+    disk["N"] = new Promise((done) => { finish = () => done([N]); });
+    scanned = [];
+    const old = s.getState().refresh();
+    await vi.waitFor(() => expect(scanned).toEqual(["C:\\m", "N"]));
+    disk["N"] = [{ ...N, tracks: [T("n"), T("new")] }];
+    const newer = s.getState().refresh("N");
+    await new Promise((r) => setTimeout(r));
+    finish();
+    await Promise.all([old, newer]);
+    expect(s.getState().albums[2].tracks.map((t) => t.name)).toEqual(["n", "new"]);
+  });
+
+  it("letting go of the song that plays stops the music, with the next song ready", async () => {
+    const s = await withMusic();
+    s.getState().selectTrack(b);
+    on.time(30, 200);
+    s.getState().letGo([b]);
+    expect(s.getState()).toMatchObject({ playing: false, trackPath: c, position: 0, length: 0 });
+    expect([lastLoaded(), musicOn()]).toEqual([c, false]);
+    disk["C:\\m"] = [{ ...jazz, tracks: [T("a"), T("c")] }, lofi];
+    await s.getState().refresh("C:\\m");
+    expect([s.getState().trackPath, musicOn()]).toEqual([c, false]);
+  });
+
+  it("letting go of the only checked song leaves the player empty", async () => {
+    const s = await withMusic();
+    s.getState().playAlbum(lofi.path);
+    s.getState().letGo([x]);
+    expect(s.getState()).toMatchObject({ playing: false, trackPath: null });
+    expect(musicOn()).toBe(false);
+  });
+
+  it("letting go of another song does not touch the music, forgets its box and keeps its star", async () => {
+    const s = await withMusic();
+    s.getState().play();
+    s.getState().toggleSong(b); s.getState().toggleSong(c); s.getState().toggleStar(b);
+    s.getState().letGo([b]);
+    expect(s.getState()).toMatchObject({ playing: true, trackPath: a, skipped: [c], starred: [b] });
+    expect(musicOn()).toBe(true);
+  });
+
+  it("a folder can be added without checking anything", async () => {
+    const s = await launch();
+    await s.getState().addFolder("C:\\m", false);
+    expect(s.getState()).toMatchObject({ folders: ["C:\\m"], checked: [], trackPath: null });
+  });
+});
+
+it("plays a free album in the order of the list, whatever the numbers on disk; other files come last", async () => {
+  const { FREE_ALBUMS } = await import("../utils/albums");
+  const { name, tracks: [one, two, three] } = FREE_ALBUMS[0];
+  const files = [`01 ${three.title}`, `02 ${one.title}`, "03 mine", `04 ${two.title}`];
+  disk["F"] = [{ name, path: "F", tracks: files.map(T) }];
+  const s = await launch();
+  await s.getState().addFolder("F");
+  expect(s.songs()).toEqual([files[1], files[3], files[0], files[2]]);
+  expect(s.getState().trackPath).toBe(T(files[1]).path);
+});
+
+it("remembers the form of the player; it starts as the panel", async () => {
+  let s = await launch();
+  expect(s.getState().form).toBe("panel");
+  s.getState().setForm("bar");
+  s = await launch();
+  expect(s.getState().form).toBe("bar");
+  localStorage.setItem("vellum_sound", JSON.stringify({ form: "round" }));
+  expect((await launch()).getState().form).toBe("panel");
 });
 
 it("shows the position and starts a new track at zero", async () => {

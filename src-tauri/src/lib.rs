@@ -775,6 +775,7 @@ struct Album {
 struct Track {
     name: String,
     path: String,
+    bytes: u64,
 }
 
 /// Case-insensitive, with runs of digits compared as numbers ("2 x" before "10 x").
@@ -845,6 +846,7 @@ fn read_folder(dir: &Path) -> std::io::Result<(Vec<Track>, Vec<std::path::PathBu
                 tracks.push(Track {
                     name: name.into(),
                     path: path.into(),
+                    bytes: entry.metadata().map_or(0, |m| m.len()),
                 });
             }
         }
@@ -909,6 +911,13 @@ mod tests {
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         assert!(owns_windows_entries(conf["identifier"].as_str().unwrap()));
+    }
+
+    #[test]
+    fn songs_come_with_their_size() {
+        let dir = TempDir::new("bytes");
+        std::fs::write(dir.0.join("a.mp3"), b"12345").unwrap();
+        assert_eq!(scan_audio(&dir.0).unwrap()[0].tracks[0].bytes, 5);
     }
 
     /// A folder of its own per test, removed again on drop.
