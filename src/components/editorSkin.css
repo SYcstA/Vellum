@@ -18,6 +18,8 @@
 /* Where the text begins, while the keyboard is in it. */
 .tox .tox-edit-area::before { inset: -1px 0 auto; height: 1px; border: 0; border-radius: 0; background: var(--color-indigo-400); }
 .tox .tox-edit-area { overflow: visible; }
+/* As .fade-end; the text has that much padding below it. */
+.tox .tox-edit-area__iframe { mask-image: linear-gradient(#000 calc(100% - 16px), transparent); }
 
 /* ── Toolbar ── */
 .tox :is(.tox-toolbar, .tox-toolbar-overlord, .tox-toolbar__primary) { background: transparent; }

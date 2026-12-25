@@ -195,6 +195,11 @@ function App() {
         </div>
       )}
 
+      {/* Vellum brand mark — fixed top-center, decorative, and under a widget that is put there. */}
+      <div className="fixed top-4 left-1/2 -translate-x-1/2 z-0 pointer-events-none select-none">
+        <Logo size={56} />
+      </div>
+
       {isToDoOpen && <ToDoWidget />}
       {isCalendarOpen && <CalendarWidget />}
       {isNotesOpen && <NotesWidget />}
@@ -202,12 +207,6 @@ function App() {
       {isFocusOpen && <FocusWidget />}
       {isSoundOpen && <SoundWidget />}
       {isSettingsOpen && <SettingsWidget />}
-
-      {/* Vellum brand mark — fixed top-center, decorative. pointer-events-none
-          so it never blocks the background drag region underneath. */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none select-none">
-        <Logo size={56} />
-      </div>
 
       <WindowControls />
       <div className="z-50">

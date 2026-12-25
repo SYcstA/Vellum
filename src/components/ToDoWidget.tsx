@@ -12,12 +12,11 @@ import DatePicker from "./DatePicker";
 import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
 import { startSession } from "../utils/useMiniSync";
-import { Dialog, useSheet } from "./Overlay";
+import { Dialog, DIALOG_LIST, useSheet } from "./Overlay";
 import { Box, choice, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, PLAIN, QUIET, RING, Select, SMALL, SOFT, TAG } from "./ui";
 import WidgetFrame from "./WidgetFrame";
 
-/** One line high, like the date and the select next to it. */
-const INPUT = `${FIELD} h-8 !py-0 text-ellipsis`;
+const INPUT = `${FIELD} text-ellipsis`;
 const HINT = "text-white/60 bg-white/5";
 
 function ToDoWidget() {
@@ -197,12 +196,12 @@ function ToDoWidget() {
     const linkedNoteCount = noteTaskLinks.filter((l) => l.taskId === task.id).length;
     return (
       <div key={task.id} ref={drag?.dragRef} {...drag?.dragProps} style={{ ...drag?.dragProps?.style, ...(drag?.isDragging && sheet) }}
-        className="group relative flex items-start gap-2.5 px-2 py-1.5 rounded-lg transition-colors hover:bg-white/5">
+        className="task group relative flex items-start gap-2.5 pl-3 pr-2 py-1.5 rounded-lg transition-colors hover:bg-white/5">
         {/* In the margin, so that every checkbox stands under the fields; the checkbox lies on top of it. No <button>: from one the drag library starts no drag. */}
         {drag?.handleProps !== undefined && (
           <span {...drag?.handleProps} aria-label={`Move ${task.text}`} title="Drag to reorder"
-            className={`absolute inset-y-0 -left-1 w-7 pl-px flex justify-start pt-2 rounded-lg cursor-grab active:cursor-grabbing text-white/60 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity ${RING}`}>
-            <GripVertical size={13} strokeWidth={1.75} />
+            className={`absolute inset-y-0 left-0 w-7 pl-px flex justify-start pt-[9px] rounded-lg cursor-grab active:cursor-grabbing text-white/60 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity ${RING}`}>
+            <GripVertical size={11} strokeWidth={1.75} />
           </span>
         )}
         <span className={`relative flex mt-0.5 ${drag?.handleProps ? "[&>.check-box::after]:!left-0" : ""}`}>
@@ -210,8 +209,8 @@ function ToDoWidget() {
             aria-label={task.text} title={isCompleted ? "Reopen task" : "Mark as completed"} />
         </span>
         <div className="flex-1 min-w-0">
-          {/* Beside the first line only: a long title goes on under it. */}
-          <div className="float-right flex h-5 items-center -mr-1 pl-2 transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+          {/* Over the end of the first line, which fades there (App.css). Beside it where there is no hover and they always show. */}
+          <div className="absolute right-1 top-1.5 [@media(hover:none)]:static [@media(hover:none)]:float-right [@media(hover:none)]:-mr-1 [@media(hover:none)]:pl-2 flex h-5 items-center transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
             {/* Opens the timer; a session already running is left alone. */}
             {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={() => { openFocus(); startSession({ id: task.id, title: task.text }); }} />}
             <IconButton icon={FileText} name={`Link notes to ${task.text}`} title="Link notes" small onClick={() => setLinkNotesTaskId(task.id)} />
@@ -219,9 +218,9 @@ function ToDoWidget() {
             <IconButton icon={X} name={`Delete ${task.text}`} title="Delete task" small tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ taskId: task.id, taskTitle: task.text })} />
           </div>
           {isEditing ? (
-            <input type="text" value={editValue} onChange={(e) => setEditValue(e.target.value)} onBlur={handleEditBlur} onKeyDown={handleEditKeyDown} autoFocus className={`${FIELD} block !w-[calc(100%-104px)] !px-1.5 !py-0.5 -ml-[7px] -my-[3px]`} placeholder="Edit task" />
+            <input type="text" value={editValue} onChange={(e) => setEditValue(e.target.value)} onBlur={handleEditBlur} onKeyDown={handleEditKeyDown} autoFocus className={`${FIELD} block !w-[calc(100%-104px)] !h-[26px] !px-1.5 -ml-[7px] -my-[3px]`} placeholder="Edit task" />
           ) : (
-            <p className={`text-[13px] leading-5 break-words cursor-pointer ${isCompleted ? "text-white/60 line-through" : "text-white/90"}`}
+            <p className={`task-title text-[13px] leading-5 break-words cursor-pointer ${isCompleted ? "text-white/60 line-through" : "text-white/90"}`}
               onClick={() => handleTaskClick(task.id)} onDoubleClick={() => handleDoubleClick(task.id, task.text)}
               title="Click for linked notes • Double-click to edit">
               {task.text}
@@ -258,7 +257,7 @@ function ToDoWidget() {
       <WidgetFrame name="todo" title="To-Do" minWidth={320} minHeight={280} fallback={{ x: 50, y: 50, width: 420, height: 400 }}
         headerExtra={<button onClick={() => setShowAddForm(!showAddForm)} className={`${SOFT} ${SMALL}`}>{showAddForm ? "Close" : "New"}</button>}>
         {/* With the form open the fixed part can be higher than the window: then everything scrolls. */}
-        <div className={`flex-1 min-h-0 flex flex-col ${showAddForm ? "overflow-y-auto" : ""}`}>
+        <div className={`flex-1 min-h-0 flex flex-col ${showAddForm ? "overflow-y-auto fade-end" : ""}`}>
           <div className="shrink-0 px-4 py-3 space-y-2 border-b border-white/8">
             {showAddForm && (
               <div className="pb-2 space-y-2">
@@ -295,9 +294,9 @@ function ToDoWidget() {
               </div>
             )}
           </div>
-          <div className={`flex-1 ${showAddForm ? "min-h-32" : "min-h-0"} overflow-y-auto [scrollbar-gutter:stable] fade-end pl-2 pt-1.5 pb-4`}>
+          <div className={`flex-1 ${showAddForm ? "min-h-32" : "min-h-0"} overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pt-1.5 pb-4`}>
             {filteredPending.length === 0 && filteredCompleted.length === 0 ? (
-              <p className={`${EMPTY} pl-2 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks in [${activeCategoryFilter}].` : "No tasks yet. Click '+ New' to add one!"}</p>
+              <p className={`${EMPTY} pl-3 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks in [${activeCategoryFilter}].` : "No tasks yet. Click '+ New' to add one!"}</p>
             ) : (
               <>
                 {/* Pending: drag-reorder when no filter active; otherwise static. */}
@@ -325,7 +324,7 @@ function ToDoWidget() {
                 {/* Completed: collapsible, never draggable. */}
                 {filteredCompleted.length > 0 && (
                   <div className="mt-2">
-                    <button onClick={() => setCompletedExpanded(!completedExpanded)} aria-expanded={completedExpanded} className={`${HEADING} w-full min-h-[30px] px-2 flex items-center gap-2.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
+                    <button onClick={() => setCompletedExpanded(!completedExpanded)} aria-expanded={completedExpanded} className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-2.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
                       <ChevronRight size={16} strokeWidth={1.75} className={`text-white/60 transition-transform duration-150 motion-reduce:transition-none ${completedExpanded ? "rotate-90" : ""}`} />
                       <span className="tabular-nums">Completed ({filteredCompleted.length})</span>
                     </button>
@@ -389,7 +388,7 @@ function ToDoWidget() {
                 <button onClick={toggleAll} className={`${QUIET} h-8 text-[11px] px-2.5 rounded-lg`}>{allLinked ? "Unlink all" : "Link all"}</button>
               )}
             </div>
-            <div className="min-h-0 max-h-[50vh] overflow-y-auto -mx-1 px-1">
+            <div className={DIALOG_LIST}>
               {notes.length === 0 && <p className={EMPTY}>No notes yet.</p>}
               {notes.length > 0 && filtered.length === 0 && <p className={EMPTY}>No notes match "{noteFilter}".</p>}
               {filtered.map((note) => {
@@ -415,7 +414,7 @@ function ToDoWidget() {
         return (
         <Dialog title="Open Linked Note" onBackdrop={() => setViewNotesTaskId(null)}
           actions={<button onClick={() => setViewNotesTaskId(null)} className={`${PLAIN} ${LARGE}`}>Cancel</button>}>
-            <div className="min-h-0 max-h-[50vh] overflow-y-auto -mx-1 px-1">
+            <div className={DIALOG_LIST}>
               {linkedNotes.map((note) => (
                 <button key={note.id} onClick={() => open(note.id)} className={choice()}>
                   <FileText size={14} strokeWidth={1.75} className="shrink-0 text-white/60" />

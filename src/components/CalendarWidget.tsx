@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { fetchTaskTitlesByDate } from "../store/db";
 import { useLocalToday } from "../utils/date";
@@ -51,10 +51,13 @@ function CalendarWidget() {
     deadlines: string[];
   } | null>(null);
   const popupRef = useRef<HTMLDivElement>(null);
+  const weeksRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (popupRef.current && !popupRef.current.contains(e.target as Node)) {
+      const target = e.target as Element;
+      // Pressing another day replaces the card. Closing it first would move that day away under the pointer.
+      if (!popupRef.current?.contains(target) && !(weeksRef.current?.contains(target) && target.closest("button"))) {
         setPopup(null);
       }
     };
@@ -62,6 +65,12 @@ function CalendarWidget() {
       document.addEventListener("mousedown", handler);
       return () => document.removeEventListener("mousedown", handler);
     }
+  }, [popup]);
+
+  // Where the weeks do not all fit above the card, the chosen one is the last to be seen.
+  useLayoutEffect(() => {
+    const weeks = weeksRef.current, chosen = weeks?.querySelector<HTMLElement>("[aria-pressed='true']");
+    if (popup && weeks && chosen) weeks.scrollTop = chosen.offsetTop + chosen.offsetHeight - weeks.clientHeight;
   }, [popup]);
 
   const firstDay = new Date(year, month, 1).getDay();
@@ -126,7 +135,8 @@ function CalendarWidget() {
     cells.push(
       <button
         key={day}
-        onClick={() => handleDateClick(day)}
+        // Not the second press of a double click: the card has moved the weeks by then.
+        onClick={(e) => { if (e.detail < 2) void handleDateClick(day); }}
         aria-label={[`${day} ${MONTHS[month]} ${year}`, ...marks].join(", ")}
         aria-pressed={isSelected}
         aria-current={isToday ? "date" : undefined}
@@ -168,28 +178,23 @@ function CalendarWidget() {
           <IconButton icon={ChevronRight} name="Next month" onClick={nextMonth} />
         </div>
 
-        {/* Calendar grid: the weeks share the height, up to six of them. */}
-        <div className="flex-1 min-h-0 px-3 flex flex-col">
+        {/* Calendar grid: the weeks share the height, up to six of them, and with the card of a day what it leaves them. */}
+        <div className="flex-1 min-h-14 px-3 flex flex-col">
           <div className="shrink-0 grid grid-cols-7 gap-0.5">
             {DAYS.map((d) => (
               <div key={d} className="text-center text-[11px] text-white/60 py-0.5">{d}</div>
             ))}
           </div>
-          <div className="flex-1 min-h-0 grid grid-cols-7 auto-rows-fr gap-0.5">{cells}</div>
+          <div className="flex-1 min-h-0">
+            <div ref={weeksRef} style={{ "--weeks": Math.ceil(cells.length / 7) } as React.CSSProperties}
+              className={`relative h-full grid grid-cols-7 auto-rows-fr gap-0.5 ${popup ? "calendar-weeks" : ""}`}>{cells}</div>
+          </div>
         </div>
 
-        {/* Legend */}
-        <div className="shrink-0 w-full max-w-[340px] mx-auto px-3.5 pt-1.5 pb-2.5 flex items-center justify-between text-[11px] text-white/60">
-          <span className="flex items-center gap-1"><Done />Completed</span>
-          <span className="flex items-center gap-1.5"><Done late />Finished late</span>
-          <span className="flex items-center gap-1"><span className={DUE} />Deadline</span>
-          <span className="flex items-center gap-1"><span className={OVERDUE} />Overdue</span>
-        </div>
-
-        {/* Date click popover */}
+        {/* What happened on the chosen day. */}
         {popup && (
-          <div ref={popupRef} role="dialog" aria-label={popup.date} style={sheet}
-            className="glass-noise absolute z-[100] rounded-xl p-3 pr-2 inset-x-2 bottom-10 max-h-[calc(100%-3.5rem)] flex flex-col break-words">
+          <div ref={popupRef} role="dialog" aria-label={popup.date} style={{ ...sheet, boxShadow: "none" }}
+            className="glass-noise relative min-h-0 mx-2 mt-1.5 rounded-xl p-3 pr-2 flex flex-col break-words">
             <div className="shrink-0 flex items-center justify-between mb-1">
               <span className="text-[13px] font-semibold tabular-nums text-white/90">{popup.date}</span>
               <IconButton icon={X} name="Close" small onClick={() => setPopup(null)} />
@@ -204,6 +209,14 @@ function CalendarWidget() {
             </div>
           </div>
         )}
+
+        {/* Legend: the same distance from every mark to its word, and more between them. */}
+        <div className="shrink-0 w-full max-w-[340px] mx-auto px-2 pt-1.5 pb-2.5 flex items-center justify-between text-[11px] text-white/60">
+          <span className="flex items-center gap-[3px]"><Done />Completed</span>
+          <span className="flex items-center gap-[9px]"><Done late />Finished late</span>
+          <span className="flex items-center gap-[5px]"><span className={DUE} />Deadline</span>
+          <span className="flex items-center gap-1.5"><span className={OVERDUE} />Overdue</span>
+        </div>
     </WidgetFrame>
   );
 }

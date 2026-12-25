@@ -255,7 +255,7 @@ function NotesWidget() {
           <div className="flex-1 flex overflow-hidden">
             <div style={{ width: listWidth }} className="@container shrink-0 flex flex-col border-r border-white/8">
               <div className="shrink-0 px-4 @max-[110px]:px-2 pt-3 pb-2 space-y-2">
-                <button onClick={() => setAddingNote(true)} className={`${SOFT} ${SMALL} w-full !px-0 h-7 whitespace-nowrap`}>
+                <button onClick={() => setAddingNote(true)} className={`${SOFT} ${SMALL} w-full !px-0 whitespace-nowrap`}>
                   {typed && !addingNote ? "Continue draft" : "+ New Note"}
                 </button>
                 <input ref={searchRef} type="text" value={noteSearch} onChange={(e) => setNoteSearch(e.target.value)} placeholder="Search notes…" className={FIELD} />
@@ -293,13 +293,13 @@ function NotesWidget() {
             <div className="relative z-10 w-0 shrink-0">
               <div onMouseDown={onSplitDown} title="Drag to resize" className="absolute inset-y-0 -left-1 w-2 cursor-col-resize hover:bg-indigo-400/40 transition-colors" />
             </div>
-            <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+            <div className="[container-type:size] flex-1 min-w-0 flex flex-col overflow-hidden">
               {addingNote ? (
                 <div className="flex-1 min-h-0 flex flex-col gap-2 px-4 pt-3 pb-4">
                   <input type="text" value={newNoteTitle} onChange={(e) => setNewNoteTitle(e.target.value)} placeholder="Note title" autoFocus className={`${FIELD} shrink-0 !text-sm font-semibold`} />
-                  <textarea value={newNoteContent} onChange={(e) => setNewNoteContent(e.target.value)} placeholder="Note content..." className={`${FIELD} flex-1 min-h-0 !text-sm !leading-relaxed resize-none`} />
-                  <div className="shrink-0 flex gap-2">
-                    <button onClick={handleAddNote} disabled={!newNoteTitle.trim() && !newNoteContent.trim()} className={`${MAIN} ${LARGE} flex-1`}>Save</button>
+                  <textarea value={newNoteContent} onChange={(e) => setNewNoteContent(e.target.value)} placeholder="Note content..." className={`${FIELD} flex-1 min-h-0 !h-auto !py-1.5 !text-sm !leading-relaxed resize-none`} />
+                  <div className="shrink-0 flex justify-end gap-2">
+                    <button onClick={handleAddNote} disabled={!newNoteTitle.trim() && !newNoteContent.trim()} className={`${MAIN} ${LARGE}`}>Save</button>
                     <button onClick={() => (hasDraft ? setAskLeave(true) : discardDraft())} className={`${PLAIN} ${LARGE}`}>Cancel</button>
                   </div>
                 </div>
@@ -310,18 +310,18 @@ function NotesWidget() {
                     onFocus={() => { setTitleValue(selectedNote.title); setEditingTitle(true); }}
                     onChange={(e) => { setTitleValue(e.target.value); if (!editingTitle && e.target.value.trim()) editNoteTitle(numericNoteId(selectedNote.id), e.target.value.trim()); }}
                     onBlur={editingTitle ? handleTitleBlur : undefined} onKeyDown={handleTitleKeyDown}
-                    className={`${FIELD} shrink-0 !w-auto mx-2 mt-2 mb-1 !px-2 !py-1 !text-sm font-semibold !border-transparent !bg-transparent enabled:hover:!bg-white/5 focus:!border-indigo-400`} />
+                    className={`${FIELD} shrink-0 !w-auto mx-2 mt-2 mb-1 !px-2 !text-sm font-semibold !border-transparent !bg-transparent enabled:hover:!bg-white/5 focus:!border-indigo-400`} />
                   <div className="flex-1 min-h-0">
                     <Suspense fallback={<div className={`${EMPTY} h-full flex items-center justify-center`}>Loading editor…</div>}>
                       <RichTextEditor value={contentValue} onChange={handleContentChange} dark={!light} />
                     </Suspense>
                   </div>
-                  <details className="group shrink-0 max-h-[45%] overflow-y-auto fade-end border-t border-white/8">
+                  <details className="group shrink-0 border-t border-white/8">
                     <summary className={`h-8 px-4 flex items-center gap-1 text-[11px] font-medium text-white/60 hover:text-white/90 cursor-pointer transition-colors select-none list-none ${RING} focus-visible:ring-inset`}>
                       <ChevronRight size={12} strokeWidth={2} className="-ml-0.5 transition-transform duration-150 motion-reduce:transition-none group-open:rotate-90" aria-hidden="true" />Link to tags…
                     </summary>
-                    <div className="px-4 pb-4 space-y-2">
-                      {tags.length > 5 && <input type="text" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} placeholder="Search tags…" className={`${FIELD} !text-xs`} />}
+                    <div className="max-h-[calc(45cqh-33px)] overflow-y-auto fade-end px-4 pb-4 space-y-2">
+                      {tags.length > 5 && <input type="text" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} placeholder="Search tags…" className={FIELD} />}
                       <div className="flex flex-wrap gap-1.5">
                         {tags.length === 0 && <span className="text-xs text-white/60">No tags yet.</span>}
                         {tags.filter((t) => t.toLowerCase().includes(tagFilter.trim().toLowerCase())).map((tag) => {

@@ -182,7 +182,7 @@ function CategoryCombobox() {
                       onChange={(e) => setEditValue(e.target.value)}
                       onBlur={handleRenameBlur}
                       onKeyDown={handleRenameKeyDown}
-                      className={`${FIELD} flex-1 !px-1.5 !py-0.5 !text-xs`}
+                      className={`${FIELD} flex-1 !h-6 !px-1.5 !text-xs`}
                       placeholder="Rename category"
                       onClick={(e) => e.stopPropagation()}
                     />

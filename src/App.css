@@ -110,13 +110,19 @@ a,
   font-variant-numeric: tabular-nums;
 }
 
+/* The faintest text takes more ink on a see-through surface (utils/glass.ts). In the layer, so that hover colours still win. */
+@layer utilities {
+  .text-white\/60 { color: rgb(255 255 255 / calc(60% + var(--more, 0%))); }
+  .placeholder\:text-white\/60::placeholder { color: rgb(255 255 255 / calc(60% + var(--more, 0%))); }
+}
+
 /* ── Light-mode readability audit ────────────────────────────────────────
    Widgets are authored dark-first (many hardcoded text-white / border-white /
    bg-white utilities). In light mode the glass surface is near-white, so those
    wash out. These scoped overrides (unlayered → they beat Tailwind utilities)
    remap the dark-oriented utilities to dark ink / hairlines ONLY when
-   data-theme="light". Elements that already theme via tw() emit gray-* classes
-   and are left untouched, so there's no double-handling. */
+   data-theme="light". --more is the extra ink on a see-through surface
+   (utils/glass.ts). */
 [data-theme="light"] input:not([type="range"], [type="checkbox"]),
 [data-theme="light"] textarea {
   color: #18181b;
@@ -126,16 +132,14 @@ a,
 [data-theme="light"] .focus\:border-indigo-400:focus { border-color: var(--color-indigo-400); }
 [data-theme="light"] input:not([type="range"], [type="checkbox"])::placeholder,
 [data-theme="light"] textarea::placeholder {
-  color: rgba(0, 0, 0, 0.6);
+  color: rgb(0 0 0 / calc(60% + var(--more, 0%)));
 }
 
 [data-theme="light"] .text-white\/90 { color: rgba(0, 0, 0, 0.88); }
 [data-theme="light"] .text-white\/80 { color: rgba(0, 0, 0, 0.80); }
 [data-theme="light"] .text-white\/70 { color: rgba(0, 0, 0, 0.70); }
-[data-theme="light"] .text-white\/60 { color: rgba(0, 0, 0, 0.64); }
+[data-theme="light"] .text-white\/60 { color: rgb(0 0 0 / calc(64% + var(--more, 0%))); }
 [data-theme="light"] .text-white\/50 { color: rgba(0, 0, 0, 0.50); }
-[data-theme="light"] .text-white\/40 { color: rgba(0, 0, 0, 0.42); }
-[data-theme="light"] .text-white\/30 { color: rgba(0, 0, 0, 0.34); }
 
 [data-theme="light"] .bg-white\/5 { background-color: rgba(0, 0, 0, 0.035); }
 [data-theme="light"] .bg-white\/10 { background-color: rgba(0, 0, 0, 0.06); }
@@ -144,19 +148,15 @@ a,
 
 [data-theme="light"] .border-white\/10 { border-color: rgba(0, 0, 0, 0.10); }
 [data-theme="light"] .border-white\/8 { border-color: rgba(0, 0, 0, 0.08); }
-[data-theme="light"] .border-white\/5 { border-color: rgba(0, 0, 0, 0.06); }
 
 /* Accent text on faint tinted chips: the 200/300 stops are too light over a
    near-white panel — drop to legible ~700 stops in light mode. */
 [data-theme="light"] .text-indigo-300,
-[data-theme="light"] .text-indigo-200 { color: #4338ca; }
-[data-theme="light"] .text-sky-300,
-[data-theme="light"] .text-sky-300\/70 { color: #0369a1; }
-[data-theme="light"] .text-amber-300,
-[data-theme="light"] .text-amber-300\/70 { color: #b45309; }
-[data-theme="light"] .text-emerald-300,
-[data-theme="light"] .text-emerald-300\/70 { color: #065f46; }
-[data-theme="light"] .text-red-300 { color: #b91c1c; }
+[data-theme="light"] .text-indigo-200 { color: color-mix(in srgb, #4338ca, #000 var(--more, 0%)); }
+[data-theme="light"] .text-sky-300 { color: #0369a1; }
+[data-theme="light"] .text-amber-300 { color: #b45309; }
+[data-theme="light"] .text-emerald-300 { color: #065f46; }
+[data-theme="light"] .text-red-300 { color: color-mix(in srgb, #b91c1c, #000 var(--more, 0%)); }
 .warn { color: #fcd34d; }
 [data-theme="light"] .warn { color: #92400e; }
 
@@ -177,6 +177,20 @@ a,
 
 /* A list that goes on past its lower edge fades out instead of being cut. Give it as much padding there. */
 .fade-end { mask-image: linear-gradient(#000 calc(100% - 16px), transparent); scroll-padding-block: 4px 18px; }
+
+/* The buttons of a task lie over the end of its first line (20 px high), which fades out under them on any surface. */
+@media (hover: hover) {
+  .task:is(:hover, :focus-within) .task-title {
+    mask: linear-gradient(#000 0 0) 0 20px no-repeat, linear-gradient(to left, transparent 92px, #000 116px) 0 0 / 100% 20px no-repeat;
+  }
+}
+
+/* The weeks above the card of a day: all of them where they fit, else as many as fit whole (32 px each and 2 between). */
+.calendar-weeks {
+  height: max(round(down, 100% + 2px, 34px) - 2px, min(100%, (100% - var(--weeks) * 34px + 3px) * 999));
+  grid-auto-rows: minmax(32px, 1fr); overflow-y: auto; scrollbar-width: none; scroll-snap-type: y mandatory;
+}
+.calendar-weeks > * { scroll-snap-align: start; }
 
 /* Checkboxes. The part that takes the click is larger than what is drawn. */
 .check-box {

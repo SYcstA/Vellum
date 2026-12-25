@@ -29,7 +29,7 @@ One family (`--font-sans`), three weights: 400, 500, 600. No monospace, no capit
 | `text-white/60` | Second lines, placeholders, icons, what is off | black 64% |
 | `text-white/50` | Icons only, never text | black 50% |
 
-`text-white/60` is the faintest text: fainter fails 4.5:1. Write the dark classes only; the light map in `App.css` turns them round, hover included. No `isLight`, no `tw()`, no `gray-*`. White that must stay white (on a filled button it does by itself) needs an inline style. A `!` in front of a colour class stops the light map.
+`text-white/60` is the faintest text: fainter fails 4.5:1. On a window whose opacity is set below 70% it gets stronger by itself (`--more`, from `glassStyle`). Write the dark classes only; the light map in `App.css` turns them round, hover included. No `isLight`, no `tw()`, no `gray-*`. White that must stay white (on a filled button it does by itself) needs an inline style. A `!` in front of a colour class stops the light map.
 
 ## Colour
 
@@ -47,7 +47,7 @@ Colour never carries a meaning alone: there is a word, an icon or a name for scr
 |---|---|---|---|
 | Window (`glassStyle`) | near-black 55% of the opacity, blur | near-white 82% of it, blur | 9 9 11, no blur |
 | Floating window, pill (`pillStyle`) | near-black 95% | near-white 95% | 9 9 11 |
-| On top: dialog, dropdown (`useSheet`) | 21 22 27, solid, with a shadow | 250 250 252, solid | 9 9 11 |
+| On top: dialog, dropdown, card of a day (`useSheet`) | 21 22 27, solid, with a shadow | 250 250 252, solid | 9 9 11 |
 
 All of them carry `glass-noise` (grain) and `relative` or `fixed`. Inside a window there are only tints: `bg-white/5` for fields and quiet buttons, `bg-white/10` for hover and the current row. Never a card in a card, never a second blur.
 
@@ -57,7 +57,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 - Window: 16 px from the sides (`px-4`), also in the header. Scrolling lists: `pl-4 pr-2` with `[scrollbar-gutter:stable]`, so the scrollbar stands in the margin. Under the last row 16 px.
 - Between groups 16 px, from a heading to its group 8 px, between controls of a group 6 to 8 px, between an icon and its word 6 px.
-- Heights: field, select and date 32 px; row 30 px with one line, 38 px with two; buttons `LARGE` 32 px, `SMALL` 26 px; icon buttons 28 px, `small` 24 px. Nothing that takes a click is under 24 px.
+- Heights, set in the shared parts and nowhere else: field, select and date 32 px, `NUMBER` 28 px; row 30 px with one line, 38 px with two; buttons `LARGE` 32 px, `SMALL` 26 px; icon buttons 28 px, `small` 24 px. Nothing that takes a click is under 24 px.
 - Radii: window and dialog 16, dropdown 12, field, button and row 8, tabs 10 around 8, checkbox 5, tag 6. A button is round only in the player.
 - Hairline `border-white/8` where something fixed meets something that scrolls: under the header, above a footer. Not between rows, not around groups.
 
@@ -76,7 +76,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 | `SOFT_DANGER` | Opens the question before something is deleted; Discard |
 | `DANGER` | The answer that deletes |
 
-`LARGE` in dialogs and for a window's main button, `SMALL` everywhere else. Full width only for the one main button of a form. A button says what it does; an icon in front only if it is recognised faster than the word.
+`LARGE` in dialogs and for a window's main button, `SMALL` everywhere else. Every button is as wide as its words; only the one that ends the narrow New form of To-Do fills it, and those of Focus share their row. A button says what it does; an icon in front only if it is recognised faster than the word.
 
 **Icon buttons.** `IconButton` with lucide icons, stroke 1.75, 13 to 16 px. `name` is read aloud and is the tooltip; in a list it names the row (`Delete Groceries`). On: `text-indigo-300` with `fill`. Delete: `tone="text-white/60 hover:text-red-400"`.
 
@@ -86,7 +86,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Tabs.** `Tabs` for one of 2 to 6 short choices, with effect at once: views, and settings such as Display, Size, Theme. More or longer choices: `Select`. In a header they are as wide as their words (`!auto-cols-auto`), so the title fits at the least width.
 
-**Fields.** `FIELD`; the same height and radius as `Select` and `DatePicker` next to it. The placeholder is no label for something that stays on the screen filled in.
+**Fields.** `FIELD`; the same height and radius as `Select` and `DatePicker` next to it, icon 10 px from the edge and the text 6 px after it, arrow 10 px from the other edge. The placeholder is no label for something that stays on the screen filled in.
 
 **Select.** `Select`: `field` in forms, `small` in rows, `bare` as a title (month, year).
 
@@ -96,7 +96,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Heading of a group.** `HEADING`, as an `h3`. Something that belongs to the whole group stands on the right in the same line: its value, or its one or two `SMALL` buttons. In a window full of settings that line is often the whole group.
 
-**Rows.** Checkbox or icon, then text (one line 13 or 12 px, second line 11 px at 60%), then what can be done, 24 px each. The current one `bg-white/10` and `text-indigo-200`, 500; hover `bg-white/5`; `rounded-lg`, 8 px beyond the text on both sides (`-mx-2 px-2`). No background of their own at rest. Actions show on hover and on `focus-within`, and always where there is no hover: `opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100`. What tells something (a star, a link count) is always there. A finished or left-out row goes to 60%. A drag handle stands in the margin left of the row and is a `span`: the drag library starts nothing from a `button`.
+**Rows.** Checkbox or icon, then text (one line 13 or 12 px, second line 11 px at 60%), then what can be done, 24 px each. The current one `bg-white/10` and `text-indigo-200`, 500; hover `bg-white/5`; `rounded-lg`, 8 px beyond the text on both sides (`-mx-2 px-2`). No background of their own at rest. Actions show on hover and on `focus-within`, and always where there is no hover: `opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100`. What tells something (a star, a link count) is always there. A finished or left-out row goes to 60%. In a dialog the list is `DIALOG_LIST`. Where the text wraps, the actions lie over the end of its first line, which fades out under them (`.task-title`): space is never kept free for buttons nobody sees. A drag handle stands in the margin left of the row, with the row's highlight 4 px further out around it, and is a `span`: the drag library starts nothing from a `button`.
 
 **Log.** One quiet heading per day, then the text with its time on the right and the kind below it. Only done (emerald) and deleted (red) have a colour.
 
@@ -112,7 +112,9 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Wide windows.** Controls do not stretch with the window: Focus stops at 320 px, Settings at 448 px, the text of a note at about 90 characters.
 
-**Scrolling.** `fade-end` on a list that runs to a fixed edge or to the end of the window: its last 16 px fade out instead of being cut.
+**Scrolling.** `fade-end` on everything that runs to a fixed edge or to the end of the window, dialogs and the note text included: its last 16 px fade out instead of being cut. It goes on the box that scrolls, with 16 px padding below its content; a line that never scrolls (a heading, a `summary`) stays out of it.
+
+**Card in a window.** What opens inside a window takes its room from the rest and covers nothing: the weeks of the calendar share the height with the card of a day.
 
 ## Focus, hover, motion
 

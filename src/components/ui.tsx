@@ -20,13 +20,14 @@ export const PLAIN = `${BUTTON} text-white/60 enabled:hover:text-white/90 enable
 export const DANGER = `${BUTTON} ${FILLED} bg-(--danger) enabled:hover:bg-(--danger-hover)`;
 /** The one that asks that question. */
 export const SOFT_DANGER = `${BUTTON} border border-red-500/30 bg-red-500/20 text-red-300 enabled:hover:bg-red-500/30`;
-export const SMALL = "text-[11px] px-2.5 py-1 rounded-lg";
-export const LARGE = "text-[13px] px-4 py-1.5 rounded-lg";
+export const SMALL = "h-[26px] text-[11px] px-2.5 rounded-lg";
+export const LARGE = "h-8 text-[13px] px-4 rounded-lg";
 
-/** Text input and textarea. */
-export const FIELD = "w-full px-2.5 py-1.5 rounded-lg border border-white/10 bg-white/5 text-[13px] text-white/90 placeholder:text-white/60 transition-colors outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400";
+/** Text input; for a textarea add `!h-auto !py-1.5` and a line height. The browser cuts the bottoms of g and p at 125% and 150%
+ *  where the line is only as high as the letters: hence `leading-8`, and the padding for the placeholder. */
+export const FIELD = "w-full h-8 leading-8 placeholder:pb-0.5 px-2.5 rounded-lg border border-white/10 bg-white/5 text-[13px] text-white/90 placeholder:text-white/60 transition-colors outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400";
 /** A number of two or three digits in a row. */
-export const NUMBER = `${FIELD} !w-10 !px-1 !py-1 text-center tabular-nums disabled:opacity-40`;
+export const NUMBER = `${FIELD} !w-10 !h-7 !px-1 text-center tabular-nums disabled:opacity-40`;
 /** Above a group of controls or rows. */
 export const HEADING = "text-[13px] font-semibold text-white/90";
 /** Add a colour: `text-<c>-300 bg-<c>-500/15`, or `text-white/60 bg-white/5`. */
@@ -88,7 +89,7 @@ export function Tabs<T extends string | number>({ label, value, options, onChang
 
 const LOOKS = {
   /** Among fields, as high as they are. */
-  field: ["h-8 rounded-lg border border-white/10 bg-white/5 text-[13px] text-white/90", "pl-2.5 pr-6", 13],
+  field: ["h-8 rounded-lg border border-white/10 bg-white/5 text-[13px] text-white/90", "pr-7", 13],
   /** In a row of small things. */
   small: ["h-6 rounded-md border border-white/10 bg-white/5 text-[11px] font-medium text-indigo-300", "pl-1.5 pr-4", 10],
   /** As the title of what stands below it. */
@@ -99,8 +100,8 @@ export function Select({ look = "field", icon: Icon, className = "", ...rest }: 
   return (
     <span className={`relative flex items-center hover:bg-white/10 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-400 ${box} ${className}`}>
       {Icon && <Icon size={13} strokeWidth={1.75} className="shrink-0 ml-2.5 text-white/60" aria-hidden="true" />}
-      <select {...rest} className={`w-full h-full appearance-none bg-transparent truncate outline-none cursor-pointer [&>option]:bg-zinc-900 [&>option]:text-white in-data-[theme=light]:[&>option]:bg-white in-data-[theme=light]:[&>option]:text-gray-900 ${inside}`} />
-      <ChevronDown size={arrow} strokeWidth={2} className="absolute right-1 pointer-events-none" aria-hidden="true" />
+      <select {...rest} className={`${look !== "field" ? "" : Icon ? "pl-1.5" : "pl-2.5"} w-full h-full appearance-none bg-transparent truncate outline-none cursor-pointer [&>option]:bg-zinc-900 [&>option]:text-white in-data-[theme=light]:[&>option]:bg-white in-data-[theme=light]:[&>option]:text-gray-900 ${inside}`} />
+      <ChevronDown size={arrow} strokeWidth={2} className={`absolute ${look === "field" ? "right-2.5 text-white/60" : "right-1"} pointer-events-none`} aria-hidden="true" />
     </span>
   );
 }

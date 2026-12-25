@@ -31,9 +31,12 @@ export function sheetStyle(theme: WidgetTheme): CSSProperties {
  * never stacks (the cause of the old "muddy glass" look).
  */
 export function glassStyle(theme: WidgetTheme, opacity: number): CSSProperties {
+  // Below 70% the faintest text gets stronger as the surface gets weaker (`--more` in App.css).
+  const more = { "--more": `${Math.max(0, Math.round((0.7 - opacity) * 50))}%` } as CSSProperties;
   if (theme === "pure-black") {
     // Opaque, OLED-friendly: no blur (nothing to see through), pure mass.
     return {
+      ...more,
       backgroundColor: `rgba(9, 9, 11, ${opacity})`,
       border: "1px solid rgba(255, 255, 255, 0.07)",
       boxShadow: "var(--glass-shadow)",
@@ -42,6 +45,7 @@ export function glassStyle(theme: WidgetTheme, opacity: number): CSSProperties {
 
   if (theme === "light") {
     return {
+      ...more,
       backgroundColor: `rgba(250, 250, 252, ${Math.min(1, opacity * 0.82)})`,
       backdropFilter: "blur(20px) saturate(160%)",
       WebkitBackdropFilter: "blur(20px) saturate(160%)",
@@ -53,6 +57,7 @@ export function glassStyle(theme: WidgetTheme, opacity: number): CSSProperties {
 
   // Dark glass (default): the signature look.
   return {
+      ...more,
     backgroundColor: `rgba(14, 15, 18, ${Math.min(0.92, opacity * 0.55)})`,
     backdropFilter: "blur(20px) saturate(160%)",
     WebkitBackdropFilter: "blur(20px) saturate(160%)",
