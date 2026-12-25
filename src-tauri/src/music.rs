@@ -19,6 +19,9 @@ const TURN: Duration = Duration::from_millis(400);
 const MANY: usize = 20_000;
 /// Of the small copy the page makes.
 const MAX_COVER: usize = 1 << 20;
+/// Of what is remembered. Raise it when tags.rs finds more or other text than before.
+const VERSION: u32 = 1;
+const UNREADABLE: &str = "This song can't be read now";
 
 #[derive(Default)]
 pub struct Music {
@@ -86,8 +89,9 @@ impl Music {
         let known = held.get_or_insert_with(|| {
             let stored = fs::read(store).ok();
             stored
-                .and_then(|b| serde_json::from_slice(&b).ok())
-                .unwrap_or_default()
+                .and_then(|b| serde_json::from_slice::<(u32, _)>(&b).ok())
+                .filter(|(version, _)| *version == VERSION)
+                .map_or_else(HashMap::new, |(_, songs)| songs)
         });
         let (mut found, mut new) = (Vec::new(), false);
         for path in paths {
@@ -101,7 +105,7 @@ impl Music {
                         return Some(k.clone());
                     }
                 }
-                let t = tags::read(File::open(path).ok()?, bytes, false);
+                let t = tags::read(File::open(path).ok()?, bytes, false)?;
                 let picture = t.picture.is_some();
                 let song = Known {
                     bytes,
@@ -125,7 +129,10 @@ impl Music {
                 });
             }
             // Without the store the next start only takes longer.
-            let _ = write(store, &serde_json::to_vec(known).unwrap_or_default());
+            let _ = write(
+                store,
+                &serde_json::to_vec(&(VERSION, &*known)).unwrap_or_default(),
+            );
         }
         found
     }
@@ -142,14 +149,13 @@ fn write(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 /// The picture in this song; empty if there is none to show.
-fn picture_in(path: &Path) -> Vec<u8> {
+fn picture_in(path: &Path) -> Result<Vec<u8>, String> {
     let song = File::open(path).and_then(|f| Ok((f.metadata()?.len(), f)));
-    let picture = song
-        .ok()
-        .and_then(|(len, f)| tags::read(f, len, true).picture);
-    picture
+    let found = song.ok().and_then(|(len, f)| tags::read(f, len, true));
+    let picture = found.ok_or(UNREADABLE)?.picture;
+    Ok(picture
         .filter(|p| tags::usable(p).is_ok())
-        .unwrap_or_default()
+        .unwrap_or_default())
 }
 
 /// An image the user picked.
@@ -219,18 +225,14 @@ pub async fn song_tags(
     work(move || Ok(app.state::<Music>().tags(&store, &paths, TURN))).await
 }
 
-/// The picture inside this song, or nothing.
+/// The picture inside this song, or nothing. Rejects if that can't be told now.
 #[tauri::command]
 pub async fn song_picture(window: WebviewWindow, path: String) -> Result<Response, String> {
     let app = from_main(&window)?;
     work(move || {
-        let listed = app.state::<Music>().song(&path).is_some();
-        let picture = if listed {
-            picture_in(Path::new(&path))
-        } else {
-            Vec::new()
-        };
-        Ok(Response::new(picture))
+        let song = app.state::<Music>().song(&path);
+        song.ok_or(UNREADABLE)?;
+        picture_in(Path::new(&path)).map(Response::new)
     })
     .await
 }
@@ -387,7 +389,42 @@ mod tests {
             ("c.mp3", b"nothing".to_vec()),
         ]);
         let of = |i: usize| picture_in(Path::new(&paths[i]));
-        assert_eq!((of(0), of(1), of(2)), (whole, vec![], vec![]));
+        assert_eq!((of(0), of(1), of(2)), (Ok(whole), Ok(vec![]), Ok(vec![])));
+    }
+
+    #[test]
+    fn a_song_that_can_not_be_read_now_is_asked_again() {
+        let picture = png(2, 2);
+        let (_dir, music, store, paths) = folder(&[
+            ("a.mp3", mp3("One", "A", Some(&picture))),
+            ("b.mp3", mp3("Two", "A", None)),
+        ]);
+        // Opens, but every read fails: another program has locked its bytes.
+        let other = File::options().write(true).open(&paths[0]).unwrap();
+        other.lock().unwrap();
+        let found = music.tags(&store, &paths, LONG);
+        assert_eq!(titles(&found), [None, Some("Two")]);
+        assert_eq!(found[0], None);
+        assert!(!fs::read_to_string(&store).unwrap().contains("a.mp3"));
+        assert!(picture_in(Path::new(&paths[0])).is_err());
+        assert!(picture_in(Path::new("gone.mp3")).is_err());
+
+        other.unlock().unwrap();
+        let found = music.tags(&store, &paths, LONG);
+        assert_eq!(titles(&found), [Some("One"), Some("Two")]);
+        assert_eq!(picture_in(Path::new(&paths[0])), Ok(picture));
+    }
+
+    #[test]
+    fn what_another_version_remembered_is_read_again() {
+        let (_dir, music, store, paths) = folder(&[("a.mp3", mp3("One", "A", None))]);
+        music.tags(&store, &paths, LONG);
+        let stored = fs::read_to_string(&store).unwrap();
+        let older = stored.replace(&format!("[{VERSION},"), "[0,");
+        fs::write(&store, older.replace("One", "Stored")).unwrap();
+        let next = Music::default();
+        next.list([Path::new(&paths[0]).parent().unwrap().into()].into_iter());
+        assert_eq!(titles(&next.tags(&store, &paths, LONG)), [Some("One")]);
     }
 
     #[test]

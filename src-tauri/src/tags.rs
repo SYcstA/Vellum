@@ -25,11 +25,13 @@ pub struct Tags {
     front: bool,
 }
 
-/// `whole`: the picture is wanted, not only whether there is one.
-pub fn read<R: Read + Seek>(file: R, len: u64, whole: bool) -> Tags {
+/// `whole`: the picture is wanted, not only whether there is one. None if the file could not
+/// be read to the end of its tags, which says nothing about them.
+pub fn read<R: Read + Seek>(file: R, len: u64, whole: bool) -> Option<Tags> {
     let mut tags = Tags::default();
-    let _ = song(&mut Reader::new(file, len), whole, &mut tags);
-    tags
+    let mut reader = Reader::new(file, len);
+    let _ = song(&mut reader, whole, &mut tags);
+    (!reader.failed).then_some(tags)
 }
 
 /// Whether the page may decode this: a known kind, of a size that fits in memory.
@@ -103,6 +105,8 @@ struct Reader<R> {
     len: u64,
     reads: u32,
     bytes: u64,
+    /// The drive is gone, the file is locked or shorter than it was.
+    failed: bool,
 }
 
 impl<R: Read + Seek> Reader<R> {
@@ -112,6 +116,7 @@ impl<R: Read + Seek> Reader<R> {
             len,
             reads: MAX_READS,
             bytes: MAX_BYTES,
+            failed: false,
         }
     }
     /// All `n` bytes at `pos`, or None.
@@ -121,9 +126,15 @@ impl<R: Read + Seek> Reader<R> {
         }
         self.reads -= 1;
         self.bytes -= n;
-        self.file.seek(SeekFrom::Start(pos)).ok()?;
         let mut piece = vec![0; n as usize];
-        self.file.read_exact(&mut piece).ok()?;
+        let sought = self.file.seek(SeekFrom::Start(pos));
+        if sought
+            .and_then(|_| self.file.read_exact(&mut piece))
+            .is_err()
+        {
+            (self.failed, self.reads) = (true, 0);
+            return None;
+        }
         Some(piece)
     }
 }
@@ -320,12 +331,24 @@ fn attached(encoding: u8, b: &[u8], short: bool) -> Option<(bool, &[u8])> {
     Some((kind == 3, rest.get(described..)?))
 }
 
+/// Latin-1 with letters where that has control characters; many programs write this instead.
+fn windows_1252(b: u8) -> char {
+    const LETTERS: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    match b {
+        0x80..=0x9f => LETTERS[usize::from(b - 0x80)],
+        _ => b.into(),
+    }
+}
+
 fn text(encoding: u8, b: &[u8]) -> Option<String> {
     clean(&match encoding {
         // Often UTF-8 in truth.
-        0 => {
-            String::from_utf8(b.to_vec()).unwrap_or_else(|_| b.iter().map(|&x| x as char).collect())
-        }
+        0 => String::from_utf8(b.to_vec())
+            .unwrap_or_else(|_| b.iter().map(|&x| windows_1252(x)).collect()),
         1 | 2 => {
             let big = match b.get(..2) {
                 Some([0xfe, 0xff]) => true,
@@ -545,6 +568,7 @@ fn mp4_text<R: Read + Seek>(r: &mut Reader<R>, list: (u64, u64), name: &[u8; 4])
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use std::io::ErrorKind;
 
     pub(crate) fn png(w: u32, h: u32) -> Vec<u8> {
         let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
@@ -720,8 +744,22 @@ pub(crate) mod tests {
         }
     }
 
+    /// A drive that answers this many reads, and then no more.
+    struct Failing<'a>(Cursor<&'a [u8]>, u32);
+    impl Read for Failing<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.1 = self.1.checked_sub(1).ok_or(ErrorKind::TimedOut)?;
+            self.0.read(buf)
+        }
+    }
+    impl Seek for Failing<'_> {
+        fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+            self.0.seek(to)
+        }
+    }
+
     fn tags(b: &[u8]) -> Tags {
-        read(Cursor::new(b), b.len() as u64, true)
+        read(Cursor::new(b), b.len() as u64, true).unwrap()
     }
     fn names(b: &[u8]) -> (Option<String>, Option<String>) {
         let t = tags(b);
@@ -772,6 +810,15 @@ pub(crate) mod tests {
         assert_eq!(
             of(3, with(0, "森".into()), b"\0B".to_vec()),
             some("森", "B")
+        );
+        // Marked as Latin-1, but written by Windows; 0x81 is no letter there.
+        assert_eq!(
+            of(
+                3,
+                b"\0Don\x92t Stop\x81".to_vec(),
+                b"\0\x8cuvre \x96 Live\x85 \x80\x9f\xff".to_vec()
+            ),
+            some("Don’t Stop", "Œuvre – Live… €Ÿÿ")
         );
         let old = id3(
             2,
@@ -1088,6 +1135,20 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_file_that_can_not_be_read_is_not_one_without_tags() {
+        for (i, song) in examples().iter().enumerate() {
+            let len = song.len() as u64;
+            let mut file = Counted(Cursor::new(song), 0, 0);
+            assert!(read(&mut file, len, true).is_some());
+            for reads in 0..file.2 {
+                let file = Failing(Cursor::new(song), reads);
+                assert_eq!(read(file, len, true), None, "example {i}, {reads} reads");
+            }
+            assert!(read(Failing(Cursor::new(song), file.2), len, true).is_some());
+        }
+    }
+
+    #[test]
     fn a_file_can_not_keep_the_reader_busy() {
         // A million empty frames, atoms and pages.
         let mut frames = id3(3, 0, &[]);
@@ -1098,7 +1159,10 @@ pub(crate) mod tests {
         let pages = ogg(&[b"OpusHead".to_vec(), vec![0; 255 * 4000]], 1);
         for song in [frames, atoms, pages] {
             let mut file = Counted(Cursor::new(&song), 0, 0);
-            assert_eq!(read(&mut file, song.len() as u64, true), Tags::default());
+            assert_eq!(
+                read(&mut file, song.len() as u64, true),
+                Some(Tags::default())
+            );
             assert!((1000..=MAX_READS).contains(&file.2), "{} reads", file.2);
         }
         // One that claims to be larger than it is, and a picture beyond the limit.
@@ -1108,7 +1172,7 @@ pub(crate) mod tests {
         let big = [png(1, 1), vec![0; MAX_PICTURE as usize]].concat();
         for whole in [true, false] {
             let song = mp3("T", "A", Some(&big));
-            let t = read(Cursor::new(&song), song.len() as u64, whole);
+            let t = read(Cursor::new(&song), song.len() as u64, whole).unwrap();
             assert_eq!((t.title.as_deref(), t.picture), (Some("T"), None));
         }
     }
@@ -1128,7 +1192,7 @@ pub(crate) mod tests {
         ]));
         for song in songs {
             let mut file = Counted(Cursor::new(&song), 0, 0);
-            let t = read(&mut file, song.len() as u64, false);
+            let t = read(&mut file, song.len() as u64, false).unwrap();
             assert_eq!(
                 (t.title.as_deref(), t.artist.as_deref()),
                 (Some("T"), Some("A"))
