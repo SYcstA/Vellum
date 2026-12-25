@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   runs: [] as Run[],
   calls: [] as string[],
   deleteFails: false,
+  busy: "",
   listener: (_: unknown) => {},
 }));
 const M = "C:\\music\\";
@@ -33,15 +34,17 @@ vi.mock("@tauri-apps/api/core", () => ({
     }
     h.calls.push([cmd, args.id, args.title ?? args.titles?.join("+")].filter(Boolean).join(" "));
     if (cmd === "download_song") return new Promise<string>((resolve, reject) => {
+      h.busy = args.id;
       h.runs.push({
         id: args.id, title: args.title,
         progress: (done) => h.listener({ payload: { id: args.id, title: args.title, done, total: 10 } }),
-        ok: () => { (h.disk[folder] ??= []).push(file(folder, `0${args.title.slice(1)} ${args.title}`, 10)); resolve(folder); },
-        fail: reject,
+        ok: () => { (h.disk[folder] ??= []).push(file(folder, `0${args.title.slice(1)} ${args.title}`, 10)); h.busy = ""; resolve(folder); },
+        fail: (message) => { h.busy = ""; reject(message); },
       });
     });
-    if (cmd === "cancel_download") last().fail("Cancelled");
+    if (cmd === "cancel_download") setTimeout(() => last().fail("Cancelled")); // the download notices a little later
     if (cmd === "remove_songs") {
+      if (h.busy === args.id) throw "Already downloading";
       if (h.deleteFails) throw "File in use";
       const left = h.disk[folder].filter((f) => !/^\d+ (a|b|c|old)/.test(f.name) || (args.titles && !args.titles.includes(f.name.slice(3))));
       if (left.length) h.disk[folder] = left;
@@ -76,7 +79,7 @@ async function launch() {
 }
 beforeEach(async () => {
   localStorage.clear();
-  h.disk = {}; h.runs = []; h.calls = []; h.deleteFails = false; engine.loads = []; engine.playing = false;
+  h.disk = {}; h.runs = []; h.calls = []; h.deleteFails = false; h.busy = ""; engine.loads = []; engine.playing = false;
   await launch();
 });
 
