@@ -28,10 +28,11 @@ function spot(name: Key, saved: FloatPosition | undefined, screens: Screen[], lo
   const s = screens.find((a) => a.name === saved?.monitor) ?? screens[0];
   if ([saved?.x, saved?.y, saved?.width, saved?.height].every(Number.isFinite)) {
     const { pin: _, ...place } = saved as Place & { pin?: boolean };
-    // The dock was wider once; its middle stays where it was.
-    const dock = name === "dock" && { x: place.x + (place.width - DOCK.width) / 2, ...DOCK };
     // Saved by v0.4, so made for the screen it was on.
-    return { s, place: { ...place, home: place.home ?? areaOf(s), ...dock } };
+    const area = areaOf(s), own = place.home ?? area;
+    // The dock was wider once; its middle stays where it was. A place counts in px of the screen, a width without the zoom.
+    const shift = (place.width - DOCK.width) / 2 * zoomOn(area, own, DOCK, look) * own.width / area.width;
+    return { s, place: { ...place, home: own, ...(name === "dock" && { x: place.x + shift, ...DOCK }) } };
   }
   const area = areaOf(s);
   let zoom = zoomOn(area, home ?? area, { width: 0, height: 0 }, look);

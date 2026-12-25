@@ -45,7 +45,7 @@ import { useAppStore } from "../store/useAppStore";
 import { useSoundStore } from "../store/useSoundStore";
 import { DOCK, closeWidget, floatPlacement, floatRecord, startDisplayMode, syncWindows, tidyFloating, wantedWindows, widgetReady } from "./floatWindows";
 import { BAR, tidyScreen } from "./layout";
-import type { Screen } from "./zoom";
+import { toScreen, type Screen } from "./zoom";
 
 const screen = (name: string, x: number, y: number, width: number, height: number, scale = 1): Screen => ({ name, x, y, width, height, scale });
 const laptop = screen("A", 0, 0, 1920, 1032);
@@ -84,6 +84,14 @@ describe("floatPlacement (logical, saved from the work area's corner) → physic
   it("gives the dock its own size, whatever was saved, with its middle where it was", () => {
     expect(floatPlacement("dock", { x: 590, y: 5, width: 740, height: 900, monitor: "A" }, [laptop])).toMatchObject({ x: 640, y: 5, ...DOCK });
     expect(floatPlacement("dock", { x: 5, y: 5, ...DOCK, monitor: "A" }, [laptop])).toMatchObject({ x: 5, y: 5, ...DOCK });
+  });
+  it.each([
+    { size: 2, s: laptop }, { size: 1.5, s: laptop }, { size: 0.5, s: laptop }, { size: 1, s: right }, { size: 1, s: screen("L", 0, 0, 3840, 2064) },
+  ])("keeps the middle of the wider dock of v0.4 at Size $size on $s.name", ({ size, s }) => {
+    const look = { size, fit: true }, saved = { x: 200, y: 5, width: 740, height: 68, monitor: s.name!, home: HOME };
+    const before = toScreen(saved, s, look), now = floatPlacement("dock", saved, [s], look)!;
+    expect(now.width).toBeLessThan(before.width);
+    expect(Math.abs(now.x + now.width / 2 - before.x - before.width / 2)).toBeLessThanOrEqual(1);
   });
   it("lays out tidily for the size, and for the monitor the dashboard was made for", () => {
     const big = floatPlacement("dock", undefined, [laptop], { size: 2, fit: false })!;
