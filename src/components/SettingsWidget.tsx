@@ -75,23 +75,26 @@ function ShortcutRow({ label, hint, value, defaultValue, apply }: {
   const keys = capturing ? preview || "Press keys…" : describeShortcut(value);
   return (
     <div>
-      <div className="flex items-center gap-1">
-        <div className="flex-1 min-w-0">
+      {/* Long keys go below the name instead of squeezing it. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex-1 basis-28">
           <p className="text-xs text-white/90">{label}</p>
           <p className="text-[11px] leading-snug text-white/60">{hint}</p>
         </div>
-        {!capturing && value !== defaultValue && (
-          <button onClick={() => save(defaultValue)} title={`Reset to ${describeShortcut(defaultValue)}`} aria-label={`Reset ${label}`} className={`${PLAIN} ${SMALL} !px-2 shrink-0`}>Reset</button>
-        )}
-        <button
-          onKeyDown={capturing ? capture : undefined}
-          onClick={() => { setCapturing(true); setError(""); setPreview(""); }}
-          onBlur={() => { setCapturing(false); setPreview(""); }}
-          title="Click, then press the new combo (Esc to cancel)" aria-label={`${label}: ${keys}`}
-          className={`${capturing ? `${SOFT} border border-indigo-400` : QUIET} ${SMALL} shrink-0 min-w-24 tabular-nums`}
-        >
-          {keys}
-        </button>
+        <div className="ml-auto flex items-center gap-1">
+          {!capturing && value !== defaultValue && (
+            <button onClick={() => save(defaultValue)} title={`Reset to ${describeShortcut(defaultValue)}`} aria-label={`Reset ${label}`} className={`${PLAIN} ${SMALL} !px-2 shrink-0`}>Reset</button>
+          )}
+          <button
+            onKeyDown={capturing ? capture : undefined}
+            onClick={() => { setCapturing(true); setError(""); setPreview(""); }}
+            onBlur={() => { setCapturing(false); setPreview(""); }}
+            title="Click, then press the new combo (Esc to cancel)" aria-label={`${label}: ${keys}`}
+            className={`${capturing ? `${SOFT} border border-indigo-400` : QUIET} ${SMALL} shrink-0 min-w-24 tabular-nums`}
+          >
+            {keys}
+          </button>
+        </div>
       </div>
       {error && <p role="alert" className={`mt-1 ${ERROR}`}>{error}</p>}
     </div>
@@ -348,8 +351,8 @@ function SettingsWidget() {
               {!inFloating && (
                 <Group name="Wallpaper" aside={
                   <>
-                    <button onClick={handleBrowseWallpaper} className={`${QUIET} ${SMALL}`}>{wallpaperPath ? "Change Image…" : "Choose Image…"}</button>
                     {wallpaperPath && <button onClick={() => setWallpaperPath(null)} title="Remove custom wallpaper" className={`${PLAIN} ${SMALL} !px-2`}>Reset</button>}
+                    <button onClick={handleBrowseWallpaper} className={`${QUIET} ${SMALL}`}>{wallpaperPath ? "Change Image…" : "Choose Image…"}</button>
                   </>
                 }>
                   {wallpaperPath && <p className="text-[11px] text-white/60 truncate" title={wallpaperPath}>{wallpaperPath}</p>}
