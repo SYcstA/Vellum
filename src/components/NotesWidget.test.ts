@@ -152,3 +152,27 @@ it("keeps the draft of a new note typed right before quitting", async () => {
   await act(async () => quitApp());
   expect(loadDraft()).toEqual({ title: "", content: "draft" });
 });
+
+it("opens a note from the list with the keyboard: Enter, and Space where that does not lift it", async () => {
+  const press = (key: string, title: string) => act(async () => { row(title).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+  await press("Enter", "Two");
+  expect(editorOf()).toBe("Two");
+  const search = host.querySelector<HTMLInputElement>("input[placeholder^='Search notes']")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "one");
+  act(() => { search.dispatchEvent(new Event("input", { bubbles: true })); });
+  await press(" ", "One");
+  expect(editorOf()).toBe("One");
+});
+
+it("leaves the title alone after Escape", async () => {
+  const editNoteTitle = vi.fn(async () => {});
+  act(() => useAppStore.setState({ editNoteTitle }));
+  const title = host.querySelector<HTMLInputElement>("input[placeholder='Note title']")!;
+  act(() => title.focus());
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(title, "Other");
+  act(() => { title.dispatchEvent(new Event("input", { bubbles: true })); });
+  expect(title.value).toBe("Other");
+  act(() => { title.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  await act(async () => title.blur());
+  expect([title.value, editNoteTitle.mock.calls]).toEqual(["One", []]);
+});

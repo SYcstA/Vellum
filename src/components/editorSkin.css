@@ -1,0 +1,100 @@
+/* The note editor's toolbar, menus and dialogs in the look of the other windows (docs/DESIGN.md; the text itself: RichTextEditor.tsx).
+   TinyMCE's own skin is in a layer, so every rule here wins from it. --sheet comes from RichTextEditor. */
+@import "tinymce/skins/ui/oxide/skin.min.css" layer(oxide);
+
+.tox {
+  --ink: 255 255 255; --quiet: rgb(var(--ink) / 0.6); --strong: rgb(var(--ink) / 0.9); --hover: rgb(var(--ink) / 0.1);
+  --field: rgb(var(--ink) / 0.05); --line: rgb(var(--ink) / 0.1); --active: var(--color-indigo-300);
+}
+[data-theme="light"] .tox { --ink: 0 0 0; --quiet: rgb(0 0 0 / 0.64); --hover: rgb(0 0 0 / 0.07); --field: rgb(0 0 0 / 0.045); --active: #4338ca; }
+.tox, .tox * { font-family: var(--font-sans); letter-spacing: inherit; }
+.tox .line-icon.line-icon { fill: none; }
+.tox :is(.tox-tbtn, .tox-button, .tox-collection__item) :is(.tox-icon, .tox-tbtn__icon-wrap, .tox-collection__item-icon, .tox-collection__item-checkmark) svg:not(.line-icon) { fill: currentColor; }
+
+/* The editor lies on the glass of its window. */
+.tox.tox-tinymce { border: 0; border-radius: 0; background: transparent; }
+.tox .tox-editor-container, .tox .tox-edit-area, .tox .tox-edit-area__iframe { background: transparent; }
+.tox:not(.tox-tinymce-inline) .tox-editor-header { padding: 0; border-bottom: 1px solid rgb(var(--ink) / 0.08); background: transparent; box-shadow: none; transition: none; }
+/* Where the text begins, while the keyboard is in it. */
+.tox .tox-edit-area::before { inset: -1px 0 auto; height: 1px; border: 0; border-radius: 0; background: var(--color-indigo-400); }
+.tox .tox-edit-area { overflow: visible; }
+
+/* ── Toolbar ── */
+.tox :is(.tox-toolbar, .tox-toolbar-overlord, .tox-toolbar__primary) { background: transparent; }
+.tox .tox-toolbar-overlord .tox-toolbar__primary { padding: 0 10px 6px; }
+.tox .tox-toolbar__group { gap: 2px; padding: 0; border: 0; }
+.tox .tox-toolbar__group:not(:last-of-type)::after { content: ""; width: 1px; height: 14px; margin: 0 5px; background: rgb(var(--ink) / 0.14); }
+.tox .tox-tbtn { width: 28px; height: 28px; margin: 0; border-radius: 8px; background: transparent; color: rgb(var(--ink) / 0.7); cursor: pointer; transition: color 120ms, background-color 120ms; }
+.tox .tox-tbtn.tox-tbtn-more { width: 28px; padding: 0; }
+.tox .tox-tbtn:is(:hover, :focus) { background: var(--hover); color: var(--strong); }
+.tox .tox-tbtn:focus:not(:focus-visible, :hover) { background: transparent; }
+.tox .tox-tbtn:is(.tox-tbtn--enabled, .tox-tbtn--active) { background: var(--hover); color: var(--active); }
+.tox .tox-tbtn.tox-tbtn--disabled { background: transparent; color: rgb(var(--ink) / 0.35); cursor: default; }
+.tox .tox-tbtn.tox-tbtn { outline: 0; }
+.tox .tox-tbtn.tox-tbtn::after { inset: 0; border-radius: inherit; box-shadow: none; }
+.tox .tox-tbtn.tox-tbtn:focus-visible::after { box-shadow: inset 0 0 0 2px var(--color-indigo-400); }
+.tox .tox-split-button { margin: 0; border-radius: 8px; }
+.tox .tox-split-button:hover { box-shadow: none; }
+.tox .tox-split-button__main { border-radius: 8px 0 0 8px; }
+.tox .tox-split-button__chevron { width: 24px; border-radius: 0 8px 8px 0; }
+.tox .tox-split-button__chevron svg { margin-left: -4px; }
+
+/* ── What lies on top: the rest of the toolbar, menus, tooltips, the link's own toolbar ── */
+.tox :is(.tox-menu, .tox-pop__dialog, .tox-toolbar__overflow, .tox-tooltip__body, .tox-dialog) {
+  border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.55); color: var(--strong);
+}
+[data-theme="light"] .tox :is(.tox-menu, .tox-pop__dialog, .tox-toolbar__overflow, .tox-tooltip__body, .tox-dialog) { box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.3); }
+.tox.tox-tinymce-aux .tox-toolbar__overflow { padding: 4px; }
+.tox .tox-pop::before, .tox .tox-pop::after { display: none; }
+.tox .tox-pop .tox-toolbar { gap: 0; padding: 4px; }
+.tox .tox-pop .tox-toolbar__group:not(:last-of-type)::after { margin: 0 4px; }
+.tox .tox-tooltip__body { padding: 3px 8px; border-radius: 8px; font-size: 11px; font-weight: 500; }
+
+.tox .tox-menu.tox-collection.tox-collection--list { padding: 4px; }
+.tox .tox-menu.tox-collection.tox-collection--toolbar { padding: 6px; }
+.tox .tox-collection--list .tox-collection__group { padding: 0; border-color: rgb(var(--ink) / 0.08); }
+.tox .tox-collection__item { border-radius: 8px; color: rgb(var(--ink) / 0.8); cursor: pointer; }
+.tox .tox-collection--list .tox-collection__item { min-height: 30px; padding: 2px 8px 2px 4px; }
+.tox .tox-collection__item-label { font-size: 12px; font-weight: 400; line-height: 1.4; color: inherit; }
+.tox .tox-collection .tox-collection__item.tox-collection__item--enabled:not(.tox-collection__item--state-disabled) { background: transparent; color: var(--active); }
+.tox .tox-collection--toolbar .tox-collection__item.tox-collection__item--enabled:not(.tox-collection__item--state-disabled) { background: var(--hover); }
+.tox .tox-collection .tox-collection__item.tox-collection__item--active:not(.tox-collection__item--state-disabled) { background: var(--hover); color: var(--strong); }
+.tox .tox-collection .tox-collection__item.tox-collection__item--state-disabled { color: rgb(var(--ink) / 0.4); }
+.tox .tox-collection .tox-collection__item::after { border-radius: 8px; box-shadow: none; }
+.tox .tox-collection .tox-collection__item:focus-visible::after { box-shadow: inset 0 0 0 2px var(--color-indigo-400); }
+
+/* ── Dialogs: link, find and replace ── */
+.tox .tox-dialog-wrap__backdrop { background: rgb(0 0 0 / 0.4); backdrop-filter: blur(8px); }
+body:not(.tox-force-desktop) .tox .tox-dialog { align-self: center; width: 380px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); margin: 0; border-radius: 16px; }
+.tox .tox-dialog__header { padding: 16px 14px 0 20px; background: transparent; color: inherit; }
+.tox .tox-dialog__title { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.tox .tox-dialog__body { color: inherit; font-size: 13px; }
+.tox .tox-dialog__body-content { padding: 4px 20px 2px; }
+.tox .tox-dialog__body-content > * { margin-top: 12px; }
+.tox .tox-form__group { margin-bottom: 0; }
+.tox .tox-form { gap: 10px; }
+.tox .tox-label { padding: 0 0 4px; font-size: 11px; font-weight: 400; line-height: 1.4; color: var(--quiet); }
+.tox .tox-dialog__body-content p { font-size: 13px; line-height: 1.6; color: rgb(var(--ink) / 0.7); }
+.tox .tox-dialog__footer { padding: 16px 20px 20px; border: 0; background: transparent; }
+.tox .tox-dialog__footer-end { gap: 8px; }
+
+.tox :is(.tox-textfield, .tox-toolbar-textfield) { height: 32px; min-height: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--strong); font-size: 13px; line-height: 20px; }
+.tox .tox-toolbar-textfield { width: 190px; height: 28px; margin: 0; padding: 0 8px; border-radius: 8px; font-size: 12px; }
+.tox :is(.tox-textfield, .tox-toolbar-textfield):focus { border-color: var(--color-indigo-400); background: var(--field); box-shadow: 0 0 0 1px var(--color-indigo-400); }
+.tox .tox-pop .tox-label { margin: 0; padding: 0 6px; }
+
+.tox .tox-button { min-height: 32px; margin: 0; padding: 5px 16px; border: 1px solid transparent; border-radius: 8px; font-size: 13px; font-weight: 500; line-height: 20px; cursor: pointer; }
+.tox .tox-button.tox-button::before { inset: -1px; border-radius: 8px; opacity: 1; box-shadow: none; }
+.tox .tox-button.tox-button:focus-visible::before { box-shadow: 0 0 0 2px var(--color-indigo-400), inset 0 0 0 2px rgb(255 255 255 / 0.6); }
+.tox .tox-button.tox-button:not(.tox-button--secondary, .tox-button--naked) { background: var(--main); border-color: transparent; color: #fff; }
+.tox .tox-button.tox-button:not(.tox-button--secondary, .tox-button--naked):hover:not([disabled]) { background: var(--main-hover); }
+.tox .tox-button.tox-button--secondary, .tox .tox-button.tox-button--secondary:is(:hover, :focus, :active):not(:disabled) { border-color: var(--line); background: var(--field); color: rgb(var(--ink) / 0.7); }
+.tox .tox-button.tox-button--secondary:hover:not(:disabled) { background: var(--hover); }
+.tox .tox-button.tox-button--naked, .tox .tox-button.tox-button--naked:is(:hover, :focus, :active):not(:disabled) { width: auto; border-color: transparent; background: transparent; color: var(--quiet); }
+.tox .tox-button.tox-button--secondary[data-mce-name="Cancel"]:not(:hover) { border-color: transparent; background: transparent; }
+.tox .tox-button.tox-button--naked:hover:not(:disabled) { background: var(--hover); color: var(--strong); }
+.tox .tox-button:is(.tox-button--secondary, .tox-button--naked):focus-visible::before { box-shadow: 0 0 0 2px var(--color-indigo-400); }
+.tox .tox-button[disabled] { opacity: 0.4; cursor: default; }
+.tox .tox-button.tox-button--icon { width: 28px; min-height: 28px; height: 28px; padding: 0; justify-content: center; display: inline-flex; align-items: center; }
+
+@media (prefers-reduced-motion: reduce) { .tox, .tox *, .tox *::before, .tox *::after { transition: none !important; } }

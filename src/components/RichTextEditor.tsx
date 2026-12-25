@@ -4,12 +4,15 @@ import { runAppHotkeyFromEditor } from "../utils/hotkeys";
 import { floating } from "../store/shared";
 import { useAppStore } from "../store/useAppStore";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { __iconNode as disc } from "lucide-react/dist/esm/icons/disc-3.mjs";
+import { __iconNode as music } from "lucide-react/dist/esm/icons/music.mjs";
+import { __iconNode as play } from "lucide-react/dist/esm/icons/play.mjs";
+import { useSheet } from "./Overlay";
 
 // Self-hosted TinyMCE (offline, no CDN / API key).
 import "tinymce/tinymce";
 import "tinymce/models/dom/model";
 import "tinymce/themes/silver";
-import "tinymce/icons/default";
 import "tinymce/plugins/lists";
 import "tinymce/plugins/advlist";
 import "tinymce/plugins/link";
@@ -17,7 +20,8 @@ import "tinymce/plugins/autolink";
 import "tinymce/plugins/searchreplace";
 import "tinymce/plugins/wordcount";
 
-import "tinymce/skins/ui/oxide/skin.min.css";
+import { svg } from "./editorIcons";
+import "./editorSkin.css";
 import contentUiCss from "tinymce/skins/ui/oxide/content.min.css?inline";
 import contentCss from "tinymce/skins/content/default/content.min.css?inline";
 
@@ -44,26 +48,55 @@ function tagLinks(editor: { dom: any; getBody: () => HTMLElement; undoManager: a
   });
 }
 
-const LINK_CHIP_CSS = (dark: boolean) => `
-  a { cursor: pointer; color: ${dark ? "#a5b4fc" : "#4338ca"}; text-decoration: underline; text-underline-offset: 2px; }
-  a:hover { text-decoration-thickness: 2px; }
-  a[data-provider] {
-    display: inline-block; text-decoration: none; padding: 0 8px; border-radius: 999px;
-    border: 1px solid currentColor; font-size: 13px; line-height: 1.6; font-weight: 500;
-  }
-  a[data-provider]::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: currentColor; }
-  a[data-provider="youtube"] { color: ${dark ? "#fca5a5" : "#b91c1c"}; }
-  a[data-provider="ytmusic"] { color: ${dark ? "#fdba74" : "#c2410c"}; }
-  a[data-provider="spotify"] { color: ${dark ? "#86efac" : "#15803d"}; }
-`;
-
-/** App.css does not reach into the editor's page. */
-const SCROLLBAR_CSS = (dark: boolean) => {
-  const thumb = (alpha: number) => `background: rgba(${dark ? "255, 255, 255" : "0, 0, 0"}, ${alpha});`;
+/** App.css does not reach into the editor's page. Everything a note can hold: also what was pasted, or written in an older version. */
+const pageCss = (dark: boolean) => {
+  const ink = (alpha: number) => `rgba(${dark ? "255, 255, 255" : "0, 0, 0"}, ${alpha})`;
+  const badge = (provider: Provider, color: string, icon: typeof play) => `
+  a[data-provider="${provider}"] { --badge: ${color}; --icon: url("data:image/svg+xml,${encodeURIComponent(svg(icon))}"); }`;
   return `
+  body {
+    margin: 0; padding: 12px max(16px, 100% - 90ch) 16px 16px; background: transparent; color: ${ink(dark ? 0.9 : 0.88)};
+    font: 14px/1.6 ${getComputedStyle(document.documentElement).getPropertyValue("--font-sans") || "system-ui"}; letter-spacing: -0.011em; overflow-wrap: anywhere;
+    -webkit-font-smoothing: antialiased; caret-color: ${dark ? "#a5b4fc" : "#4338ca"};
+  }
+  ::selection { background: ${dark ? "rgba(129, 140, 248, 0.45)" : "rgba(79, 70, 229, 0.24)"}; }
+  p, ul, ol, dl, pre, table, figure, blockquote { margin: 0 0 0.75em; }
+  h1, h2, h3, h4, h5, h6 { margin: 1.2em 0 0.4em; font-size: 14px; font-weight: 600; line-height: 1.35; }
+  h1 { font-size: 20px; } h2 { font-size: 17px; } h3 { font-size: 15px; }
+  body > :first-child { margin-top: 0; }
+  strong, b { font-weight: 600; }
+  ul, ol { padding-left: 24px; } li > ul, li > ol { margin-bottom: 0; }
+  li + li, li > ul, li > ol { margin-top: 0.2em; }
+  li::marker { color: ${ink(dark ? 0.6 : 0.64)}; font-variant-numeric: tabular-nums; }
+  .mce-content-body:not([dir=rtl]) blockquote { margin-left: 0; padding-left: 12px; border-left: 2px solid ${ink(0.2)}; color: ${ink(0.7)}; }
+  code, pre { border-radius: 6px; background: ${ink(dark ? 0.08 : 0.06)}; font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; }
+  code { padding: 1px 4px; } pre { padding: 8px 12px; white-space: pre-wrap; } pre code { padding: 0; background: none; }
+  hr { margin: 1.2em 0; border: 0; border-top: 1px solid ${ink(0.15)}; }
+  img, video { max-width: 100%; height: auto; border-radius: 8px; }
+  table { max-width: 100%; }
+  table td, table th { border-color: ${ink(0.2)} !important; vertical-align: top; }
+  th { font-weight: 600; text-align: left; }
+  figure figcaption { color: ${ink(dark ? 0.6 : 0.64)}; font-size: 12px; }
+
+  a { cursor: pointer; color: ${dark ? "#a5b4fc" : "#4338ca"}; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  .mce-content-body a[data-mce-selected] { border-radius: 3px; background: ${ink(0.08)}; box-shadow: 0 0 0 2px ${ink(0.08)}; }
+  .mce-content-body a[data-provider] {
+    padding: 2px 7px 2px 5px; border-radius: 6px; background: color-mix(in srgb, var(--badge) 15%, transparent); box-shadow: none;
+    color: var(--badge); font-size: 13px; font-weight: 500; text-decoration: none; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  }
+  .mce-content-body a[data-provider]:is(:hover, [data-mce-selected]) { background: color-mix(in srgb, var(--badge) 25%, transparent); }
+  a[data-provider]::before { content: ""; display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+  ${badge("youtube", dark ? "#fca5a5" : "#b91c1c", play)}
+  ${badge("ytmusic", dark ? "#fdba74" : "#9a3412", disc)}
+  ${badge("spotify", dark ? "#86efac" : "#166534", music)}
+
+  .mce-content-body .mce-match-marker { background: ${dark ? "rgba(252, 211, 77, 0.3)" : "rgba(217, 119, 6, 0.25)"}; color: inherit; }
+  .mce-content-body .mce-match-marker-selected { background: ${dark ? "#fcd34d" : "#b45309"}; color: ${dark ? "#18181b" : "#fff"}; }
+
   ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-thumb { ${thumb(dark ? 0.12 : 0.18)} border-radius: 999px; }
-  ::-webkit-scrollbar-thumb:hover { ${thumb(dark ? 0.22 : 0.3)} }
+  ::-webkit-scrollbar-thumb { background: ${ink(dark ? 0.12 : 0.18)}; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: ${ink(dark ? 0.22 : 0.3)}; }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 `;
 };
@@ -75,7 +108,10 @@ type Props = {
 };
 
 export default function RichTextEditor({ value, onChange, dark }: Props) {
-  return (
+  const sheet = useSheet().backgroundColor;
+  return (<>
+    {/* Menus and dialogs hang outside the window, and Glass and Pure Black differ only in this. */}
+    <style>{`.tox { --sheet: ${sheet}; }`}</style>
     <Editor
       // init (and its baked-in content_style text colour) is only read on mount,
       // so remount when the theme flips or the text stays the old colour.
@@ -89,6 +125,7 @@ export default function RichTextEditor({ value, onChange, dark }: Props) {
         statusbar: false,
         branding: false,
         skin: false,
+        icons: "vellum",
         content_css: false,
         plugins: "lists advlist link autolink searchreplace wordcount",
         toolbar:
@@ -96,9 +133,7 @@ export default function RichTextEditor({ value, onChange, dark }: Props) {
         content_style: [
           contentCss,
           contentUiCss,
-          `body { background: transparent; color: ${dark ? "#e5e7eb" : "#111827"}; font-size: 14px; line-height: 1.6; }`,
-          LINK_CHIP_CSS(dark),
-          SCROLLBAR_CSS(dark),
+          pageCss(dark),
         ].join("\n"),
 
         // Link dialog: strip confusing fields, auto-prefix https://
@@ -138,6 +173,16 @@ export default function RichTextEditor({ value, onChange, dark }: Props) {
             win.open = open;
             window.open = open;
             tagLinks(editor);
+          });
+
+          // Find and Replace hangs from the text's right edge and is wider than the text in a small window: bring it back inside.
+          editor.on("OpenWindow", () => {
+            const box = document.querySelector<HTMLElement>(".tox-dialog-inline")?.parentElement;
+            if (!box) return;
+            document.body.scrollLeft = document.body.scrollTop = 0; // the focus on its field had moved the whole window
+            const { left, top, right, bottom } = box.firstElementChild!.getBoundingClientRect();
+            box.style.left = `${box.offsetLeft - Math.max(0, Math.min(left, right + 8 - innerWidth))}px`;
+            box.style.top = `${box.offsetTop - Math.max(0, Math.min(top, bottom + 8 - innerHeight))}px`;
           });
 
           // A plain click on a link opens it in the default browser / app.
@@ -186,5 +231,5 @@ export default function RichTextEditor({ value, onChange, dark }: Props) {
         },
       }}
     />
-  );
+  </>);
 }

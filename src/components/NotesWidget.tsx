@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useRef, useEffect, useCallback } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { noteContentToHtml, stripHtml } from "../utils/notes";
-import { Check, X } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 // TinyMCE is ~1.4 MB: load it only when a note is first opened.
 const RichTextEditor = lazy(() => import("./RichTextEditor"));
@@ -9,6 +9,8 @@ import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-p
 import { createPortal } from "react-dom";
 import { loadDraft, saveDraft, clearDraft, unsaved } from "../utils/draft";
 import WidgetFrame from "./WidgetFrame";
+import { useSheet } from "./Overlay";
+import { EMPTY, FIELD, IconButton, LARGE, MAIN, PLAIN, RING, SMALL, SOFT, TAG } from "./ui";
 
 function NotesWidget() {
   const notes = useAppStore((s) => s.notes);
@@ -24,7 +26,8 @@ function NotesWidget() {
   const deleteNoteById = useAppStore((s) => s.deleteNoteById);
   const addNote = useAppStore((s) => s.addNote);
   const reorderNotes = useAppStore((s) => s.reorderNotes);
-  const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
+  const light = useAppStore((s) => s.widgetThemeColor === "light");
+  const sheet = useSheet();
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleValue, setTitleValue] = useState("");
@@ -216,38 +219,32 @@ function NotesWidget() {
     discardDraft();
   };
 
-  const isLight = widgetThemeColor === "light";
-
-  const tw = (light: string, dark: string) => isLight ? light : dark;
-  const txtBody = tw("text-gray-900", "text-white");
-  const txtBody2 = tw("text-gray-700", "text-white/80");
-  const txtBody3 = tw("text-gray-500", "text-white/60");
-  const txtMuted = tw("text-gray-400", "text-white/30");
-
   // Single note row; reused for static + draggable rendering. dnd props are
   // optional so the same markup works in both modes. Merges the drag ref with
   // highlightRef when this note is the highlighted one.
   const renderNoteItem = (
     note: typeof notes[0],
     dragRef?: (el: HTMLElement | null) => void,
-    dragProps?: object,
+    dragProps?: { style?: React.CSSProperties },
     handleProps?: object | null,
     isDragging?: boolean
   ) => {
     const isSelected = note.id === activeNoteId;
-    const isHighlighted = highlightedNoteId === note.id;
     const setRef = (el: HTMLDivElement | null) => {
       if (dragRef) dragRef(el);
-      if (isHighlighted) highlightRef.current = el;
+      if (highlightedNoteId === note.id) highlightRef.current = el;
     };
     return (
-      <div key={note.id} ref={setRef} {...(dragProps || {})} {...(handleProps || {})}
-        onClick={() => openNote(note.id)}
-        className={`group flex items-center gap-1 px-2 py-1.5 rounded-lg cursor-pointer transition-all text-xs leading-relaxed ${isDragging ? "bg-zinc-800 text-white shadow-xl ring-1 ring-indigo-400/40" : isSelected ? "bg-indigo-500/20 text-indigo-600" : `${txtBody2} hover:bg-white/5`} ${isHighlighted && !isDragging ? "ring-1 ring-indigo-400/40" : ""}`}
-      >
-        <span className={`flex-1 truncate ${tw("text-gray-800", "text-white/70")}`}>{note.title}</span>
-        <button onClick={(e) => { e.stopPropagation(); setConfirmDelete({ noteId: note.id, noteTitle: note.title }); }}
-          className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-red-400 hover:text-red-500 flex items-center" title="Delete note"><X size={12} strokeWidth={2} /></button>
+      <div key={note.id} ref={setRef} {...dragProps} style={{ ...dragProps?.style, ...(isDragging && sheet) }}
+        className={`group relative flex items-center rounded-lg transition-colors ${isSelected ? "bg-white/10" : "hover:bg-white/5"}`}>
+        {/* The whole row drags; Space lifts it, Enter opens it. */}
+        <div role="button" tabIndex={0} {...handleProps} onClick={() => openNote(note.id)} onKeyDown={(e) => { if (!e.defaultPrevented && (e.key === "Enter" || (e.key === " " && !handleProps))) { e.preventDefault(); openNote(note.id); } }}
+          aria-current={isSelected || undefined} title={note.title}
+          className={`flex-1 min-w-0 h-[30px] px-2 flex items-center rounded-lg cursor-pointer text-[13px] group-hover:pr-7 group-focus-within:pr-7 [@media(hover:none)]:pr-7 ${RING} focus-visible:ring-inset ${isSelected ? "font-medium text-indigo-200" : "text-white/80"}`}>
+          <span className="flex-1 truncate">{note.title}</span>
+        </div>
+        <IconButton icon={X} name={`Delete ${note.title}`} title="Delete note" small size={13} tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ noteId: note.id, noteTitle: note.title })}
+          className="absolute right-[3px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100" />
       </div>
     );
   };
@@ -256,21 +253,23 @@ function NotesWidget() {
     <>
       <WidgetFrame name="notes" title="Notes" minWidth={380} minHeight={280} fallback={{ x: 900, y: 50, width: 480, height: 400 }}>
           <div className="flex-1 flex overflow-hidden">
-            <div style={{ width: listWidth }} className={`shrink-0 border-r ${tw("border-gray-200", "border-white/10")} overflow-y-auto p-2 space-y-1`}>
-              <button onClick={() => setAddingNote(true)} className={`w-full text-xs font-medium ${tw("text-indigo-600 bg-indigo-100/30", "text-indigo-300 bg-indigo-500/20")} hover:bg-indigo-500/30 transition-colors px-2 py-1.5 rounded-lg mb-2`}>
-                {typed && !addingNote ? "Continue draft" : "+ New Note"}
-              </button>
-              <input ref={searchRef} type="text" value={noteSearch} onChange={(e) => setNoteSearch(e.target.value)} placeholder="Search notes…"
-                className={`w-full mb-2 bg-white/5 border ${tw("border-gray-300", "border-white/10")} rounded-lg px-2 py-1 text-[11px] ${tw("text-gray-900", "text-white/90")} placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors`} />
-              {notes.length === 0 && <p className={`${txtMuted} text-xs text-center pt-2`}>No notes.</p>}
-              {notes.length > 0 && filteredNotes.length === 0 && <p className={`${txtMuted} text-xs text-center pt-2`}>No match.</p>}
+            <div style={{ width: listWidth }} className="@container shrink-0 flex flex-col border-r border-white/8">
+              <div className="shrink-0 px-4 @max-[110px]:px-2 pt-3 pb-2 space-y-2">
+                <button onClick={() => setAddingNote(true)} className={`${SOFT} ${SMALL} w-full !px-0 h-7 whitespace-nowrap`}>
+                  {typed && !addingNote ? "Continue draft" : "+ New Note"}
+                </button>
+                <input ref={searchRef} type="text" value={noteSearch} onChange={(e) => setNoteSearch(e.target.value)} placeholder="Search notes…" className={FIELD} />
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] fade-end pl-2 pb-4">
+              {notes.length === 0 && <p className={EMPTY}>No notes.</p>}
+              {notes.length > 0 && filteredNotes.length === 0 && <p className={EMPTY}>No match.</p>}
               {/* Drag-reorder only on the full (unsearched) list — reordering a
                   filtered subset is ambiguous. While searching, render plain. */}
               {canReorderNotes ? (
                 <DragDropContext onDragEnd={onNotesDragEnd}>
                   <Droppable droppableId="notes-list">
                     {(dp) => (
-                      <div ref={dp.innerRef} {...dp.droppableProps} className="space-y-1">
+                      <div ref={dp.innerRef} {...dp.droppableProps}>
                         {filteredNotes.map((note, idx) => (
                           <Draggable key={note.id} draggableId={note.id} index={idx}>
                             {(drag, snapshot) => {
@@ -288,72 +287,58 @@ function NotesWidget() {
               ) : (
                 filteredNotes.map((note) => renderNoteItem(note))
               )}
+              </div>
             </div>
             {/* Draggable splitter: resize note list vs editor canvas. */}
-            <div onMouseDown={onSplitDown} title="Drag to resize"
-              className={`shrink-0 w-1 cursor-col-resize ${tw("hover:bg-indigo-300/50", "hover:bg-indigo-400/40")} transition-colors`} />
-            <div className="flex-1 flex flex-col overflow-hidden">
+            <div className="relative z-10 w-0 shrink-0">
+              <div onMouseDown={onSplitDown} title="Drag to resize" className="absolute inset-y-0 -left-1 w-2 cursor-col-resize hover:bg-indigo-400/40 transition-colors" />
+            </div>
+            <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
               {addingNote ? (
-                <div className="p-3 space-y-2">
-                  <input type="text" value={newNoteTitle} onChange={(e) => setNewNoteTitle(e.target.value)} placeholder="Note title" autoFocus
-                    className={`w-full bg-transparent ${tw("text-gray-900", "text-white/90")} border ${tw("border-gray-300", "border-white/10")} rounded-lg px-3 py-2 text-sm placeholder-gray-400 outline-none focus:border-indigo-400/60 transition-colors`}
-                  />
-                  <textarea value={newNoteContent} onChange={(e) => setNewNoteContent(e.target.value)} placeholder="Note content..." rows={5}
-                    className={`w-full bg-transparent ${tw("text-gray-900", "text-white/90")} border ${tw("border-gray-300", "border-white/10")} rounded-lg px-3 py-2 text-sm placeholder-gray-400 outline-none focus:border-indigo-400/60 transition-colors resize-none`}
-                  />
-                  <div className="flex gap-2">
-                    <button onClick={handleAddNote} disabled={!newNoteTitle.trim() && !newNoteContent.trim()}
-                      className={`flex-1 text-xs font-medium ${tw("text-white bg-indigo-600", "text-white bg-indigo-500/40")} hover:bg-indigo-500/60 disabled:opacity-30 disabled:cursor-not-allowed transition-colors px-3 py-1.5 rounded-lg`}>Save</button>
-                    <button onClick={() => (hasDraft ? setAskLeave(true) : discardDraft())}
-                      className={`text-xs ${tw("text-gray-500 hover:text-gray-800", "text-white/50 hover:text-white/80")} transition-colors px-3 py-1.5`}>Cancel</button>
+                <div className="flex-1 min-h-0 flex flex-col gap-2 px-4 pt-3 pb-4">
+                  <input type="text" value={newNoteTitle} onChange={(e) => setNewNoteTitle(e.target.value)} placeholder="Note title" autoFocus className={`${FIELD} shrink-0 !text-sm font-semibold`} />
+                  <textarea value={newNoteContent} onChange={(e) => setNewNoteContent(e.target.value)} placeholder="Note content..." className={`${FIELD} flex-1 min-h-0 !text-sm !leading-relaxed resize-none`} />
+                  <div className="shrink-0 flex gap-2">
+                    <button onClick={handleAddNote} disabled={!newNoteTitle.trim() && !newNoteContent.trim()} className={`${MAIN} ${LARGE} flex-1`}>Save</button>
+                    <button onClick={() => (hasDraft ? setAskLeave(true) : discardDraft())} className={`${PLAIN} ${LARGE}`}>Cancel</button>
                   </div>
                 </div>
               ) : selectedNote ? (
                 <>
-                  <div className={`px-3 pt-3 pb-1.5 border-b ${tw("border-gray-200", "border-white/5")}`}>
-                    {editingTitle ? (
-                      <input ref={titleInputRef} type="text" value={titleValue} onChange={(e) => setTitleValue(e.target.value)} onBlur={handleTitleBlur} onKeyDown={handleTitleKeyDown}
-                        className={`w-full bg-transparent ${tw("text-gray-900", "text-white/90")} border border-indigo-400/60 rounded px-2 py-1 text-sm font-semibold outline-none`} placeholder="Note title"
-                      />
-                    ) : (
-                      <input type="text" value={selectedNote.title} onFocus={() => { setTitleValue(selectedNote.title); setEditingTitle(true); }}
-                        onChange={(e) => { setTitleValue(e.target.value); if (e.target.value.trim()) editNoteTitle(numericNoteId(selectedNote.id), e.target.value.trim()); }}
-                        className={`w-full bg-transparent px-0 py-1 text-sm font-semibold ${txtBody} outline-none border-none cursor-text`} placeholder="Note title"
-                      />
-                    )}
-                  </div>
-                  <div className="flex-1 overflow-hidden p-3">
-                    <Suspense fallback={<div className={`w-full h-full flex items-center justify-center text-xs ${txtBody3}`}>Loading editor…</div>}>
-                      <RichTextEditor value={contentValue} onChange={handleContentChange} dark={!isLight} />
+                  {/* A heading until it is in use: only then it has the edge of a field. */}
+                  <input ref={titleInputRef} type="text" value={editingTitle ? titleValue : selectedNote.title} placeholder="Note title" aria-label="Note title"
+                    onFocus={() => { setTitleValue(selectedNote.title); setEditingTitle(true); }}
+                    onChange={(e) => { setTitleValue(e.target.value); if (!editingTitle && e.target.value.trim()) editNoteTitle(numericNoteId(selectedNote.id), e.target.value.trim()); }}
+                    onBlur={editingTitle ? handleTitleBlur : undefined} onKeyDown={handleTitleKeyDown}
+                    className={`${FIELD} shrink-0 !w-auto mx-2 mt-2 mb-1 !px-2 !py-1 !text-sm font-semibold !border-transparent !bg-transparent enabled:hover:!bg-white/5 focus:!border-indigo-400`} />
+                  <div className="flex-1 min-h-0">
+                    <Suspense fallback={<div className={`${EMPTY} h-full flex items-center justify-center`}>Loading editor…</div>}>
+                      <RichTextEditor value={contentValue} onChange={handleContentChange} dark={!light} />
                     </Suspense>
                   </div>
-                  <div className={`px-3 pb-3 pt-1 border-t ${tw("border-gray-200", "border-white/5")}`}>
-                    <details className="group">
-                      <summary className={`text-[10px] ${txtBody3} hover:opacity-80 cursor-pointer transition-colors select-none mb-1`}>Link to tags…</summary>
-                      {tags.length > 5 && (
-                        <input type="text" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} placeholder="Search tags…"
-                          className={`w-full mb-1.5 bg-white/5 border ${tw("border-gray-300", "border-white/10")} rounded px-2 py-1 text-[10px] ${tw("text-gray-900", "text-white/90")} placeholder-white/30 outline-none focus:border-indigo-400/60`} />
-                      )}
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {tags.length === 0 && <span className={`text-[10px] ${txtMuted}`}>No tags yet.</span>}
+                  <details className="group shrink-0 max-h-[45%] overflow-y-auto fade-end border-t border-white/8">
+                    <summary className={`h-8 px-4 flex items-center gap-1 text-[11px] font-medium text-white/60 hover:text-white/90 cursor-pointer transition-colors select-none list-none ${RING} focus-visible:ring-inset`}>
+                      <ChevronRight size={12} strokeWidth={2} className="-ml-0.5 transition-transform duration-150 motion-reduce:transition-none group-open:rotate-90" aria-hidden="true" />Link to tags…
+                    </summary>
+                    <div className="px-4 pb-4 space-y-2">
+                      {tags.length > 5 && <input type="text" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} placeholder="Search tags…" className={`${FIELD} !text-xs`} />}
+                      <div className="flex flex-wrap gap-1.5">
+                        {tags.length === 0 && <span className="text-xs text-white/60">No tags yet.</span>}
                         {tags.filter((t) => t.toLowerCase().includes(tagFilter.trim().toLowerCase())).map((tag) => {
                           const linked = linkedTagsForNote(selectedNote.id).includes(tag);
                           return (
-                            <button key={tag} onClick={() => handleTagToggle(tag)}
-                              className={`text-[10px] px-2 py-0.5 rounded-full transition-colors ${linked ? "bg-indigo-500/30 text-indigo-600 border border-indigo-400/40" : `${tw("bg-transparent text-gray-500", "bg-white/5 text-white/40")} border ${tw("border-gray-300", "border-white/10")} hover:border-white/30`}`}
-                            >
-                              <span className="inline-flex items-center gap-1">{linked && <Check size={10} strokeWidth={3} />}{tag}</span>
+                            <button key={tag} onClick={() => handleTagToggle(tag)} aria-pressed={linked}
+                              className={`${TAG} !h-6 px-2 max-w-full cursor-pointer transition-colors ${RING} ${linked ? "text-indigo-300 bg-indigo-500/15 hover:bg-indigo-500/25" : "text-white/60 bg-white/5 hover:bg-white/10"}`}>
+                              {linked && <Check size={11} strokeWidth={2.5} className="shrink-0" aria-hidden="true" />}<span className="truncate">{tag}</span>
                             </button>
                           );
                         })}
                       </div>
-                    </details>
-                  </div>
+                    </div>
+                  </details>
                 </>
               ) : (
-                <div className="flex-1 flex items-center justify-center">
-                  <p className={`${txtMuted} text-sm`}>Select a note from the list</p>
-                </div>
+                <p className={`${EMPTY} flex-1 flex items-center justify-center px-4`}>Select a note from the list</p>
               )}
             </div>
           </div>
