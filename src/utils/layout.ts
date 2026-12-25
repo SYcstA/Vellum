@@ -215,13 +215,9 @@ export const tidyScreen = (width: number, height: number, top: number, bottom: n
 /** Where the Dashboard has room for a widget. */
 export const dashboardRoom = (width: number, height: number): Rect => inside(width, height, 16, CONTROLS.height, BOTTOM + 12);
 
-/** For a widget that would open on top of another one: a free place nearby in size, if there is any. */
-export function freePlace(own: Rect, min: [number, number], taken: Rect[], room: Rect, gap = 16): Rect | null {
+/** For a widget that would open on top of another one: a free place for it at the same size, if there is any. */
+export function freePlace(own: Rect, taken: Rect[], room: Rect, gap = 16): Rect | null {
   if (!taken.some((t) => overlap(own, t) >= 0.5 * Math.min(own.width * own.height, t.width * t.height))) return null;
-  for (const part of [1, 0.75, 0.5, 0.25, 0]) {
-    const side = (is: number, least: number) => Math.round(Math.min(is, least + (is - least) * part));
-    const { covers, ...at } = leastCovering({ width: side(own.width, min[0]), height: side(own.height, min[1]) }, taken, room, gap);
-    if (covers === 0 && at.width >= Math.min(own.width, min[0]) && at.height >= Math.min(own.height, min[1])) return at;
-  }
-  return null;
+  const { covers, ...at } = leastCovering(own, taken, room, gap);
+  return covers === 0 && at.width === own.width && at.height === own.height ? at : null;
 }

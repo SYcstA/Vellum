@@ -447,10 +447,56 @@ describe("in floating mode", () => {
       expect(at()).toMatchObject({ todo: { x: todo.x + 7 }, notes });
     });
 
+    it("keeps the place of a closed widget at another Size, but not that of a dock it takes back", async () => {
+      store().setUiSize(2);
+      await settle();
+      await tidyFloating();
+      const places = () => store().zoomed.floating!.places;
+      const { notes } = places();
+      useAppStore.setState({ isNotesOpen: false });
+      await settle();
+      vi.useFakeTimers();
+      emit("widget-moved", ["dock", 100, 440, DOCK.width * 2, DOCK.height * 2]);
+      await vi.advanceTimersByTimeAsync(700);
+      vi.useRealTimers();
+      expect(places().dock).toBeDefined();
+      await tidyFloating();
+      expect(places()).toMatchObject({ notes, todo: {}, log: {} });
+      expect(places().dock).toBeUndefined();
+    });
+
+    it("leaves Focus over another widget when it comes back from the pill, but not when it was just opened", async () => {
+      const over = { monitor: "A", x: 700, y: 200, width: 320, height: 310, home: HOME };
+      useAppStore.setState({ floatPositions: { ...store().floatPositions, notes: { monitor: "A", x: 600, y: 100, width: 800, height: 600, home: HOME }, focus: over }, isNotesOpen: false });
+      await settle();
+      useAppStore.setState({ isNotesOpen: true });
+      await settle("notes");
+      useAppStore.setState({ isFocusOpen: true });
+      await settle("focus");
+      expect(hit(at().focus, at().notes)).toBe(false);
+
+      store().setFloatPosition("focus", over);
+      useAppStore.setState({ focusShrunk: true });
+      await settle();
+      useAppStore.setState({ focusShrunk: false });
+      await settle("focus");
+      expect(store().floatPositions.focus).toMatchObject(over);
+      expect(at().focus).toMatchObject({ x: 700, y: 200 });
+
+      // To-Do's play button opens Focus as the pill.
+      useAppStore.setState({ isFocusOpen: false });
+      await settle();
+      useAppStore.setState({ isFocusOpen: true, focusShrunk: true });
+      await settle();
+      useAppStore.setState({ focusShrunk: false });
+      await settle("focus");
+      expect(hit(at().focus, at().notes)).toBe(false);
+    });
+
     it("opens a closed widget beside the others, not on top of one", async () => {
       await tidyFloating();
       const { todo } = at();
-      store().setFloatPosition("sound", { monitor: "A", ...todo, height: 260, home: HOME });
+      store().setFloatPosition("sound", { monitor: "A", ...todo, width: 300, height: 260, home: HOME });
       native.monitors = [monitor(laptop)];
       useAppStore.setState({ isLogOpen: false });
       await settle();

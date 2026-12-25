@@ -93,18 +93,20 @@ describe("freePlace", () => {
   const room = dashboardRoom(1824, 980);
   const own = { x: 100, y: 100, width: 400, height: 400 };
   it("leaves a widget alone that covers nothing, or only a part", () => {
-    expect(freePlace(own, [300, 300], [{ ...own, x: 510 }], room)).toBeNull();
-    expect(freePlace(own, [300, 300], [{ ...own, x: 320 }], room)).toBeNull();
+    expect(freePlace(own, [{ ...own, x: 510 }], room)).toBeNull();
+    expect(freePlace(own, [{ ...own, x: 320 }], room)).toBeNull();
   });
   it("finds free room of the same size", () => {
     const taken = [own, { x: 520, y: 100, width: 500, height: 700 }];
-    const at = freePlace(own, [300, 300], taken, room)!;
+    const at = freePlace(own, taken, room)!;
     expect(at).toMatchObject({ width: 400, height: 400 });
     expect(taken.some((t) => hit(t, at))).toBe(false);
   });
-  it("shrinks it to fit, but not below its minimum", () => {
-    const taken = [{ x: 0, y: 0, width: 1424, height: 980 }];
-    expect(freePlace(own, [300, 300], taken, room)!.width).toBeLessThan(400);
-    expect(freePlace(own, [300, 300], [{ x: 0, y: 0, width: 1600, height: 980 }], room)).toBeNull();
+  it("does not make it smaller to fit", () => {
+    expect(freePlace(own, [{ x: 0, y: 0, width: 1424, height: 980 }], room)).toBeNull();
+    const { notes } = tidyLayout(1824, 980, ["calendar", "notes", "settings"]);
+    expect(freePlace(notes!, Object.values(tidyLayout(1824, 980, ["calendar", "settings"])), room)).toBeNull();
+    // Nor when it is bigger than the room itself.
+    expect(freePlace({ x: 0, y: 0, width: 1820, height: 300 }, [{ x: 0, y: 0, width: 1820, height: 300 }], room)).toBeNull();
   });
 });

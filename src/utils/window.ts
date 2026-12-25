@@ -182,17 +182,22 @@ export function clampWidgetPosition(
  * Where a widget is drawn: its saved place, pulled into the viewport. The place itself
  * stays, so it is back there once the window is big enough again.
  */
-export function useInView(pos: Rect, minWidth: number, minHeight: number): Rect {
-  const wanted = useAppStore((s) => s.dashboardPlace?.height ?? 0);
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    window.addEventListener("resize", redraw);
-    return () => window.removeEventListener("resize", redraw);
-  }, []);
+export function inView(pos: Rect, minWidth: number, minHeight: number): Rect {
+  const wanted = useAppStore.getState().dashboardPlace?.height ?? 0;
   // The screen is too small for this size: then nothing goes behind the dock.
   const room = window.innerHeight - (window.innerHeight < wanted - ROUNDING ? BOTTOM : 0);
   const width = Math.max(minWidth, Math.min(pos.width, window.innerWidth));
   const height = Math.max(minHeight, Math.min(pos.height, room));
   const { x, y } = clampWidgetPosition(pos.x, pos.y, width, height);
   return { x, y: Math.max(0, Math.min(y, room - height)), width, height };
+}
+
+export function useInView(pos: Rect, minWidth: number, minHeight: number): Rect {
+  useAppStore((s) => s.dashboardPlace?.height);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    window.addEventListener("resize", redraw);
+    return () => window.removeEventListener("resize", redraw);
+  }, []);
+  return inView(pos, minWidth, minHeight);
 }

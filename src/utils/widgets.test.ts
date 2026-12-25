@@ -114,6 +114,35 @@ describe("opening a widget", () => {
   });
 });
 
+describe("opening a widget in a window that is smaller than its place was made for", () => {
+  /** Where it is drawn, as opposed to where it is saved. */
+  const drawn = (name: string): Rect => {
+    const { transform, width, height } = box(name).style;
+    const [x, y] = transform.match(/-?[\d.]+/g)!.map(Number);
+    return { x, y, width: parseInt(width), height: parseInt(height) };
+  };
+  const PLACES = { notes: { x: 800, y: 80, width: 600, height: 460 }, sound: { x: 1487, y: 100, width: 320, height: 400 } };
+  beforeEach(() => useAppStore.setState({ isToDoOpen: false, widgetPositions: PLACES, dashboardPlace: { x: 48, y: 26, width: 1824, height: 980 } }));
+
+  it.each([[1.5, 1216, 653], [1, 1300, 700]])("at %dx in %ix%i it is not drawn on top of another one", (uiSize, innerWidth, innerHeight) => {
+    useAppStore.setState({ uiSize });
+    Object.assign(window, { innerWidth, innerHeight });
+    show();
+    act(() => store().toggleSound());
+    expect(hit(drawn("sound"), drawn("notes"))).toBe(false);
+    expect(drawn("sound")).toMatchObject({ width: 320, height: 400 });
+  });
+
+  it("leaves its place at 1x alone when it is moved at another Size", () => {
+    useAppStore.setState({ uiSize: 1.5 });
+    Object.assign(window, { innerWidth: 1216, innerHeight: 653 });
+    show();
+    act(() => store().toggleSound());
+    expect(store().zoomed.dashboard!.places.sound).toBeDefined();
+    expect(store().widgetPositions).toEqual(PLACES);
+  });
+});
+
 describe("tidyDashboard", () => {
   it("places the open widgets only", () => {
     const { calendar, sound } = store().widgetPositions;
@@ -138,6 +167,16 @@ describe("tidyDashboard", () => {
     Object.assign(window, { innerWidth: max ? 1920 : 1824, innerHeight: max ? 1032 : 980 });
     act(() => store().setUiSize(1));
     expect(box("notes").style.width).toBe(`${at1.notes!.width}px`);
+  });
+
+  it("keeps the place of a closed widget at another Size", () => {
+    useAppStore.setState({ uiSize: 2, dashboardPlace: { x: 48, y: 26, width: 1824, height: 980 } });
+    Object.assign(window, { innerWidth: 912, innerHeight: 490 });
+    tidyDashboard();
+    const { notes } = store().zoomed.dashboard!.places;
+    useAppStore.setState({ isNotesOpen: false, isCalendarOpen: true });
+    tidyDashboard();
+    expect(store().zoomed.dashboard!.places).toEqual({ ...tidyLayout(912, 490, ["todo", "calendar"]), notes });
   });
 
   it("is the same at 0.5x as at 1x while the window shrinks along", () => {

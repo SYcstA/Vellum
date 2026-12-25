@@ -196,7 +196,7 @@ async function makeRoom(name: Widget): Promise<void> {
   const taken = [...windows.values()].flatMap((w) => w.moved ?? w.last?.rect ?? []);
   const gap = Math.round(16 * px);
   const room = { x: at.s.x + gap, y: at.s.y + gap, width: at.s.width - 2 * gap, height: at.s.height - 2 * gap };
-  const free = freePlace(own, [Math.ceil(MIN[name][0] * px), Math.ceil(MIN[name][1] * px)], taken, room, gap);
+  const free = freePlace(own, taken, room, gap);
   const place = free && floatRecord(free, screens, look, { rect: own, scale: at.s.scale, place: at.place });
   if (place) useAppStore.getState().setFloatPosition(name, place);
 }
@@ -230,7 +230,8 @@ export const tidyFloating = fromMain("tidyFloating", () => async (): Promise<voi
   const set = (n: WidgetName, place: FloatPosition) => { floatPositions[n] = { ...place, ...(floatPositions[n]?.pin !== undefined && { pin: floatPositions[n].pin }) }; };
   for (const [n, place] of Object.entries(layout(1, floatPositions.dock)) as [Widget, Place][]) set(n, place);
   if (!stays) set("dock", s.name !== null ? { monitor: s.name } : {});
-  const zoomed = { size: look.size, places: { ...(stays && dockAt?.home && { dock: dockAt }), ...layout(look.size, dockAt) } };
+  const { dock: _, ...earlier } = zoomedPlaces(state, "floating") ?? {};
+  const zoomed = { size: look.size, places: { ...earlier, ...(stays && dockAt?.home && { dock: dockAt }), ...layout(look.size, dockAt) } };
   useAppStore.setState({ floatPositions, zoomed: { ...state.zoomed, floating: look.size === 1 ? undefined : zoomed } });
 
   for (const name of [...RANK.filter((n) => names.includes(n)), ...(stays ? [] : ["dock" as const])]) {
@@ -258,6 +259,8 @@ async function closeWindows(names: WidgetName[]): Promise<void> {
 /** What is on screen now, as opposed to what the store asks for. */
 let dashboard = true;
 let hidden = false;
+/** The widgets that were open the last time, also a Focus that is a pill now. */
+let known: Widget[] = [];
 /** Started by the reminder task or by Windows at sign-in: no windows until the user asks for them. */
 let asleep = false;
 /** Starting up by itself: the windows come one by one and must not take the keyboard. */
@@ -268,6 +271,8 @@ let onNotice: (text: string) => void = () => {};
 async function pass(): Promise<void> {
   const s = useAppStore.getState();
   const floating = s.displayMode === "floating";
+  const before = known;
+  known = openWidgets(s);
   const want = asleep ? [] : wantedWindows(s);
   const gone = [...windows.keys()].filter((n) => !want.includes(n));
   if (gone.length > 0) await closeWindows(gone);
@@ -292,9 +297,9 @@ async function pass(): Promise<void> {
   }
   if (asleep) { dashboard = false; return; }
   const first = !windows.has("dock");
+  if (!first) for (const name of openWidgets(s).filter((n) => !before.includes(n))) await makeRoom(name);
   for (const name of want) {
     if (windows.has(name)) continue;
-    if (!first && name !== "dock") await makeRoom(name);
     const page = openWidget(name, "popup,width=400,height=300");
     if (!page) {
       dashboard = false;
