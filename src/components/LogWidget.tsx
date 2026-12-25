@@ -54,7 +54,8 @@ function LogWidget() {
         <div className={`flex-1 overflow-y-auto pl-4 pr-2 py-3 pb-4 space-y-3 [scrollbar-gutter:stable] fade-end ${RING} focus-visible:ring-inset`}>
           {logs.length === 0 && <p className={EMPTY}>No activity yet.</p>}
           {days.map(({ day, entries }) => (
-            <section key={`${day} ${entries[0].id}`}>
+            // By its oldest entry: new ones come on top, and the rows below must stay the same.
+            <section key={`${day} ${entries[entries.length - 1].id}`}>
               <h3 className="text-[11px] font-medium tabular-nums text-white/60">{day}</h3>
               <ul>
                 {entries.map((entry) => {
