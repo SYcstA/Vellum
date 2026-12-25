@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /* The real stores run on this disk; only Rust, the folder picker and the speakers are played by the test. */
 type File = { name: string; path: string; bytes: number };
 const h = vi.hoisted(() => ({ disk: {} as Record<string, File[]>, calls: [] as string[], end: (_?: string) => {}, picked: "", listener: (_: unknown) => {},
-  tags: {} as Record<string, object>, covers: [] as string[], small: 0 }));
+  tags: {} as Record<string, object>, covers: [] as string[], small: 0, scans: 0 }));
 const startDragging = vi.hoisted(() => vi.fn(async () => {}));
 const M = "C:\\music\\";
 const MB = 1e6;
@@ -26,6 +26,7 @@ vi.mock("@tauri-apps/api/core", () => ({
     const name = ({ a: "Alpha", b: "Beta" } as Record<string, string>)[args?.id], folder = M + name;
     if (cmd === "album_folder") return folder;
     if (cmd === "list_audio") {
+      if (args.folder === "D:\\Mine") h.scans++;
       const inside = Object.keys(h.disk).filter((f) => f === args.folder || f.startsWith(args.folder + "\\"));
       if (inside.length === 0) throw "Folder not found";
       return inside.map((f) => ({ name: f.split("\\").pop(), path: f, tracks: [...h.disk[f]] }));
@@ -81,12 +82,15 @@ async function launch(saved: object = {}, disk?: Record<string, File[]>) {
   h.disk = disk ?? { [M + "Alpha"]: [1, 2, 3].map((n) => file(M + "Alpha", `Alpha ${n}`)), "D:\\Mine": [file("D:\\Mine", "Song one"), file("D:\\Mine", "Song two")] };
   localStorage.setItem("vellum_sound", JSON.stringify({ folders: Object.keys(h.disk), checked: [M + "Alpha"], trackPath: M + "Alpha\\Alpha 1.m4a", ...saved }));
   vi.resetModules();
-  const react = await import("react-dom/client");
   ({ useSoundStore: player } = await import("../../store/useSoundStore"));
   ({ useAlbumStore: albums } = await import("../../store/useAlbumStore"));
-  const { default: SoundWidget } = await import("../SoundWidget");
   await player.getState().refresh();
   await albums.getState().load();
+  await open();
+}
+async function open() {
+  const react = await import("react-dom/client");
+  const { default: SoundWidget } = await import("../SoundWidget");
   const { createElement: make } = await import("react");
   const { act: run } = await import("react");
   root = react.createRoot(host);
@@ -127,6 +131,27 @@ describe("what stands in the user's own songs", () => {
     await press("All albums");
     await press(/^Favorites, /);
     expect([find("海Someone"), find("Alpha 1Someone"), find("OtherElse")].map((e) => e !== undefined)).toEqual([true, true, false]);
+  });
+
+  it("a song changed outside Vellum is found when the widget opens and when All albums opens", async () => {
+    const title = () => host.querySelector(".sound-player p")!.textContent;
+    const change = (bytes: number, to: string) => { h.disk["D:\\Mine"][0] = { ...h.disk["D:\\Mine"][0], bytes }; h.tags = { [one]: { title: to, artist: null, picture: false } }; };
+    h.tags = tags;
+    await launch({ folders: ["D:\\Mine"], checked: ["D:\\Mine"], trackPath: one });
+    expect(title()).toBe("海");
+    change(1, "山");
+    act(() => root.unmount());
+    await open();
+    expect(title()).toBe("山");
+    change(2, "川");
+    await press("All albums");
+    expect(title()).toBe("川");
+    // At the start of the app the first scan is under way.
+    act(() => root.unmount());
+    player.setState({ albums: [], missing: [] });
+    h.scans = 0;
+    await open();
+    expect(h.scans).toBe(0);
   });
 
   it("the player's picture follows the song, a tile shows the first one, a free album keeps its colour", async () => {

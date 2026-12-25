@@ -14,17 +14,20 @@ import WidgetFrame from "./WidgetFrame";
 /** For an upgrade from v0.3: free of that version's own default places, else over Settings, which is mostly closed. */
 const upgradePlace = () => ({ x: window.innerWidth >= 1720 ? 1330 : 100, y: 470, width: 360, height: 300 });
 
+/** Finds what was changed outside Vellum. Not before the scan at the start of the app has ended. */
+const lookAgain = () => {
+  const { albums, missing, refresh } = useSoundStore.getState();
+  if (albums.length + missing.length > 0) void refresh();
+};
+
 function SoundWidget() {
   const isLight = useAppStore((s) => s.widgetThemeColor) === "light";
   const bar = useSoundStore((s) => s.form === "bar");
   const note = useAlbumStore((s) => s.note);
   const lib = useLibrary();
   const [view, go] = useState<View>({ at: "songs" });
-  // A drive that was missing at start may be back, and albums may have been deleted outside Vellum.
-  useEffect(() => {
-    if (useSoundStore.getState().missing.length > 0) void useSoundStore.getState().refresh();
-    void useAlbumStore.getState().load();
-  }, []);
+  useEffect(() => { lookAgain(); void useAlbumStore.getState().load(); }, []);
+  useEffect(() => { if (view.at === "albums") lookAgain(); }, [view.at]);
 
   const albums = useSoundStore((s) => s.albums);
   const free = useAlbumStore((s) => s.paths);
