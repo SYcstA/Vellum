@@ -1,7 +1,7 @@
 import Cover from "./Cover";
 import Downloads from "./Downloads";
 import type { Library } from "./library";
-import { Said, Seek, StarButton, Transport, Volume } from "./parts";
+import { Said, Seek, ShuffleButton, StarButton, Transport, Volume } from "./parts";
 import { Content, FocusSwitch, Tabs, type Go, type View } from "./Views";
 
 /** Sound for the side of the screen: the player on top, what it plays from below. */
@@ -10,15 +10,18 @@ function Panel({ lib, view, go }: { lib: Library; view: View; go: Go }) {
   return (
     <div className="[container-type:size] flex-1 min-h-0 flex flex-col">
       <div className="sound-player shrink-0">
-        <span className="sound-extra [grid-area:cover]"><Cover id={current?.id} icon={24} className="w-14 h-14 rounded-xl" /></span>
-        <div className="[grid-area:info]">
-          <p className="truncate text-sm font-semibold leading-snug text-white/90" title={song?.title}>{song?.title ?? lib.silent}</p>
-          <Said>{current?.name}</Said>
+        <div className="[grid-area:head] flex items-center gap-3.5">
+          <Cover key={current?.id} id={current?.id} className="sound-extra sound-arrives w-[72px] h-[72px] rounded-xl" />
+          <div className="flex-1 min-w-0">
+            <p className="truncate text-[15px] font-semibold leading-snug text-white/90" title={song?.title}>{song?.title ?? lib.silent}</p>
+            <Said>{current?.name}</Said>
+          </div>
+          <span className="sound-extra">{song?.path && <StarButton path={song.path} title="this song" />}</span>
         </div>
-        <span className="sound-extra [grid-area:star]">{song?.path && <StarButton path={song.path} title="this song" />}</span>
         <div className="[grid-area:seek]"><Seek /></div>
+        <div className="[grid-area:mix]"><ShuffleButton /></div>
         <div className="[grid-area:keys]"><Transport big /></div>
-        <Volume className="[grid-area:volume]" />
+        <Volume className="sound-loud [grid-area:volume]" />
       </div>
       <Downloads />
       <Tabs view={view} go={go} lib={lib} />

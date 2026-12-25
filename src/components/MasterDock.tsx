@@ -15,17 +15,19 @@ const dockItems = [
 
 const UTILITY = "text-white/60 hover:text-white";
 
-export function DockButton({ icon: Icon, name, title = name, tone = UTILITY, onClick }: {
-  icon: LucideIcon; name: string; title?: string; tone?: string; onClick: () => void;
+/** `on`: its widget is open. Undefined for what is not a widget. */
+export function DockButton({ icon: Icon, name, title = name, tone = UTILITY, on, onClick }: {
+  icon: LucideIcon; name: string; title?: string; tone?: string; on?: boolean; onClick: () => void;
 }) {
   return (
     <button
       onClick={onClick}
-      className={`flex flex-col items-center gap-1 px-3 py-1.5 ${tone} hover:bg-white/10 rounded-lg transition-all duration-150 cursor-pointer min-w-14`}
+      aria-pressed={on}
+      className={`dock-button ${on ? "text-white/90 hover:text-white" : tone}`}
       title={title}
     >
-      <Icon size={19} strokeWidth={1.75} />
-      <span className="text-[10px] font-medium tracking-tight">{name}</span>
+      <Icon size={20} strokeWidth={1.75} />
+      <span className="text-[11px] font-medium leading-tight tracking-tight">{name}</span>
     </button>
   );
 }
@@ -40,6 +42,15 @@ export function DockButtons({ onQuit, mode }: { onQuit: () => void; mode: ReactN
   const toggleSettings = useAppStore((s) => s.toggleSettings);
   const hideWindow = useAppStore((s) => s.hideWindow);
 
+  const opened: Record<string, boolean> = {
+    "To-Do": useAppStore((s) => s.isToDoOpen),
+    Calendar: useAppStore((s) => s.isCalendarOpen),
+    Notes: useAppStore((s) => s.isNotesOpen),
+    Focus: useAppStore((s) => s.isFocusOpen),
+    Sound: useAppStore((s) => s.isSoundOpen),
+  };
+  const settingsOpen = useAppStore((s) => s.isSettingsOpen);
+
   const toggleMap: Record<string, () => void> = {
     "To-Do": toggleToDo,
     Calendar: toggleCalendar,
@@ -51,10 +62,10 @@ export function DockButtons({ onQuit, mode }: { onQuit: () => void; mode: ReactN
   return (
     <>
       {dockItems.map((item) => (
-        <DockButton key={item.name} icon={item.icon} name={item.name} tone="text-white/80 hover:text-white" onClick={toggleMap[item.name]} />
+        <DockButton key={item.name} icon={item.icon} name={item.name} on={opened[item.name]} tone="text-white/80 hover:text-white" onClick={toggleMap[item.name]} />
       ))}
-      <div className="w-px h-8 bg-white/10 mx-1" />
-      <DockButton icon={Settings} name="Settings" onClick={toggleSettings} />
+      <div className="shrink-0 w-px h-8 bg-white/10 mx-1.5" />
+      <DockButton icon={Settings} name="Settings" on={settingsOpen} onClick={toggleSettings} />
       {mode}
       <DockButton icon={Minimize2} name="Hide" title="Hide to tray" onClick={hideWindow} />
       <DockButton icon={Power} name="Quit" tone="text-white/60 hover:text-red-400" onClick={onQuit} />
@@ -72,7 +83,7 @@ function MasterDock() {
     <>
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50">
         {/* A narrow Dashboard gets icons only, with their names as tooltips. */}
-        <div className="relative glass-noise flex items-center gap-1 px-3 py-2 rounded-2xl max-[700px]:gap-0 max-[700px]:px-1.5 max-[700px]:[&_button]:min-w-0 max-[700px]:[&_button]:px-2 max-[700px]:[&_button_span]:hidden max-[400px]:[&_button]:px-1" style={glassStyle(widgetThemeColor, widgetOpacity)}>
+        <div data-widget="dock" className="relative glass-noise flex items-center gap-0.5 px-2 py-1.5 rounded-2xl max-[700px]:gap-0 max-[700px]:px-1.5 max-[700px]:[&_button_span]:hidden" style={glassStyle(widgetThemeColor, widgetOpacity)}>
           <DockButtons onQuit={() => setShowQuitModal(true)}
             mode={<DockButton icon={AppWindow} name="Floating" title="Every widget in its own window" onClick={() => setDisplayMode("floating")} />} />
         </div>

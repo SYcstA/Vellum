@@ -5,7 +5,7 @@ import { FAVORITES, useSoundStore } from "../../store/useSoundStore";
 import { totalBytes, type AlbumSong } from "../../utils/albums";
 import Cover from "./Cover";
 import { about, absent, count, folderName, megabytes, playable, type Entry, type Library } from "./library";
-import { Box, IconButton, KeepFocus, QUIET, RING, StarButton, usePrimary } from "./parts";
+import { Box, IconButton, KeepFocus, Playing, QUIET, RING, StarButton, TONAL, usePrimary } from "./parts";
 
 /** Only there when the row is pointed at or has the keyboard, so the list stays calm. */
 const ON_ROW = "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity";
@@ -13,31 +13,33 @@ const ON_ROW = "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100
 function Song({ song, entry, locked, keepFocus }: { song: AlbumSong; entry: Entry; locked: boolean; keepFocus: (e: React.MouseEvent) => void }) {
   const { title, artist, path, state } = song;
   const current = useSoundStore((s) => path !== undefined && s.trackPath === path);
+  const loved = useSoundStore((s) => path !== undefined && s.starred.includes(path));
   const on = useSoundStore((s) => path !== undefined && !s.skipped.includes(path));
   const { download, remove } = useAlbumStore.getState();
   const player = useSoundStore.getState();
   const away = song.listed && state !== "here" && state !== "queued" && state !== "loading";
   const name = <>
-    <span className={`block truncate text-xs ${current ? "font-medium text-indigo-300" : on ? "text-white/80" : "text-white/50"}`}>{title}</span>
-    {artist && <span className="block truncate text-[10px] text-white/50">{artist}</span>}
+    <span className={`block truncate text-xs ${current ? "font-medium text-indigo-200" : on ? "text-white/90" : "text-white/60"}`}>{title}</span>
+    {artist && <span className="block truncate text-[11px] leading-tight text-white/60">{artist}</span>}
   </>;
   return (
-    <li className={`group -mx-2 px-2 flex items-center gap-2.5 rounded-lg [content-visibility:auto] [contain-intrinsic-size:auto_38px] ${current ? "bg-white/10" : "hover:bg-white/5"}`}>
-      {path ? <Box checked={on} onChange={() => player.toggleSong(path)} aria-label={`Include ${title}`} title="Play" /> : <span className="w-3.5 shrink-0" />}
+    <li className={`group -mx-2 px-2 flex items-center gap-2.5 rounded-lg transition-colors [content-visibility:auto] [contain-intrinsic-size:auto_38px] ${current ? "bg-white/10" : "hover:bg-white/5"}`}>
+      {path ? <Box checked={on} onChange={() => player.toggleSong(path)} aria-label={`Include ${title}`} title="Play" /> : <span className="w-4 shrink-0" />}
       {path ? (
         <button aria-current={current} title={title} onClick={() => player.selectTrack(path, entry.path)}
           className={`flex-1 min-w-0 min-h-[38px] py-1 text-left rounded cursor-pointer ${RING} focus-visible:ring-inset`}>{name}</button>
       ) : <span className="flex-1 min-w-0 min-h-[38px] py-1 flex flex-col justify-center">{name}</span>}
       <span className="shrink-0 flex items-center gap-0.5 -mr-1">
-        {state === "queued" && <span className="px-1 text-[10px] text-white/50">Waiting</span>}
+        {state === "queued" && <span className="px-1 text-[11px] text-white/60">Waiting</span>}
         {state === "loading" && <LoaderCircle size={13} strokeWidth={2} className="m-1.5 text-white/60 animate-spin motion-reduce:animate-none" role="img" aria-label="Downloading" />}
-        {away && !path && <span className="px-0.5 text-[10px] text-white/50">{megabytes(song.bytes)}</span>}
+        {away && !path && <span className="px-0.5 text-[11px] tabular-nums text-white/60">{megabytes(song.bytes)}</span>}
         {away && <IconButton icon={state === "failed" ? RotateCw : Download} name={`Download ${title}`} title={song.message ?? "Download"} aria-description={song.message} size={13}
           tone={state === "failed" ? "text-red-300" : undefined} className="!w-6 !h-6"
           onClick={(e) => { keepFocus(e); download(entry.id, [title]); }} />}
-        {path && song.ours && !away && <IconButton icon={Trash2} name={`Remove ${title}`} title="Remove" size={13} disabled={locked} tone="text-white/50 enabled:hover:text-red-300"
-          className={`!w-6 !h-6 ${ON_ROW}`} onClick={(e) => { keepFocus(e); void remove(entry.id, [title]); }} />}
-        {path && <StarButton path={path} title={title}
+        {path && song.ours && !away && <IconButton icon={Trash2} name={`Remove ${title}`} title="Remove" size={13} disabled={locked} tone="text-white/60 enabled:hover:text-red-300"
+          className={`!w-6 !h-6 ${ON_ROW} disabled:!opacity-0 group-hover:disabled:!opacity-40`} onClick={(e) => { keepFocus(e); void remove(entry.id, [title]); }} />}
+        {current && <Playing className="mx-1.5 text-indigo-300" />}
+        {path && <StarButton path={path} title={title} className={loved ? "" : ON_ROW}
           onClick={(e) => { if (entry.id === FAVORITES) keepFocus(e); player.toggleStar(path); }} />}
       </span>
     </li>
@@ -54,7 +56,7 @@ function Leave({ entry, locked, toHeading, onGone }: { entry: Entry; locked: boo
   if (!asking) {
     return (
       <button ref={button} disabled={locked} onClick={() => setAsking(true)}
-        className={`self-center mt-1 px-2.5 py-1 rounded-lg text-[11px] font-medium text-white/50 enabled:hover:text-red-300 enabled:hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default ${RING}`}>
+        className={`self-center mt-2 px-2.5 py-1 rounded-lg text-[11px] font-medium text-white/60 enabled:hover:text-red-300 enabled:hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default ${RING}`}>
         {own ? "Remove from Vellum" : "Remove album"}
       </button>
     );
@@ -96,13 +98,13 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
   };
 
   return (
-    <div ref={page} className="flex flex-col pb-2" onClick={onStay}>
+    <div ref={page} className="flex flex-col pb-4" onClick={onStay}>
       {/* Not in the capture phase: rendering there undoes the first press on a checkbox. */}
-      <div className="flex items-center gap-2.5 pb-2">
-        <Cover id={entry.id} icon={18} faded={here.length === 0} className="w-10 h-10 rounded-lg" />
+      <div className="flex items-center gap-2.5 pb-2.5">
+        <Cover id={entry.id} faded={here.length === 0} className="w-11 h-11 rounded-lg" />
         <div className="flex-1 min-w-0">
-          <h3 data-heading tabIndex={-1} className="truncate text-[13px] font-semibold text-white/90 outline-none" title={entry.folder ?? entry.name}>{entry.name}</h3>
-          <p className={`truncate text-[10px] ${entry.gone ? "text-amber-300" : "text-white/50"}`}>
+          <h3 data-heading tabIndex={-1} className="truncate text-sm font-semibold leading-snug text-white/90 outline-none" title={entry.folder ?? entry.name}>{entry.name}</h3>
+          <p className={`truncate text-[11px] ${entry.gone ? "sound-warn" : "text-white/60"}`}>
             {entry.gone ? "Not found" : here.length > 0 ? `${about(entry)}, ${megabytes(totalBytes(here))}` : `${count(entry.songs.length)}, ${megabytes(totalBytes(entry.songs))}`}
           </p>
         </div>
@@ -110,15 +112,15 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
           <label className="w-6 h-6 flex items-center justify-center cursor-pointer">
             <Box checked={lib.on(entry)} onChange={() => useSoundStore.getState().toggleAlbum(entry.path!)} aria-label={`Include ${entry.name}`} title="Play" />
           </label>
-          <button className={`${primary} w-7 h-7 rounded-full shrink-0`} aria-label={`Play only ${entry.name}`} title="Play only this" onClick={() => useSoundStore.getState().playAlbum(entry.path!)}>
-            <Play size={12} strokeWidth={2} fill="currentColor" className="translate-x-px" />
+          <button className={`${TONAL} w-8 h-8 rounded-full shrink-0`} aria-label={`Play only ${entry.name}`} title="Play only this" onClick={() => useSoundStore.getState().playAlbum(entry.path!)}>
+            <Play size={13} strokeWidth={2} fill="currentColor" className="translate-x-px" />
           </button>
         </>}
       </div>
       <KeepFocus className="flex flex-col" next={heading}>
         {downloading ? <button className={`${QUIET} mb-1.5`} onClick={() => cancel(entry.id)}>Cancel</button>
           : rest.length > 0 && !locked && (
-            <button className={`${here.length ? QUIET : `${primary} gap-1.5 text-xs font-medium rounded-lg py-1.5`} mb-1.5`} onClick={() => download(entry.id)}>
+            <button className={`${here.length ? QUIET : `${primary} gap-1.5 text-xs font-medium rounded-lg py-2`} mb-1.5`} onClick={() => download(entry.id)}>
               <Download size={12} strokeWidth={2} />{here.length ? `Download the rest, ${size}` : `Download ${size}`}
             </button>
           )}

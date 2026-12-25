@@ -30,7 +30,7 @@ function Chip({ on, onClick, wide, children }: { on: boolean; onClick: () => voi
 export function Tabs({ view, go, lib }: { view: View; go: Go; lib: Library }) {
   const albums = inAlbums(view, lib);
   return (
-    <div data-views role="group" aria-label="View" className="shrink-0 flex gap-1 px-4 pb-2 [@container_(max-height:300px)]:pb-1">
+    <div data-views role="group" aria-label="View" className="sound-tabs shrink-0 mx-4 mb-2 [@container_(max-height:300px)]:mb-1">
       <Chip wide on={view.at === "songs" && !albums} onClick={() => go({ at: "songs" })}>Songs</Chip>
       <Chip wide on={albums} onClick={() => go({ at: "albums" })}>All albums</Chip>
       <Chip wide on={view.at === "ambient"} onClick={() => go({ at: "ambient" })}>Ambient</Chip>
@@ -46,7 +46,7 @@ export function Chips({ view, go, lib }: { view: View; go: Go; lib: Library }) {
   const quick = lib.every.filter((e) => e === lib.favorites || lib.on(e) || e === lib.current || e === open);
   return (
     <div data-views role="group" aria-label="View" className="shrink-0 flex items-center gap-1 px-3 py-2">
-      <div ref={row} className="flex-1 min-w-0 flex gap-1 overflow-x-auto [scrollbar-width:none]" onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
+      <div ref={row} className="sound-chips flex-1 min-w-0 flex gap-1 overflow-x-auto [scrollbar-width:none]" onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
         {quick.map((e) => <Chip key={e.id} on={e === open} onClick={() => go({ at: "songs", id: e.id })}>{e.name}</Chip>)}
       </div>
       <span className="shrink-0 w-px h-4 bg-white/10" />
@@ -73,12 +73,12 @@ export function Content({ view, go, lib }: { view: View; go: Go; lib: Library })
 
     return (
     // A new element per page, so each one starts at its top.
-    <div ref={box} key={place} className={`flex-1 min-h-0 flex flex-col ${view.at === "ambient" ? "px-4" : "pl-4 pr-2 overflow-y-auto [scrollbar-gutter:stable]"}`}>
+    <div ref={box} key={place} className={`sound-page flex-1 min-h-0 flex flex-col ${view.at === "ambient" ? "px-4" : "sound-scroll pl-4 pr-2 overflow-y-auto [scrollbar-gutter:stable]"}`}>
       {view.at === "ambient" ? <Ambient />
         : view.at === "credits" ? <>
-          <div className="shrink-0 flex items-center gap-1 pb-1">
-            <IconButton icon={ChevronLeft} name="Back" className="-ml-2" onClick={() => go({ at: "albums" })} />
-            <h3 className="text-xs font-semibold text-white/90">Credits</h3>
+          <div className="shrink-0 flex items-center gap-1 py-1">
+            <IconButton icon={ChevronLeft} name="Back" size={16} className="!w-6 !h-6 -ml-1" onClick={() => go({ at: "albums" })} />
+            <h3 className="text-[13px] font-semibold text-white/90">Credits</h3>
           </div>
           <div className="flex-1 min-h-32"><Credits /></div>
         </>
