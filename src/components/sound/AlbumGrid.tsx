@@ -3,9 +3,10 @@ import { Download, Plus } from "lucide-react";
 import { useAlbumStore } from "../../store/useAlbumStore";
 import { useSoundStore } from "../../store/useSoundStore";
 import { totalBytes } from "../../utils/albums";
+import { Box, HEADING, RING } from "../ui";
 import Cover from "./Cover";
 import { about, absent, megabytes, playable, type Entry, type Library } from "./library";
-import { Box, Playing, RING } from "./parts";
+import { Playing } from "./parts";
 import { useAlbumPicture } from "./pictures";
 
 async function pickFolder(): Promise<void> {
@@ -35,7 +36,7 @@ function Tile({ entry, lib, onOpen }: { entry: Entry; lib: Library; onOpen: () =
         <Cover id={entry.id} picture={picture} faded={!here} className="w-full aspect-[4/3] rounded-xl group-focus-visible:ring-2 group-focus-visible:ring-indigo-400" />
         {plays && <span className="absolute top-1.5 left-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-black/50" style={{ color: "white" }}><Playing /></span>}
         <span className={`block truncate mt-1.5 px-0.5 text-[11px] font-medium leading-snug ${plays ? "text-indigo-300" : here ? "text-white/90" : "text-white/70"}`}>{entry.name}</span>
-        <span className={`block truncate px-0.5 text-[10px] leading-snug ${entry.gone ? "sound-warn" : "text-white/60"}`}>{about(entry)}</span>
+        <span className={`block truncate px-0.5 text-[10px] leading-snug ${entry.gone ? "warn" : "text-white/60"}`}>{about(entry)}</span>
       </button>
       {busy ? (
         <span className={`${corner} w-auto min-w-6 px-1.5 bg-black/60 text-[10px] font-medium tabular-nums`} style={{ color: "white" }} aria-hidden="true">
@@ -62,7 +63,7 @@ function AlbumGrid({ lib, onOpen, onCredits }: { lib: Library; onOpen: (id: stri
   const group = (name: string, entries: Entry[], extra: React.ReactNode) => (
     <div role="group" aria-label={name}>
       <div className="flex items-center justify-between h-6 mb-2">
-        <h3 className="text-[13px] font-semibold text-white/90">{name}</h3>
+        <h3 className={HEADING}>{name}</h3>
         {extra}
       </div>
       {entries.length > 0 && (

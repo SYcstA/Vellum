@@ -13,6 +13,12 @@ export function pillStyle(theme: WidgetTheme): CSSProperties {
   };
 }
 
+/** Surface of a dialog or dropdown. It lies on text, so nothing shows through at any opacity setting. */
+export function sheetStyle(theme: WidgetTheme): CSSProperties {
+  const pill = pillStyle(theme);
+  return { ...pill, ...(theme !== "pure-black" && { backgroundColor: theme === "light" ? "rgb(250, 250, 252)" : "rgb(21, 22, 27)" }), boxShadow: `0 18px 44px -16px rgba(0, 0, 0, ${theme === "light" ? 0.3 : 0.62}), ${pill.boxShadow}` };
+}
+
 /**
  * System-Native Glass surface.
  *

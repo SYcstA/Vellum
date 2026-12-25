@@ -2,8 +2,9 @@ import { CircleAlert, Download, X } from "lucide-react";
 import { useAlbumStore, type Job } from "../../store/useAlbumStore";
 import { useAppStore } from "../../store/useAppStore";
 import { FREE_ALBUMS } from "../../utils/albums";
+import { IconButton, QUIET, SMALL } from "../ui";
 import { count } from "./library";
-import { IconButton, KeepFocus, QUIET } from "./parts";
+import { KeepFocus } from "./parts";
 
 const albumNames = (ids: string[]) => (ids.length === 1 ? FREE_ALBUMS.find((a) => a.id === ids[0])!.name : count(ids.length, "album"));
 
@@ -32,7 +33,7 @@ function Downloads() {
             <Download size={13} strokeWidth={2} aria-hidden="true" className="shrink-0 text-indigo-300" />
             <span className="flex-1 min-w-0 truncate">Downloading {albumNames(active)}</span>
             <span className="shrink-0 tabular-nums">{done}%</span>
-            <IconButton icon={X} name="Cancel download" title="Cancel" size={13} className="!w-6 !h-6 -mr-1.5" onClick={() => cancel()} />
+            <IconButton icon={X} name="Cancel download" title="Cancel" small size={13} className="-mr-1.5" onClick={() => cancel()} />
           </div>
           <div role="progressbar" aria-label={`Downloading ${albumNames(active)}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={done}
             className="mt-0.5 h-[3px] rounded-full overflow-hidden" style={{ background: isLight ? "rgb(0 0 0 / 0.12)" : "rgb(255 255 255 / 0.14)" }}>
@@ -43,8 +44,8 @@ function Downloads() {
         <div className="mx-4 mb-2 pl-3 pr-2 py-1 rounded-xl bg-red-500/10 flex items-center gap-2 [@container_(max-height:300px)]:mb-1 [@container_(max-height:300px)]:py-0">
           <CircleAlert size={13} strokeWidth={2} aria-hidden="true" className="shrink-0 text-red-300" />
           <span className="flex-1 min-w-0 truncate text-[11px] font-medium text-red-300" title={failed}>{failed}</span>
-          <button className={QUIET} onClick={() => retry()}>Retry</button>
-          <IconButton icon={X} name="Dismiss" size={13} className="!w-6 !h-6" onClick={() => inError(jobs).forEach((id) => cancel(id))} />
+          <button className={`${QUIET} ${SMALL}`} onClick={() => retry()}>Retry</button>
+          <IconButton icon={X} name="Dismiss" small size={13} onClick={() => inError(jobs).forEach((id) => cancel(id))} />
         </div>
       )}
     </KeepFocus>

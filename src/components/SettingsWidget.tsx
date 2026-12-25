@@ -16,6 +16,7 @@ import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT
 import { tidyFloating } from "../utils/floatWindows";
 import { tidyDashboard } from "../utils/widgets";
 import { SIZES } from "../utils/zoom";
+import { IconButton } from "./ui";
 import WidgetFrame, { isFloating } from "./WidgetFrame";
 
 /**
@@ -313,9 +314,9 @@ function SettingsWidget() {
 
   return (
     <>
-      <WidgetFrame name="settings" title="Settings" minWidth={280} minHeight={260} fallback={{ x: 50, y: 480, width: 320, height: 300 }} titleClass={textPrimary}
+      <WidgetFrame name="settings" title="Settings" minWidth={280} minHeight={260} fallback={{ x: 50, y: 480, width: 320, height: 300 }}
         // A floating window already has its own Close button.
-        headerExtra={isFloating() ? null : <button onClick={toggleSettings} className={`${isLight ? "text-gray-500 hover:text-gray-800" : "text-white/40 hover:text-white/80"} transition-colors flex items-center`} title="Close"><X size={14} strokeWidth={2} /></button>}>
+        headerExtra={!isFloating() && <IconButton icon={X} name="Close" small onClick={toggleSettings} />}>
           <div className="flex-1 p-4 space-y-4 overflow-y-auto">
             {/* Display mode */}
             <div>

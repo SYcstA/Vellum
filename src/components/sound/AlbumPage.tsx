@@ -5,9 +5,10 @@ import { useAlbumStore } from "../../store/useAlbumStore";
 import { FAVORITES, useSoundStore } from "../../store/useSoundStore";
 import { useTagStore } from "../../store/useTagStore";
 import { totalBytes, type AlbumSong } from "../../utils/albums";
+import { Box, IconButton, MAIN, PLAIN, QUIET, RING, SMALL, SOFT, SOFT_DANGER } from "../ui";
 import Cover from "./Cover";
 import { about, absent, count, folderName, megabytes, playable, type Entry, type Library } from "./library";
-import { Box, IconButton, KeepFocus, Playing, QUIET, RING, StarButton, TONAL, usePrimary } from "./parts";
+import { KeepFocus, Playing, StarButton } from "./parts";
 import { isOwn, useAlbumPicture } from "./pictures";
 
 /** Only there when the row is pointed at or has the keyboard, so the list stays calm. */
@@ -36,11 +37,11 @@ function Song({ song, entry, locked, keepFocus }: { song: AlbumSong; entry: Entr
         {state === "queued" && <span className="px-1 text-[11px] text-white/60">Waiting</span>}
         {state === "loading" && <LoaderCircle size={13} strokeWidth={2} className="m-1.5 text-white/60 animate-spin motion-reduce:animate-none" role="img" aria-label="Downloading" />}
         {away && !path && <span className="px-0.5 text-[11px] tabular-nums text-white/60">{megabytes(song.bytes)}</span>}
-        {away && <IconButton icon={state === "failed" ? RotateCw : Download} name={`Download ${title}`} title={song.message ?? "Download"} aria-description={song.message} size={13}
-          tone={state === "failed" ? "text-red-300" : undefined} className="!w-6 !h-6"
+        {away && <IconButton icon={state === "failed" ? RotateCw : Download} name={`Download ${title}`} title={song.message ?? "Download"} aria-description={song.message} small size={13}
+          tone={state === "failed" ? "text-red-300" : undefined}
           onClick={(e) => { keepFocus(e); download(entry.id, [title]); }} />}
-        {path && song.ours && !away && <IconButton icon={Trash2} name={`Remove ${title}`} title="Remove" size={13} disabled={locked} tone="text-white/60 enabled:hover:text-red-300"
-          className={`!w-6 !h-6 ${ON_ROW} disabled:!opacity-0 group-hover:disabled:!opacity-40`} onClick={(e) => { keepFocus(e); void remove(entry.id, [title]); }} />}
+        {path && song.ours && !away && <IconButton icon={Trash2} name={`Remove ${title}`} title="Remove" small size={13} disabled={locked} tone="text-white/60 enabled:hover:text-red-300"
+          className={`${ON_ROW} disabled:!opacity-0 group-hover:disabled:!opacity-40`} onClick={(e) => { keepFocus(e); void remove(entry.id, [title]); }} />}
         {current && <Playing className="mx-1.5 text-indigo-300" />}
         {path && <StarButton path={path} title={title} className={loved ? "" : ON_ROW}
           onClick={(e) => { if (entry.id === FAVORITES) keepFocus(e); player.toggleStar(path); }} />}
@@ -59,7 +60,7 @@ function Leave({ entry, locked, toHeading, onGone }: { entry: Entry; locked: boo
   if (!asking) {
     return (
       <button ref={button} disabled={locked} onClick={() => setAsking(true)}
-        className={`self-center mt-2 px-2.5 py-1 rounded-lg text-[11px] font-medium text-white/60 enabled:hover:text-red-300 enabled:hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default ${RING}`}>
+        className={`${PLAIN} ${SMALL} self-center mt-2 enabled:hover:!text-red-300`}>
         {own ? "Remove from Vellum" : "Remove album"}
       </button>
     );
@@ -69,14 +70,14 @@ function Leave({ entry, locked, toHeading, onGone }: { entry: Entry; locked: boo
     <div role="group" aria-label={`Remove ${what}?`} className="self-center max-w-full mt-1 flex items-center gap-1.5"
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); stop(); } }}>
       <span className="min-w-0 truncate text-[11px] text-white/80" title={entry.folder}>Remove {what}?</span>
-      <button className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-red-500/30 bg-red-500/20 text-red-300 hover:bg-red-500/30 transition-colors cursor-pointer ${RING}`}
+      <button className={`${SOFT_DANGER} ${SMALL} shrink-0`}
         onClick={() => {
           setAsking(false);
           if (!own) { toHeading(); return void useAlbumStore.getState().remove(entry.id); }
           void useSoundStore.getState().removeFolder(entry.folder!);
           onGone();
         }}>Remove</button>
-      <button autoFocus className={QUIET} onClick={stop}>Cancel</button>
+      <button autoFocus className={`${QUIET} ${SMALL}`} onClick={stop}>Cancel</button>
     </div>
   );
 }
@@ -91,11 +92,11 @@ function CoverChoice({ album, chosen, onDone }: { album: string; chosen: boolean
   const { choose, reset } = useTagStore.getState();
   return (
     <div role="group" aria-label="Cover" className="flex items-center gap-1.5 pb-2" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onDone(); } }}>
-      <button autoFocus className={QUIET} onClick={() => void run(async () => {
+      <button autoFocus className={`${QUIET} ${SMALL}`} onClick={() => void run(async () => {
         const file = await open({ filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp"] }] });
         return typeof file === "string" ? choose(album, file) : null;
       })}>Choose image</button>
-      {chosen && <button className={QUIET} onClick={() => void run(() => reset(album))}>Reset</button>}
+      {chosen && <button className={`${QUIET} ${SMALL}`} onClick={() => void run(() => reset(album))}>Reset</button>}
       {error && <span role="alert" title={error} className="min-w-0 truncate text-[11px] text-red-300">{error}</span>}
     </div>
   );
@@ -104,7 +105,6 @@ function CoverChoice({ album, chosen, onDone }: { album: string; chosen: boolean
 /** `onStay`: from the first press on, the page no longer follows the player to another album. */
 function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library; onStay: () => void; onGone: () => void }) {
   const job = useAlbumStore((s) => (entry.free ? s.jobs[entry.id] : undefined));
-  const primary = usePrimary();
   const page = useRef<HTMLDivElement>(null);
   const picture = useAlbumPicture(entry);
   const coverButton = useRef<HTMLButtonElement>(null);
@@ -136,7 +136,7 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
         ) : <Cover id={entry.id} faded={here.length === 0} className="w-11 h-11 rounded-lg" />}
         <div className="flex-1 min-w-0">
           <h3 data-heading tabIndex={-1} className="truncate text-sm font-semibold leading-snug text-white/90 outline-none" title={entry.folder ?? entry.name}>{entry.name}</h3>
-          <p className={`truncate text-[11px] ${entry.gone ? "sound-warn" : "text-white/60"}`}>
+          <p className={`truncate text-[11px] ${entry.gone ? "warn" : "text-white/60"}`}>
             {entry.gone ? "Not found" : here.length > 0 ? `${about(entry)}, ${megabytes(totalBytes(here))}` : `${count(entry.songs.length)}, ${megabytes(totalBytes(entry.songs))}`}
           </p>
         </div>
@@ -144,16 +144,16 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
           <label className="w-6 h-6 flex items-center justify-center cursor-pointer">
             <Box checked={lib.on(entry)} onChange={() => useSoundStore.getState().toggleAlbum(entry.path!)} aria-label={`Include ${entry.name}`} title="Play" />
           </label>
-          <button className={`${TONAL} w-8 h-8 rounded-full shrink-0`} aria-label={`Play only ${entry.name}`} title="Play only this" onClick={() => useSoundStore.getState().playAlbum(entry.path!)}>
+          <button className={`${SOFT} w-8 h-8 rounded-full shrink-0`} aria-label={`Play only ${entry.name}`} title="Play only this" onClick={() => useSoundStore.getState().playAlbum(entry.path!)}>
             <Play size={13} strokeWidth={2} fill="currentColor" className="translate-x-px" />
           </button>
         </>}
       </div>
       {changing && isOwn(entry) && <CoverChoice album={entry.path!} chosen={picture?.chosen ?? false} onDone={() => { setChanging(false); coverButton.current?.focus(); }} />}
       <KeepFocus className="flex flex-col" next={heading}>
-        {downloading ? <button className={`${QUIET} mb-1.5`} onClick={() => cancel(entry.id)}>Cancel</button>
+        {downloading ? <button className={`${QUIET} ${SMALL} mb-1.5`} onClick={() => cancel(entry.id)}>Cancel</button>
           : rest.length > 0 && !locked && (
-            <button className={`${here.length ? QUIET : `${primary} gap-1.5 text-xs font-medium rounded-lg py-2`} mb-1.5`} onClick={() => download(entry.id)}>
+            <button className={`${here.length ? `${QUIET} ${SMALL}` : `${MAIN} text-xs rounded-lg py-2`} mb-1.5`} onClick={() => download(entry.id)}>
               <Download size={12} strokeWidth={2} />{here.length ? `Download the rest, ${size}` : `Download ${size}`}
             </button>
           )}

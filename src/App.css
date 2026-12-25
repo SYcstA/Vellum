@@ -43,6 +43,19 @@ body {
   --glass-stroke-top: rgba(255, 255, 255, 0.22);
   /* Weighted, lifted shadow — gives the panel mass instead of a flat float. */
   --glass-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.62), 0 3px 10px -3px rgba(0, 0, 0, 0.45);
+  /* Filled buttons, with white on them. */
+  --main: color-mix(in oklab, var(--color-indigo-500) 70%, transparent);
+  --main-hover: color-mix(in oklab, var(--color-indigo-500) 90%, transparent);
+  --danger: color-mix(in oklab, var(--color-red-500) 70%, transparent);
+  --danger-hover: color-mix(in oklab, var(--color-red-500) 80%, transparent);
+}
+[data-theme="light"] {
+  --main: var(--color-indigo-600);
+  --main-hover: var(--color-indigo-700);
+  --danger: var(--color-red-600);
+  --danger-hover: var(--color-red-700);
+  /* Focus rings and what is active. */
+  --color-indigo-400: #4f46e5;
 }
 
 /* ── Subtle noise overlay ────────────────────────────────────────────────
@@ -104,21 +117,22 @@ a,
    remap the dark-oriented utilities to dark ink / hairlines ONLY when
    data-theme="light". Elements that already theme via tw() emit gray-* classes
    and are left untouched, so there's no double-handling. */
-[data-theme="light"] input:not([type="range"]),
+[data-theme="light"] input:not([type="range"], [type="checkbox"]),
 [data-theme="light"] textarea {
   color: #18181b;
   background-color: rgba(0, 0, 0, 0.045);
   border-color: rgba(0, 0, 0, 0.12);
 }
-[data-theme="light"] input:not([type="range"])::placeholder,
+[data-theme="light"] .focus\:border-indigo-400:focus { border-color: var(--color-indigo-400); }
+[data-theme="light"] input:not([type="range"], [type="checkbox"])::placeholder,
 [data-theme="light"] textarea::placeholder {
-  color: rgba(0, 0, 0, 0.4);
+  color: rgba(0, 0, 0, 0.6);
 }
 
 [data-theme="light"] .text-white\/90 { color: rgba(0, 0, 0, 0.88); }
 [data-theme="light"] .text-white\/80 { color: rgba(0, 0, 0, 0.80); }
 [data-theme="light"] .text-white\/70 { color: rgba(0, 0, 0, 0.70); }
-[data-theme="light"] .text-white\/60 { color: rgba(0, 0, 0, 0.60); }
+[data-theme="light"] .text-white\/60 { color: rgba(0, 0, 0, 0.64); }
 [data-theme="light"] .text-white\/50 { color: rgba(0, 0, 0, 0.50); }
 [data-theme="light"] .text-white\/40 { color: rgba(0, 0, 0, 0.42); }
 [data-theme="light"] .text-white\/30 { color: rgba(0, 0, 0, 0.34); }
@@ -141,8 +155,15 @@ a,
 [data-theme="light"] .text-amber-300,
 [data-theme="light"] .text-amber-300\/70 { color: #b45309; }
 [data-theme="light"] .text-emerald-300,
-[data-theme="light"] .text-emerald-300\/70 { color: #047857; }
+[data-theme="light"] .text-emerald-300\/70 { color: #065f46; }
 [data-theme="light"] .text-red-300 { color: #b91c1c; }
+.warn { color: #fcd34d; }
+[data-theme="light"] .warn { color: #92400e; }
+
+/* The map above also wins from hover colours, so pointing at an icon changed nothing. */
+[data-theme="light"] :is(.hover\:text-white, .hover\:text-white\/90, .hover\:text-white\/80, .enabled\:hover\:text-white\/90:enabled):hover { color: rgba(0, 0, 0, 0.92); }
+[data-theme="light"] .enabled\:hover\:bg-white\/10:enabled:hover { background-color: rgba(0, 0, 0, 0.07); }
+[data-theme="light"] :is(.enabled\:hover\:text-red-300:enabled, .hover\:text-red-400):hover { color: #b91c1c; }
 
 /* ── TinyMCE (oxide) glass integration ───────────────────────────────────
    Oxide ships a white toolbar + white iframe canvas, which broke the dark/
@@ -269,18 +290,65 @@ a,
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
 }
 
-/* ── Sound and the dock ──────────────────────────────────────────────────── */
+/* ── Parts of every window (components/ui.tsx) ──────────────────────────── */
 
-/* The light map above also wins from hover colours, so pointing at an icon changed nothing. */
-[data-theme="light"] :is([data-widget="sound"], [data-widget="dock"]) :is(.hover\:text-white, .hover\:text-white\/90, .hover\:text-white\/80):hover { color: rgba(0, 0, 0, 0.92); }
-[data-theme="light"] [data-widget="sound"] .enabled\:hover\:bg-white\/10:enabled:hover { background-color: rgba(0, 0, 0, 0.07); }
-[data-theme="light"] :is([data-widget="sound"], [data-widget="dock"]) :is(.enabled\:hover\:text-red-300:enabled, .hover\:text-red-400):hover { color: #b91c1c; }
-[data-theme="light"] :is([data-widget="sound"], [data-widget="dock"]) { --color-indigo-400: #4f46e5; }
-/* Half ink is too faint for text on light glass. */
-[data-theme="light"] [data-widget="sound"] .text-white\/60 { color: rgba(0, 0, 0, 0.64); }
-[data-theme="light"] [data-widget="sound"] .text-emerald-300 { color: #065f46; }
-.sound-warn { color: #fcd34d; }
-[data-theme="light"] .sound-warn { color: #92400e; }
+/* One of a few. */
+.tabs { display: grid; grid: auto / auto-flow 1fr; gap: 2px; padding: 2px; border-radius: 10px; background: rgb(255 255 255 / 0.05); }
+[data-theme="light"] .tabs { background: rgb(0 0 0 / 0.045); }
+.tabs > button { min-height: 24px; }
+.tabs > [aria-pressed="true"] { background: rgb(255 255 255 / 0.13); }
+[data-theme="light"] .tabs > [aria-pressed="true"] { background: rgb(255 255 255 / 0.9); }
+[data-theme="light"] .tabs > [aria-pressed="true"]:not(:focus-visible) { box-shadow: 0 1px 2px rgb(0 0 0 / 0.14); }
+
+/* A list that goes on past its lower edge fades out instead of being cut. Give it as much padding there. */
+.fade-end { mask-image: linear-gradient(#000 calc(100% - 16px), transparent); scroll-padding-block: 4px 18px; }
+
+/* Checkboxes. The part that takes the click is larger than what is drawn. */
+.check-box {
+  --line: rgb(255 255 255 / 0.45); --fill: rgb(129 140 248 / 0.24); --mark: #c7d2fe;
+  position: relative; flex-shrink: 0; width: 16px; height: 16px; margin: 0; appearance: none; cursor: pointer;
+  border: 1.5px solid var(--line); border-radius: 5px; background: transparent; transition: background-color 120ms, border-color 120ms;
+}
+[data-theme="light"] .check-box { --line: rgb(0 0 0 / 0.48); --fill: rgb(79 70 229 / 0.15); --mark: #4338ca; }
+.check-box:is(.strong, .cover) { --fill: #5b5bd6; --mark: #fff; }
+[data-theme="light"] .check-box:is(.strong, .cover) { --fill: #4f46e5; --mark: #fff; }
+.check-box.cover { --line: #fff; width: 18px; height: 18px; border-radius: 6px; background: rgb(0 0 0 / 0.5); }
+.check-box:hover { border-color: color-mix(in srgb, var(--line), currentColor 60%); }
+.check-box:is(:checked, :indeterminate) { border-color: transparent; background: var(--fill) border-box; }
+.check-box.cover:checked { border-color: rgb(255 255 255 / 0.55); }
+.check-box::before {
+  content: ""; position: absolute; inset: 0; background: var(--mark); opacity: 0;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6.9l2.4 2.4L10 4.2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.check-box:is(:checked, :indeterminate)::before { opacity: 1; }
+.check-box:indeterminate::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3.5 6.5h6'/%3E%3C/svg%3E"); }
+.check-box::after { content: ""; position: absolute; inset: -8px; }
+@media (forced-colors: active) { .check-box { appearance: auto; } .check-box::before { display: none; } }
+
+/* Range slider in Vellum's colours; the browser's own track is bright white on dark glass. */
+.vellum-range { --range: #818cf8; --range-rest: rgb(255 255 255 / 0.18); appearance: none; background: transparent; }
+.vellum-range.level { --range: rgb(255 255 255 / 0.62); }
+[data-theme="light"] .vellum-range { --range: #4f46e5; --range-rest: rgb(0 0 0 / 0.15); }
+[data-theme="light"] .vellum-range.level { --range: rgb(0 0 0 / 0.52); }
+.vellum-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--range) var(--at, 0%), var(--range-rest) var(--at, 0%));
+}
+.vellum-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #818cf8;
+}
+[data-theme="light"] .vellum-range::-webkit-slider-thumb { background: #4f46e5; }
+.vellum-range.level::-webkit-slider-thumb { width: 10px; height: 10px; margin-top: -3px; background: #e4e4ea; }
+[data-theme="light"] .vellum-range.level::-webkit-slider-thumb { background: #5b5b66; }
+.vellum-range:enabled:is(:hover, :focus-visible, :active)::-webkit-slider-thumb { transform: scale(1.25); }
+
+/* ── Sound and the dock ──────────────────────────────────────────────────── */
 
 /* Album covers: drawn scenes, edged like the panels so they sit in the glass. */
 .sound-cover { position: relative; display: block; overflow: hidden; transition: filter 200ms, opacity 200ms; }
@@ -316,7 +384,7 @@ button:hover > .sound-cover.is-faded { filter: saturate(0.9); opacity: 0.85; }
   .sound-player { grid-template: "head mix keys keys" "seek seek seek volume" / minmax(0, 1fr) auto auto 84px; gap: 2px 4px; padding: 6px 16px 4px; }
   .sound-player .sound-extra { display: none; }
   .sound-loud { max-width: none; padding-left: 6px; }
-  .sound-tabs > button { padding-block: 2px; }
+  [data-widget="sound"] .tabs > button { padding-block: 2px; }
 }
 
 /* The bar: a big cover beside both rows, and a small one in the first where the title needs the room. */
@@ -328,45 +396,10 @@ button:hover > .sound-cover.is-faded { filter: saturate(0.9); opacity: 0.85; }
   .sound-bar-grid { grid-template: "cover top" 40px "cover seek" 1fr / 70px minmax(0, 1fr); gap: 6px 12px; }
 }
 
-/* One of a few views. */
-.sound-tabs { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: rgb(255 255 255 / 0.05); }
-[data-theme="light"] .sound-tabs { background: rgb(0 0 0 / 0.045); }
-.sound-tabs > button { flex: 1; min-height: 24px; border-radius: 8px; }
-.sound-tabs > [aria-pressed="true"] { background: rgb(255 255 255 / 0.13); }
-[data-theme="light"] .sound-tabs > [aria-pressed="true"] { background: rgb(255 255 255 / 0.9); box-shadow: 0 1px 2px rgb(0 0 0 / 0.14); }
-
-/* What goes on past the edge fades out instead of being cut. */
-.sound-scroll { mask-image: linear-gradient(#000 calc(100% - 16px), transparent); scroll-padding-block: 4px 18px; }
 .sound-chips { padding-right: 16px; scroll-padding-right: 16px; mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
 
 .sound-chip { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 40px; padding: 0 4px; }
 @container (max-height: 300px) { .sound-chip { flex-direction: row; gap: 6px; height: 26px; } }
-
-/* Checkboxes. The part that takes the click is larger than what is drawn. */
-[data-widget="sound"] input.sound-box {
-  --line: rgb(255 255 255 / 0.45); --fill: rgb(129 140 248 / 0.24); --mark: #c7d2fe;
-  position: relative; flex-shrink: 0; width: 16px; height: 16px; margin: 0; appearance: none; cursor: pointer;
-  border: 1.5px solid var(--line); border-radius: 5px; background: transparent; transition: background-color 120ms, border-color 120ms;
-}
-[data-theme="light"] [data-widget="sound"] input.sound-box { --line: rgb(0 0 0 / 0.48); --fill: rgb(79 70 229 / 0.15); --mark: #4338ca; }
-[data-widget="sound"] input.sound-box:is(.strong, .cover) { --fill: #5b5bd6; --mark: #fff; }
-[data-theme="light"] [data-widget="sound"] input.sound-box:is(.strong, .cover) { --fill: #4f46e5; --mark: #fff; }
-[data-widget="sound"] input.sound-box.cover { --line: #fff; width: 18px; height: 18px; border-radius: 6px; background: rgb(0 0 0 / 0.5); }
-[data-widget="sound"] input.sound-box:hover { border-color: color-mix(in srgb, var(--line), currentColor 60%); }
-[data-widget="sound"] input.sound-box:is(:checked, :indeterminate) { border-color: transparent; background: var(--fill) border-box; }
-[data-widget="sound"] input.sound-box.cover:checked { border-color: rgb(255 255 255 / 0.55); }
-.sound-box::before {
-  content: ""; position: absolute; inset: 0; background: var(--mark); opacity: 0;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6.9l2.4 2.4L10 4.2'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-.sound-box:is(:checked, :indeterminate)::before { opacity: 1; }
-.sound-box:indeterminate::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3.5 6.5h6'/%3E%3C/svg%3E"); }
-.sound-box::after { content: ""; position: absolute; inset: -8px; }
-@media (forced-colors: active) { [data-widget="sound"] input.sound-box { appearance: auto; } .sound-box::before { display: none; } }
-
-/* Pin and Close are as small as in every widget, but easier to hit. */
-[data-widget="sound"] :is([aria-label="Pin"], [aria-label="Close"]) { position: relative; }
-[data-widget="sound"] :is([aria-label="Pin"], [aria-label="Close"])::after { content: ""; position: absolute; inset: -5px; }
 
 /* The song that plays. */
 .sound-playing { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; flex-shrink: 0; }
@@ -374,29 +407,6 @@ button:hover > .sound-cover.is-faded { filter: saturate(0.9); opacity: 0.85; }
 .sound-playing.is-on > i:nth-child(1) { transform: scaleY(0.55); }
 .sound-playing.is-on > i:nth-child(2) { transform: scaleY(1); }
 .sound-playing.is-on > i:nth-child(3) { transform: scaleY(0.7); }
-
-/* Range slider in Vellum's colours; the browser's own track is bright white on dark glass. */
-.vellum-range { --range: #818cf8; --range-rest: rgb(255 255 255 / 0.18); appearance: none; background: transparent; }
-.vellum-range.sound-level { --range: rgb(255 255 255 / 0.62); }
-[data-theme="light"] .vellum-range { --range: #4f46e5; --range-rest: rgb(0 0 0 / 0.15); }
-[data-theme="light"] .vellum-range.sound-level { --range: rgb(0 0 0 / 0.52); }
-.vellum-range::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(to right, var(--range) var(--at, 0%), var(--range-rest) var(--at, 0%));
-}
-.vellum-range::-webkit-slider-thumb {
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -4px;
-  border-radius: 50%;
-  background: #818cf8;
-}
-[data-theme="light"] .vellum-range::-webkit-slider-thumb { background: #4f46e5; }
-.vellum-range.sound-level::-webkit-slider-thumb { width: 10px; height: 10px; margin-top: -3px; background: #e4e4ea; }
-[data-theme="light"] .vellum-range.sound-level::-webkit-slider-thumb { background: #5b5b66; }
-.vellum-range:enabled:is(:hover, :focus-visible, :active)::-webkit-slider-thumb { transform: scale(1.25); }
 
 /* Dock: a short line under the name of what is open. */
 .dock-button {

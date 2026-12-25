@@ -190,7 +190,7 @@ function App() {
       <div className="absolute inset-0" onMouseDown={handleBackgroundDrag} />
 
       {(loading || notice) && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[999] bg-black/60 backdrop-blur-md px-4 py-2 rounded-xl text-white/70 text-sm">
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[999] bg-black/60 backdrop-blur-md px-4 py-2 rounded-xl text-[13px]" style={{ color: "white" }}>
           {notice || "Loading database..."}
         </div>
       )}

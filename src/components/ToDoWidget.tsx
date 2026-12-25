@@ -4,7 +4,6 @@ import { useAppStore } from "../store/useAppStore";
 import { localDateStr, useLocalToday } from "../utils/date";
 import { REPEAT_KINDS, repeatKind, repeatLabel, type RepeatKind } from "../utils/repeat";
 import { repeatOnSave } from "../utils/repeatForm";
-import { glassStyle } from "../utils/glass";
 import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
@@ -14,6 +13,8 @@ import DatePicker from "./DatePicker";
 import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
 import { startSession } from "../utils/useMiniSync";
+import { Dialog, useSheet } from "./Overlay";
+import { choice, LARGE, MAIN, PLAIN, SMALL, SOFT } from "./ui";
 import WidgetFrame from "./WidgetFrame";
 
 function ToDoWidget() {
@@ -35,14 +36,13 @@ function ToDoWidget() {
   const activeDateFilter = useAppStore((s) => s.activeDateFilter);
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
-  const widgetOpacity = useAppStore((s) => s.widgetOpacity);
+  const sheet = useSheet();
 
   const todayStr = useLocalToday();
 
   const isLight = widgetThemeColor === "light";
   const tw = (light: string, dark: string) => isLight ? light : dark;
 
-  const txtHeader = tw("text-gray-900", "text-gray-200");
   const txtBody = tw("text-gray-900", "text-white/80");
   const txtMuted = tw("text-gray-400", "text-white/30");
 
@@ -266,8 +266,8 @@ function ToDoWidget() {
 
   return (
     <>
-      <WidgetFrame name="todo" title="To-Do" minWidth={320} minHeight={280} fallback={{ x: 50, y: 50, width: 420, height: 400 }} titleClass={txtHeader}
-        headerExtra={<button onClick={() => setShowAddForm(!showAddForm)} className="text-[11px] font-medium text-indigo-300 hover:text-white transition-colors bg-indigo-500/15 hover:bg-indigo-500/35 px-2.5 py-1 rounded-md">{showAddForm ? "Close" : "New"}</button>}>
+      <WidgetFrame name="todo" title="To-Do" minWidth={320} minHeight={280} fallback={{ x: 50, y: 50, width: 420, height: 400 }}
+        headerExtra={<button onClick={() => setShowAddForm(!showAddForm)} className={`${SOFT} ${SMALL}`}>{showAddForm ? "Close" : "New"}</button>}>
           {showAddForm && (
             <div className="px-3 pt-3 pb-2 space-y-2 border-b border-white/5">
               <input ref={inputRef} type="text" value={inputTitle} onChange={(e) => setInputTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSave(); }} placeholder="Task title…" autoFocus
@@ -278,8 +278,8 @@ function ToDoWidget() {
                     className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white/90 placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors" />
                   <datalist id={tagDatalistId}>{tags.map((t) => (<option key={t} value={t} />))}</datalist>
                   {tagSuggestions.length > 0 && (
-                    <div className="glass-noise absolute top-full left-0 right-0 mt-1 rounded-lg overflow-hidden z-10" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}>
-                      {tagSuggestions.map((t) => (<button key={t} onClick={() => selectTagSuggestion(t)} className="w-full text-left text-xs text-white/70 hover:bg-white/10 px-3 py-1.5 transition-colors">{t}</button>))}
+                    <div className="glass-noise absolute top-full left-0 right-0 mt-1 rounded-xl overflow-hidden p-1 z-10" style={sheet}>
+                      {tagSuggestions.map((t) => (<button key={t} onClick={() => selectTagSuggestion(t)} className={choice()}>{t}</button>))}
                     </div>
                   )}
                 </div>
@@ -358,13 +358,10 @@ function ToDoWidget() {
 
       {/* Full edit modal */}
       {fullEditTask && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={cancelFullEdit}>
-          <div
-            className="relative glass-noise rounded-2xl p-5 w-[380px] max-w-[90vw] max-h-[calc(100vh-16px)] overflow-y-auto"
-            style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className={`flex items-center gap-1.5 text-sm font-semibold mb-4 ${txtHeader}`}><Pencil size={14} strokeWidth={1.75} /> Edit Task</h3>
+        <Dialog title="Edit Task" onBackdrop={cancelFullEdit} actions={<>
+          <button onClick={cancelFullEdit} className={`${PLAIN} ${LARGE}`}>Cancel</button>
+          <button onClick={saveFullEdit} disabled={!fullEditTitle.trim()} className={`${MAIN} ${LARGE}`}>Save</button>
+        </>}>
             <div className="space-y-3">
               <input
                 type="text"
@@ -413,19 +410,7 @@ function ToDoWidget() {
               </div>
               {reminderError && <p className="text-[10px] text-red-400">{reminderError}</p>}
             </div>
-            <div className="flex justify-end gap-2 mt-5">
-              <button
-                onClick={cancelFullEdit}
-                className="text-xs text-white/50 hover:text-white/80 transition-colors px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10"
-              >Cancel</button>
-              <button
-                onClick={saveFullEdit}
-                disabled={!fullEditTitle.trim()}
-                className="text-xs font-medium text-white bg-indigo-500/50 hover:bg-indigo-500/70 disabled:opacity-30 disabled:cursor-not-allowed transition-colors px-4 py-1.5 rounded-lg"
-              >Save</button>
-            </div>
-          </div>
-        </div>
+        </Dialog>
       )}
 
       <ConfirmModal open={confirmDelete !== null} title="Delete Task" message={`Are you sure you want to delete: "${confirmDelete?.taskTitle}"?`} onConfirm={async () => { if (confirmDelete) { await deleteTaskById(confirmDelete.taskId); setConfirmDelete(null); }}} onCancel={() => setConfirmDelete(null)} />
@@ -443,13 +428,9 @@ function ToDoWidget() {
           }
         };
         return (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={closeLinkNotes}>
-          <div className="relative glass-noise rounded-2xl p-5 w-[380px] max-w-[90vw] max-h-[calc(100vh-16px)] flex flex-col" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))} onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className={`flex items-center gap-1.5 text-sm font-semibold ${txtHeader}`}><FileText size={14} strokeWidth={1.75} /> Link Notes</h3>
-              <span className="text-[10px] text-white/40">{linkedSet.size} linked</span>
-            </div>
-            <div className="flex items-center gap-2 mb-2">
+        <Dialog title="Link Notes" aside={`${linkedSet.size} linked`} onBackdrop={closeLinkNotes}
+          actions={<button onClick={closeLinkNotes} className={`${MAIN} ${LARGE}`}>Done</button>}>
+            <div className="shrink-0 flex items-center gap-2 mb-2">
               <input type="text" value={noteFilter} onChange={(e) => setNoteFilter(e.target.value)} placeholder="Search notes…" autoFocus
                 className="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white/90 placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors" />
               {filtered.length > 0 && (
@@ -470,11 +451,7 @@ function ToDoWidget() {
                 );
               })}
             </div>
-            <div className="flex justify-end mt-5">
-              <button onClick={closeLinkNotes} className="text-xs font-medium text-white bg-indigo-500/50 hover:bg-indigo-500/70 transition-colors px-4 py-1.5 rounded-lg">Done</button>
-            </div>
-          </div>
-        </div>
+        </Dialog>
         );
       })()}
 
@@ -484,9 +461,8 @@ function ToDoWidget() {
         const linkedNotes = notes.filter((n) => linkedIds.has(n.id));
         const open = (noteId: string) => { openNotesWithHighlight(noteId); setViewNotesTaskId(null); };
         return (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setViewNotesTaskId(null)}>
-          <div className="relative glass-noise rounded-2xl p-5 w-[380px] max-w-[90vw] max-h-[calc(100vh-16px)] flex flex-col" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92))} onClick={(e) => e.stopPropagation()}>
-            <h3 className={`flex items-center gap-1.5 text-sm font-semibold mb-4 ${txtHeader}`}><FileText size={14} strokeWidth={1.75} /> Open Linked Note</h3>
+        <Dialog title="Open Linked Note" onBackdrop={() => setViewNotesTaskId(null)}
+          actions={<button onClick={() => setViewNotesTaskId(null)} className={`${PLAIN} ${LARGE}`}>Cancel</button>}>
             <div className="space-y-1.5 min-h-0 max-h-[50vh] overflow-y-auto">
               {linkedNotes.map((note) => (
                 <button key={note.id} onClick={() => open(note.id)}
@@ -497,11 +473,7 @@ function ToDoWidget() {
                 </button>
               ))}
             </div>
-            <div className="flex justify-end mt-5">
-              <button onClick={() => setViewNotesTaskId(null)} className="text-xs text-white/50 hover:text-white/80 transition-colors px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10">Cancel</button>
-            </div>
-          </div>
-        </div>
+        </Dialog>
         );
       })()}
     </>

@@ -6,9 +6,9 @@ import { useLocalToday } from "../utils/date";
 import { CHIMES, playChime, type ChimeId } from "../utils/chime";
 import { clampMinutes, focusToday, formatClock, formatTotal } from "../utils/focusTimer";
 import { shrinkToPill, startSession } from "../utils/useMiniSync";
+import { IconButton, RING } from "./ui";
 import WidgetFrame from "./WidgetFrame";
 
-const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
 /** For an upgrade from v0.3: free of that version's own default places. */
 const DEFAULT = { x: 990, y: 470, width: 320, height: 290 };
 
@@ -55,27 +55,22 @@ function FocusWidget() {
 
   const primary = `flex-1 flex items-center justify-center gap-1.5 text-xs font-medium text-white transition-colors px-3 py-2 rounded-lg ${RING} ${isLight ? "bg-indigo-600 hover:bg-indigo-700" : "bg-indigo-500/60 hover:bg-indigo-500/80"}`;
   const secondary = `flex items-center justify-center gap-1.5 text-xs font-medium text-white/70 bg-white/5 hover:bg-white/10 transition-colors px-3 py-2 rounded-lg ${RING}`;
-  const icon = `flex items-center text-white/50 hover:text-white/90 rounded transition-colors ${RING}`;
 
   return (
-    <WidgetFrame name="focus" title="Focus" minWidth={280} minHeight={260} fallback={DEFAULT} divider="border-white/8"
+    <WidgetFrame name="focus" title="Focus" minWidth={280} minHeight={260} fallback={DEFAULT}
       headerExtra={
-        <div className="flex items-center gap-2.5">
-          {phase !== "idle" && (
-            <button onClick={shrinkToPill} aria-label="Shrink to pill" title="Shrink to pill" className={icon}>
-              <PictureInPicture2 size={14} strokeWidth={1.75} />
-            </button>
-          )}
+        <>
+          {phase !== "idle" && <IconButton icon={PictureInPicture2} name="Shrink to pill" small onClick={shrinkToPill} />}
           {/* The dropdown lies invisible over the icon, so it opens, reads and works like any other. */}
-          <label title={`Sound: ${chimeName}`} className="relative flex items-center rounded text-white/50 hover:text-white/90 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-400">
+          <label title={`Sound: ${chimeName}`} className="relative w-6 h-6 flex items-center justify-center rounded-lg text-white/60 hover:text-white/90 hover:bg-white/10 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-400">
             {sound === "off" ? <VolumeX size={14} strokeWidth={1.75} /> : <Volume2 size={14} strokeWidth={1.75} />}
             <select aria-label="Sound when a session or break ends" value={sound}
               onChange={(e) => { const next = e.target.value as ChimeId; setSound(next); playChime("focus-done", next); }}
-              className={`absolute -inset-1.5 opacity-0 cursor-pointer text-xs ${isLight ? "[&>option]:bg-white [&>option]:text-gray-900" : "[&>option]:bg-zinc-900 [&>option]:text-white"}`}>
+              className={`absolute inset-0 opacity-0 cursor-pointer text-xs ${isLight ? "[&>option]:bg-white [&>option]:text-gray-900" : "[&>option]:bg-zinc-900 [&>option]:text-white"}`}>
               {CHIMES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-        </div>
+        </>
       }>
 
         <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col">

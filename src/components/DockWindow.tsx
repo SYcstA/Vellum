@@ -6,9 +6,10 @@ import { setPin } from "./floatingActions";
 import { DockButton, DockButtons } from "./MasterDock";
 import { quitApp } from "./QuitModal";
 import { dragWindow } from "./WidgetFrame";
+import { DANGER, IconButton, QUIET } from "./ui";
 import { ghostLine } from "./WindowControls";
 
-const ANSWER = "text-xs font-medium transition-colors px-4 py-1.5 rounded-lg cursor-pointer";
+const ANSWER = "text-xs px-4 py-1.5 rounded-lg";
 
 /** The dock of Floating mode, in a small window of its own. */
 export default function DockWindow() {
@@ -29,23 +30,21 @@ export default function DockWindow() {
 
   return (
     <div data-widget="dock" onMouseDown={dragWindow} style={pillStyle(theme)}
-      className="relative glass-noise w-screen h-screen rounded-2xl overflow-hidden flex items-center justify-center gap-0.5 px-2 py-1.5 select-none cursor-move [&_button]:outline-none [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-indigo-400">
+      className="relative glass-noise w-screen h-screen rounded-2xl overflow-hidden flex items-center justify-center gap-0.5 px-2 py-1.5 select-none cursor-move">
       {ghost ? (
-        <span className="text-xs font-mono text-sky-300">{ghostLine(ghostShortcut)}</span>
+        <span className="text-xs font-medium tabular-nums text-sky-300">{ghostLine(ghostShortcut)}</span>
       ) : asking ? (
         <>
-          <span className={`text-[13px] font-semibold mr-2 ${theme === "light" ? "text-gray-900" : "text-white/90"}`}>Quit?</span>
-          <button autoFocus aria-label="Yes, quit Vellum" onClick={quitApp} className={`${ANSWER} text-white ${theme === "light" ? "bg-red-600 hover:bg-red-700" : "bg-red-500/70 hover:bg-red-500/90"}`}>Yes</button>
-          <button onClick={() => setAsking(false)} className={`${ANSWER} text-white/60 hover:text-white bg-white/5 hover:bg-white/10`}>No</button>
+          <span className="text-[13px] font-semibold mr-2 text-white/90">Quit?</span>
+          <button autoFocus aria-label="Yes, quit Vellum" onClick={quitApp} className={`${DANGER} ${ANSWER}`}>Yes</button>
+          <button onClick={() => setAsking(false)} className={`${QUIET} ${ANSWER}`}>No</button>
         </>
       ) : (
         <Fragment key="buttons">
           <DockButtons onQuit={() => setAsking(true)}
             mode={<DockButton icon={LayoutDashboard} name="Dashboard" title="Back to Dashboard" onClick={() => setDisplayMode("dashboard")} />} />
-          <button aria-label="Pin" title="Always on top" aria-pressed={pinned} onClick={() => setPin("dock", !pinned)}
-            className={`absolute top-1 right-1 flex items-center justify-center w-6 h-6 rounded-lg transition-colors cursor-pointer hover:bg-white/10 ${pinned ? "text-indigo-300" : "text-white/60 hover:text-white/90"}`}>
-            <Pin size={12} strokeWidth={1.75} fill={pinned ? "currentColor" : "none"} />
-          </button>
+          <IconButton icon={Pin} name="Pin" title="Always on top" small size={12} aria-pressed={pinned} onClick={() => setPin("dock", !pinned)}
+            className="absolute top-1 right-1" tone={pinned ? "text-indigo-300" : undefined} fill={pinned ? "currentColor" : undefined} />
         </Fragment>
       )}
     </div>

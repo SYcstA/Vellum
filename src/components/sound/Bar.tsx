@@ -4,12 +4,13 @@ import { useAlbumStore } from "../../store/useAlbumStore";
 import { useAppStore } from "../../store/useAppStore";
 import { useSoundStore } from "../../store/useSoundStore";
 import { BAR } from "../../utils/layout";
+import { RING } from "../ui";
 import { dragWindow, isFloating, WindowButtons } from "../WidgetFrame";
 import Cover from "./Cover";
 import Downloads, { failure } from "./Downloads";
 import type { Library } from "./library";
 import { usePlayerPicture } from "./pictures";
-import { FormButton, RING, Said, Seek, ShuffleButton, Transport, Volume } from "./parts";
+import { FormButton, Said, Seek, ShuffleButton, Transport, Volume } from "./parts";
 import { Chips, Content, FocusSwitch, type Go, type View } from "./Views";
 
 /** Sound for a corner: one row, and a list that folds out above (`up`) or below it. */
@@ -51,7 +52,7 @@ function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: bool
             <Volume className="w-20 shrink-0" />
           </div>
         </div>
-        {floating && <div className="shrink-0 flex flex-col-reverse items-center justify-end gap-3 pt-0.5"><WindowButtons name="sound" /></div>}
+        {floating && <div className="shrink-0 flex flex-col-reverse items-center justify-end gap-0.5 -mt-[3px] -mx-[5px]"><WindowButtons name="sound" /></div>}
       </div>
       {open && (
         <div className={`flex-1 min-h-0 flex flex-col border-white/8 ${up ? "border-b" : "border-t"}`}>

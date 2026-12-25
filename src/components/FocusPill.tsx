@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Maximize2, Pause, Play, SkipForward } from "lucide-react";
 import { formatClock, remainingAt } from "../utils/focusTimer";
 import { pillStyle } from "../utils/glass";
+import { IconButton } from "./ui";
 import type { MiniCommand, MiniView } from "../utils/miniWindow";
 
 /** Show the pill, and tell the dashboard it may hide. */
@@ -11,6 +12,8 @@ async function show(): Promise<void> {
   await getCurrentWindow().show();
   await emitTo("main", "mini-shown");
 }
+
+const TONE = "text-white/80 hover:text-white";
 
 const send = (command: MiniCommand) => {
   emitTo("main", "mini-command", command).catch((err) => console.error("Pill command failed:", err));
@@ -64,7 +67,6 @@ function FocusPill() {
     : phase === "idle" ? { label: "Start next session", command: "start", Icon: Play }
     : running ? { label: "Pause", command: "pause", Icon: Pause }
     : { label: "Resume", command: "resume", Icon: Play };
-  const button = "flex items-center justify-center w-8 h-8 rounded-lg shrink-0 text-white/70 hover:text-white hover:bg-white/10 outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
 
   return (
     <div
@@ -75,20 +77,16 @@ function FocusPill() {
         getCurrentWindow().startDragging().catch((err) => console.error("Dragging the pill failed:", err));
       }}
     >
-      <span className="text-xl font-mono font-semibold text-white/90 shrink-0" role="timer">
+      <span className="text-xl font-semibold tabular-nums tracking-tight text-white/90 shrink-0" role="timer">
         {formatClock(phase === "idle" ? 0 : remainingAt(timer, now))}
       </span>
       <div className="flex-1 min-w-0">
-        <p className="text-xs font-medium text-white/90 truncate" title={timer.task?.title}>{timer.task?.title ?? "Focus session"}</p>
+        <p className="text-[13px] font-medium leading-snug text-white/90 truncate" title={timer.task?.title}>{timer.task?.title ?? "Focus session"}</p>
         <p className={`text-[11px] ${tone}`} role="status">{status}</p>
       </div>
       <div className="flex items-center">
-        <button className={button} onClick={() => send(action.command)} aria-label={action.label} title={action.label}>
-          <action.Icon size={16} strokeWidth={1.75} />
-        </button>
-        <button className={button} onClick={() => send("expand")} aria-label={expand} title={expand}>
-          <Maximize2 size={15} strokeWidth={1.75} />
-        </button>
+        <IconButton icon={action.Icon} name={action.label} size={16} tone={TONE} onClick={() => send(action.command)} />
+        <IconButton icon={Maximize2} name={expand} tone={TONE} onClick={() => send("expand")} />
       </div>
     </div>
   );

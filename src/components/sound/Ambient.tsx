@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  AirVent, AudioLines, Bird, CarFront, ChevronDown, CloudLightning, CloudRain, Coffee, Droplets, Flame, House, Keyboard, MoonStar, Shell, Tent, TrainFront, Waves, Wind, X, type LucideIcon,
+  AirVent, AudioLines, Bird, CarFront, CloudLightning, CloudRain, Coffee, Droplets, Flame, House, Keyboard, MoonStar, Shell, Tent, TrainFront, Waves, Wind, X, type LucideIcon,
 } from "lucide-react";
 import { useSoundStore } from "../../store/useSoundStore";
 import { AMBIENT } from "../../utils/ambientSounds";
-import { percent, RING, Slider } from "./parts";
+import { percent, RING, Select, Slider } from "../ui";
 
 /** Found at a glance; the noises share the last one. */
 const ICONS: Record<string, LucideIcon> = {
@@ -75,15 +75,11 @@ function Ambient() {
               <div key={id} className="grid grid-cols-[84px_82px_minmax(0,1fr)_20px] items-center gap-1.5 h-7">
                 <span className="truncate text-[11px] font-medium text-white/80">{name}</span>
                 {levels.length > 1 ? (
-                  <span className={`relative flex items-center rounded-md border border-white/10 bg-white/5 text-indigo-300 hover:bg-white/10 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-400`}>
-                    <select aria-label={`${name} level`} value={level} onChange={(e) => setAmbientLevel(id, Number(e.target.value))}
-                      className="w-full appearance-none bg-transparent text-[11px] font-medium pl-1.5 pr-4 h-6 truncate outline-none cursor-pointer [&>option]:bg-zinc-900 [&>option]:text-white in-data-[theme=light]:[&>option]:bg-white in-data-[theme=light]:[&>option]:text-gray-900">
-                      {levels.map((l, i) => <option key={l.file} value={i}>{l.name}</option>)}
-                    </select>
-                    <ChevronDown size={10} strokeWidth={2} className="absolute right-1 pointer-events-none" aria-hidden="true" />
-                  </span>
+                  <Select look="small" aria-label={`${name} level`} value={level} onChange={(e) => setAmbientLevel(id, Number(e.target.value))}>
+                    {levels.map((l, i) => <option key={l.file} value={i}>{l.name}</option>)}
+                  </Select>
                 ) : <span />}
-                <Slider className="sound-level w-full" min={0.05} max={1} step={0.05} value={volume}
+                <Slider className="level w-full" min={0.05} max={1} step={0.05} value={volume}
                   aria-label={`${name} volume`} aria-valuetext={percent(volume)} onChange={(e) => setAmbient(id, true, Number(e.target.value))} />
                 <button id={`ambient-off-${id}`} aria-label={`Turn off ${name}`} title="Turn off" onClick={(e) => turnOff(e, id)}
                   className={`flex items-center justify-center w-6 h-6 -mx-0.5 rounded text-white/60 hover:text-white/90 hover:bg-white/10 transition-colors cursor-pointer ${RING}`}>

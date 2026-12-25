@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from "react";
 import { useLocalToday } from "../utils/date";
 import { createPortal } from "react-dom";
-import { useAppStore } from "../store/useAppStore";
-import { glassStyle } from "../utils/glass";
 import { usePlacedPopup } from "../utils/popup";
+import { POPUP, useSheet } from "./Overlay";
+import { IconButton, PLAIN, RING, Select, SMALL } from "./ui";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
 type DatePickerProps = {
@@ -21,8 +21,7 @@ const MONTHS = [
 ];
 
 function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: DatePickerProps) {
-  const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
-  const widgetOpacity = useAppStore((s) => s.widgetOpacity);
+  const sheet = useSheet();
   const [open, setOpen] = useState(false);
   const now = value ? new Date(value) : new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -30,8 +29,6 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
   const btnRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-
-  const isLight = widgetThemeColor === "light";
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -70,8 +67,6 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
     ? `${value.slice(8, 10)} ${MONTHS[parseInt(value.slice(5, 7), 10) - 1].slice(0, 3)} ${value.slice(0, 4)}`
     : placeholder;
 
-  const txtMuted = isLight ? "text-gray-400" : "text-white/40";
-  const txtBody = isLight ? "text-gray-900" : "text-white/80";
   // Year range centered on the viewed year so any year stays reachable.
   const yearOptions = Array.from({ length: 21 }, (_, i) => year - 10 + i);
 
@@ -85,7 +80,7 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
     const blocked = !!minDate && dateStr < minDate;
     cells.push(
       <button key={d} onClick={() => handleSelect(d)} disabled={blocked} title={blocked ? "Already passed" : isToday ? "Today" : undefined}
-        className={`text-xs rounded-lg py-1 transition-colors ${isToday ? "ring-1 ring-indigo-400/80 font-semibold" : ""} ${blocked ? "opacity-25 cursor-not-allowed" : ""} ${isSel ? "bg-indigo-500/40 text-indigo-200" : `${txtBody} ${blocked ? "" : "hover:bg-white/10"}`}`}>
+        className={`h-7 text-xs tabular-nums rounded-lg transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-default ${RING} ${isSel ? "bg-(--main) text-white font-semibold" : `enabled:hover:bg-white/10 ${isToday ? "text-indigo-300 font-semibold" : "text-white/80"}`}`}>
         {d}
       </button>
     );
@@ -94,7 +89,7 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
   return (
     <div className="relative" ref={popupRef}>
       <button ref={btnRef} onClick={() => setOpen(!open)}
-        className={`w-full flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border text-left ${isLight ? "bg-white/50 border-gray-300 text-gray-700" : "bg-white/5 border-white/10 text-white/70"} transition-colors`}
+        className={`w-full h-8 flex items-center gap-1.5 px-2.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-left text-[13px] whitespace-nowrap transition-colors cursor-pointer ${RING} ${value ? "text-white/90" : "text-white/60"}`}
       >
         <CalendarDays size={13} strokeWidth={1.75} className="shrink-0" />
         {displayValue}
@@ -102,44 +97,30 @@ function DatePicker({ value, onChange, placeholder = "Deadline", minDate }: Date
       {open && createPortal(
         <div
           ref={panelRef}
-          className="glass-noise fixed z-[9999] rounded-xl p-2 overflow-y-auto"
-          style={{ ...glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.92)) }}
+          className={`${POPUP} !z-[9999] p-2 overflow-y-auto`}
+          style={sheet}
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between mb-1">
-            <button onClick={prevMonth} title="Previous month" className={`${txtMuted} hover:opacity-80 flex items-center px-1`}><ChevronLeft size={14} strokeWidth={2} /></button>
-            <div className="flex items-center gap-1">
-              <select
-                value={month}
-                onChange={(e) => setMonth(Number(e.target.value))}
-                title="Jump to month"
-                className={`text-xs font-medium bg-transparent outline-none cursor-pointer rounded-md px-1 py-0.5 hover:bg-white/10 transition-colors ${txtBody}`}
-              >
-                {MONTHS.map((m, i) => (
-                  <option key={m} value={i} className="text-gray-900">{m}</option>
-                ))}
-              </select>
-              <select
-                value={year}
-                onChange={(e) => setYear(Number(e.target.value))}
-                title="Jump to year"
-                className={`text-xs font-mono bg-transparent outline-none cursor-pointer rounded-md px-1 py-0.5 hover:bg-white/10 transition-colors ${txtBody}`}
-              >
-                {yearOptions.map((y) => (
-                  <option key={y} value={y} className="text-gray-900">{y}</option>
-                ))}
-              </select>
+            <IconButton icon={ChevronLeft} name="Previous month" small onClick={prevMonth} />
+            <div className="flex items-center">
+              <Select look="bare" value={month} onChange={(e) => setMonth(Number(e.target.value))} title="Jump to month" aria-label="Month">
+                {MONTHS.map((m, i) => <option key={m} value={i}>{m}</option>)}
+              </Select>
+              <Select look="bare" value={year} onChange={(e) => setYear(Number(e.target.value))} title="Jump to year" aria-label="Year">
+                {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
+              </Select>
             </div>
-            <button onClick={nextMonth} title="Next month" className={`${txtMuted} hover:opacity-80 flex items-center px-1`}><ChevronRight size={14} strokeWidth={2} /></button>
+            <IconButton icon={ChevronRight} name="Next month" small onClick={nextMonth} />
           </div>
           <div className="grid grid-cols-7 gap-0.5 mb-1">
             {["Su","Mo","Tu","We","Th","Fr","Sa"].map((d) => (
-              <div key={d} className={`text-center text-[10px] ${txtMuted} py-0.5`}>{d}</div>
+              <div key={d} className="py-0.5 text-center text-[11px] text-white/60">{d}</div>
             ))}
           </div>
           <div className="grid grid-cols-7 gap-0.5">{cells}</div>
           {value && (
-            <button onClick={clearDate} className={`w-full text-[10px] mt-1 ${txtMuted} hover:opacity-80 py-1`}>Clear</button>
+            <button onClick={clearDate} className={`${PLAIN} ${SMALL} w-full mt-1`}>Clear</button>
           )}
         </div>,
         document.body

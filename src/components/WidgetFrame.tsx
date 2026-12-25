@@ -8,6 +8,7 @@ import { useSoundStore } from "../store/useSoundStore";
 import { BOTTOM, tidyLayout, unfold, type PlaceName, type Rect, type WidgetName } from "../utils/layout";
 import { clampWidgetPosition, useInView } from "../utils/window";
 import { close, setPin } from "./floatingActions";
+import { IconButton } from "./ui";
 
 /** True in a window that holds a single widget (Floating mode). */
 export function isFloating(): boolean {
@@ -24,18 +25,12 @@ const BUTTONS = "button, input, select, textarea, a, label";
 
 /** Pin and Close of a floating window. */
 export function WindowButtons({ name }: { name: WidgetName }) {
-  const isLight = useAppStore((s) => s.widgetThemeColor) === "light";
   const pinned = useAppStore((s) => s.floatPositions[name]?.pin ?? false);
-  const button = `flex items-center rounded transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${isLight ? "text-gray-500 hover:text-gray-800" : "text-white/40 hover:text-white/80"}`;
   return (
     <>
-      <button aria-label="Pin" title="Always on top" aria-pressed={pinned} onClick={() => setPin(name, !pinned)}
-        className={`${button} ${pinned ? (isLight ? "!text-indigo-600" : "!text-indigo-300") : ""}`}>
-        <Pin size={14} strokeWidth={1.75} fill={pinned ? "currentColor" : "none"} />
-      </button>
-      <button aria-label="Close" title="Close" onClick={() => close(name)} className={button}>
-        <X size={14} strokeWidth={2} />
-      </button>
+      <IconButton icon={Pin} name="Pin" title="Always on top" small aria-pressed={pinned} onClick={() => setPin(name, !pinned)}
+        tone={pinned ? "text-indigo-300" : undefined} fill={pinned ? "currentColor" : undefined} />
+      <IconButton icon={X} name="Close" small onClick={() => close(name)} />
     </>
   );
 }
@@ -52,15 +47,14 @@ type Props = {
   minHeight: number;
   /** Dashboard box while no position is saved; by default where Tidy up puts it. */
   fallback?: Rect;
-  titleClass?: string;
-  divider?: string;
+  /** Small icon buttons, or one with words. */
   headerExtra?: ReactNode;
   style?: CSSProperties;
   /** `up`: the bar's list goes above it. */
   children: ReactNode | ((up: boolean) => ReactNode);
 };
 
-function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeight, fallback, titleClass, divider, headerExtra, style, children }: Props) {
+function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeight, fallback, headerExtra, style, children }: Props) {
   const stored = useAppStore((s) => zoomedPlaces(s, "dashboard")?.[place] ?? s.widgetPositions[place]);
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
   const toFront = useAppStore((s) => s.toFront);
@@ -74,7 +68,6 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
   const listUp = useSoundStore((s) => s.listUp);
   const box = listOpen ? unfold(pos, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight - BOTTOM }) : { ...pos, up: false };
 
-  const isLight = theme === "light";
   const save = (x: number, y: number, width: number, height: number) => {
     const c = clampWidgetPosition(x, y + pos.y - box.y, width, height);
     setWidgetPos(place, { x: c.x, y: c.y, width, height });
@@ -84,14 +77,12 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
     <div data-widget={name} className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col"
       style={floating ? { ...pillStyle(theme), ...style, width: "100vw", height: "100vh" } : { ...glassStyle(theme, opacity), ...style }}>
       {!bar && <div onMouseDown={floating ? dragWindow : undefined}
-        className={`drag-header flex items-center justify-between px-4 py-3 bg-transparent border-b ${divider ?? (isLight ? "border-black/5" : "border-white/8")} select-none cursor-move`}>
-        <span className={`text-[13px] font-semibold tracking-tight ${titleClass ?? (isLight ? "text-gray-800" : "text-white/90")}`}>{title}</span>
-        {floating ? (
-          <div className="flex items-center gap-2.5">
-            {headerExtra}
-            <WindowButtons name={name} />
-          </div>
-        ) : headerExtra}
+        className="drag-header shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-white/8 select-none cursor-move">
+        <span className="min-w-0 truncate text-[13px] font-semibold tracking-tight text-white/90">{title}</span>
+        <div className="shrink-0 -my-1.5 flex items-center gap-1">
+          {headerExtra}
+          {floating && <WindowButtons name={name} />}
+        </div>
       </div>}
       {typeof children === "function" ? children(floating ? listUp : box.up) : children}
     </div>

@@ -2,11 +2,11 @@ import { useEffect, useRef } from "react";
 import { ChevronLeft } from "lucide-react";
 import Credits from "../Credits";
 import { useSoundStore } from "../../store/useSoundStore";
+import { HEADING, IconButton, Switch, Tab, Tabs as TabRow } from "../ui";
 import AlbumGrid from "./AlbumGrid";
 import AlbumPage from "./AlbumPage";
 import Ambient from "./Ambient";
 import { playable, type Entry, type Library } from "./library";
-import { IconButton, RING } from "./parts";
 
 /** What stands under the player. "songs" without an id follows the song that plays. */
 export type View = { at: "songs"; id?: string } | { at: "albums" | "ambient" | "credits" };
@@ -17,24 +17,12 @@ export const shown = (view: View, lib: Library): Entry | undefined =>
   view.at !== "songs" ? undefined : view.id === undefined ? lib.main : lib.every.find((e) => e.id === view.id);
 const inAlbums = (view: View, lib: Library) => view.at === "albums" || view.at === "credits" || (view.at === "songs" && !shown(view, lib));
 
-function Chip({ on, onClick, wide, children }: { on: boolean; onClick: () => void; wide?: boolean; children: string }) {
-  return (
-    <button aria-pressed={on} onClick={onClick} title={children}
-      className={`${wide ? "flex-1" : "shrink-0 max-w-32"} truncate px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${RING} focus-visible:ring-inset ${on ? "bg-white/10 text-white/90" : "text-white/60 hover:text-white/90 hover:bg-white/5"}`}>
-      {children}
-    </button>
-  );
-}
-
 /** The panel's three views. */
 export function Tabs({ view, go, lib }: { view: View; go: Go; lib: Library }) {
   const albums = inAlbums(view, lib);
   return (
-    <div data-views role="group" aria-label="View" className="sound-tabs shrink-0 mx-4 mb-2 [@container_(max-height:300px)]:mb-1">
-      <Chip wide on={view.at === "songs" && !albums} onClick={() => go({ at: "songs" })}>Songs</Chip>
-      <Chip wide on={albums} onClick={() => go({ at: "albums" })}>All albums</Chip>
-      <Chip wide on={view.at === "ambient"} onClick={() => go({ at: "ambient" })}>Ambient</Chip>
-    </div>
+    <TabRow data-views="" label="View" className="mx-4 mb-2 [@container_(max-height:300px)]:mb-1" value={albums ? "albums" : view.at} onChange={(at) => go({ at } as View)}
+      options={[["songs", "Songs"], ["albums", "All albums"], ["ambient", "Ambient"]]} />
   );
 }
 
@@ -47,11 +35,11 @@ export function Chips({ view, go, lib }: { view: View; go: Go; lib: Library }) {
   return (
     <div data-views role="group" aria-label="View" className="shrink-0 flex items-center gap-1 px-3 py-2">
       <div ref={row} className="sound-chips flex-1 min-w-0 flex gap-1 overflow-x-auto [scrollbar-width:none]" onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
-        {quick.map((e) => <Chip key={e.id} on={e === open} onClick={() => go({ at: "songs", id: e.id })}>{e.name}</Chip>)}
+        {quick.map((e) => <Tab key={e.id} on={e === open} onClick={() => go({ at: "songs", id: e.id })}>{e.name}</Tab>)}
       </div>
       <span className="shrink-0 w-px h-4 bg-white/10" />
-      <Chip on={inAlbums(view, lib)} onClick={() => go({ at: "albums" })}>All albums</Chip>
-      <Chip on={view.at === "ambient"} onClick={() => go({ at: "ambient" })}>Ambient</Chip>
+      <Tab on={inAlbums(view, lib)} onClick={() => go({ at: "albums" })}>All albums</Tab>
+      <Tab on={view.at === "ambient"} onClick={() => go({ at: "ambient" })}>Ambient</Tab>
     </div>
   );
 }
@@ -71,14 +59,14 @@ export function Content({ view, go, lib }: { view: View; go: Go; lib: Library })
     (back || box.current!.querySelector<HTMLElement>("[data-heading], [data-open]:enabled") || box.current!.querySelector<HTMLElement>("button:enabled"))?.focus({ preventScroll: !back });
   }, [place]);
 
-    return (
+  return (
     // A new element per page, so each one starts at its top.
-    <div ref={box} key={place} className={`sound-page flex-1 min-h-0 flex flex-col ${view.at === "ambient" ? "px-4" : "sound-scroll pl-4 pr-2 overflow-y-auto [scrollbar-gutter:stable]"}`}>
+    <div ref={box} key={place} className={`sound-page flex-1 min-h-0 flex flex-col ${view.at === "ambient" ? "px-4" : "fade-end pl-4 pr-2 overflow-y-auto [scrollbar-gutter:stable]"}`}>
       {view.at === "ambient" ? <Ambient />
         : view.at === "credits" ? <>
           <div className="shrink-0 flex items-center gap-1 py-1">
-            <IconButton icon={ChevronLeft} name="Back" size={16} className="!w-6 !h-6 -ml-1" onClick={() => go({ at: "albums" })} />
-            <h3 className="text-[13px] font-semibold text-white/90">Credits</h3>
+            <IconButton icon={ChevronLeft} name="Back" small size={16} className="-ml-1" onClick={() => go({ at: "albums" })} />
+            <h3 className={HEADING}>Credits</h3>
           </div>
           <div className="flex-1 min-h-32"><Credits /></div>
         </>
@@ -93,13 +81,7 @@ export function FocusSwitch() {
   const on = useSoundStore((s) => s.onlyFocus);
   return (
     <div className="shrink-0 px-4 py-1.5 border-t border-white/8 [@container_(max-height:300px)]:py-0">
-      <button role="switch" aria-checked={on} onClick={() => useSoundStore.getState().setOnlyFocus(!on)}
-        className={`w-full flex items-center justify-between py-1 text-[11px] font-medium rounded cursor-pointer transition-colors ${RING} ${on ? "text-white/90" : "text-white/60 hover:text-white/90"}`}>
-        Only while focusing
-        <span aria-hidden="true" className={`w-7 h-4 p-0.5 rounded-full transition-colors ${on ? "bg-emerald-500" : "bg-zinc-500/50"}`}>
-          <span className={`block w-3 h-3 rounded-full transition-transform ${on ? "translate-x-3" : ""}`} style={{ background: "white" }} />
-        </span>
-      </button>
+      <Switch on={on} onChange={useSoundStore.getState().setOnlyFocus}>Only while focusing</Switch>
     </div>
   );
 }

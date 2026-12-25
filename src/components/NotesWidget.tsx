@@ -254,7 +254,7 @@ function NotesWidget() {
 
   return (
     <>
-      <WidgetFrame name="notes" title="Notes" minWidth={380} minHeight={280} fallback={{ x: 900, y: 50, width: 480, height: 400 }} titleClass={txtBody}>
+      <WidgetFrame name="notes" title="Notes" minWidth={380} minHeight={280} fallback={{ x: 900, y: 50, width: 480, height: 400 }}>
           <div className="flex-1 flex overflow-hidden">
             <div style={{ width: listWidth }} className={`shrink-0 border-r ${tw("border-gray-200", "border-white/10")} overflow-y-auto p-2 space-y-1`}>
               <button onClick={() => setAddingNote(true)} className={`w-full text-xs font-medium ${tw("text-indigo-600 bg-indigo-100/30", "text-indigo-300 bg-indigo-500/20")} hover:bg-indigo-500/30 transition-colors px-2 py-1.5 rounded-lg mb-2`}>

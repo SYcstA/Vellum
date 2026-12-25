@@ -2,15 +2,15 @@ import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { usePlacedPopup } from "../utils/popup";
 import { useAppStore } from "../store/useAppStore";
-import { glassStyle } from "../utils/glass";
 import { ChevronDown, Pencil, X, Plus } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
+import { POPUP, useSheet } from "./Overlay";
+import { choice, EMPTY, FIELD, IconButton, RING } from "./ui";
 
 function CategoryCombobox() {
   const tags = useAppStore((s) => s.tags);
   const activeCategoryFilter = useAppStore((s) => s.activeCategoryFilter);
-  const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
-  const widgetOpacity = useAppStore((s) => s.widgetOpacity);
+  const sheet = useSheet();
   const setActiveCategoryFilter = useAppStore((s) => s.setActiveCategoryFilter);
   const renameCategoryAction = useAppStore((s) => s.renameCategoryAction);
   const deleteCategoryAction = useAppStore((s) => s.deleteCategoryAction);
@@ -126,20 +126,21 @@ function CategoryCombobox() {
         {/* Trigger button */}
         <button
           onClick={toggleOpen}
-          className="w-full flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white/80 outline-none hover:border-white/20 transition-colors cursor-pointer"
+          className={`w-full h-8 flex items-center gap-2 px-2.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-[13px] text-white/90 transition-colors cursor-pointer ${RING}`}
+          aria-expanded={isOpen}
           title="Filter by category"
         >
           <span className="flex-1 text-left truncate">
             {activeCategoryFilter || "All Categories"}
           </span>
-          <ChevronDown size={13} strokeWidth={2} className="text-white/40" />
+          <ChevronDown size={13} strokeWidth={2} className="text-white/60" />
         </button>
 
         {/* Dropdown */}
         {isOpen && !confirmDelete && createPortal(
-          <div ref={panelRef} onKeyDown={handlePanelKeyDown} className="glass-noise fixed z-[1000] flex flex-col rounded-xl overflow-hidden" style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}>
+          <div ref={panelRef} onKeyDown={handlePanelKeyDown} className={`${POPUP} flex flex-col overflow-hidden`} style={sheet}>
             {/* Search input */}
-            <div className="p-2 border-b border-white/10">
+            <div className="p-1.5 border-b border-white/8">
               <input
                 ref={inputRef}
                 type="text"
@@ -153,20 +154,16 @@ function CategoryCombobox() {
                 }}
                 placeholder="Search or create..."
                 title="Search or create category"
-                className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white/80 placeholder-white/30 outline-none focus:border-indigo-400/60 transition-colors"
+                className={FIELD}
               />
             </div>
 
             {/* Options list */}
-            <div className="min-h-0 max-h-48 overflow-y-auto">
+            <div className="min-h-0 max-h-48 overflow-y-auto p-1">
               {/* "All Categories" option */}
               <button
                 onClick={() => handleSelect("")}
-                className={`w-full flex items-center px-3 py-2 text-xs text-left transition-colors ${
-                  !activeCategoryFilter
-                    ? "text-indigo-300 bg-indigo-500/10"
-                    : "text-white/60 hover:bg-white/5"
-                }`}
+                className={choice(!activeCategoryFilter)}
               >
                 All Categories
               </button>
@@ -174,11 +171,7 @@ function CategoryCombobox() {
               {filteredTags.map((tag) => (
                 <div
                   key={tag}
-                  className={`group flex items-center gap-1 px-3 py-1.5 transition-colors cursor-pointer ${
-                    activeCategoryFilter === tag
-                      ? "text-indigo-300 bg-indigo-500/10"
-                      : "text-white/60 hover:bg-white/5"
-                  }`}
+                  className={`group ${choice(activeCategoryFilter === tag)} !py-0`}
                   onClick={() => handleSelect(tag)}
                 >
                   {editingCat === tag ? (
@@ -189,28 +182,16 @@ function CategoryCombobox() {
                       onChange={(e) => setEditValue(e.target.value)}
                       onBlur={handleRenameBlur}
                       onKeyDown={handleRenameKeyDown}
-                      className="flex-1 bg-white/10 border border-indigo-400/60 rounded px-1.5 py-0.5 text-xs text-white/90 outline-none"
+                      className={`${FIELD} flex-1 !px-1.5 !py-0.5 !text-xs`}
                       placeholder="Rename category"
                       onClick={(e) => e.stopPropagation()}
                     />
                   ) : (
-                    <span className="flex-1 text-xs truncate">{tag}</span>
+                    <span className="flex-1 truncate">{tag}</span>
                   )}
-                  <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button
-                      onClick={(e) => handleStartRename(e, tag)}
-                      className="flex items-center text-white/30 hover:text-indigo-400 transition-colors px-1"
-                      title="Rename category"
-                    >
-                      <Pencil size={12} strokeWidth={1.75} />
-                    </button>
-                    <button
-                      onClick={(e) => handleDeleteClick(e, tag)}
-                      className="flex items-center text-white/30 hover:text-red-500 transition-colors px-1"
-                      title="Delete category"
-                    >
-                      <X size={13} strokeWidth={2} />
-                    </button>
+                  <div className="flex -mr-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                    <IconButton icon={Pencil} name={`Rename ${tag}`} title="Rename category" small size={12} onClick={(e) => handleStartRename(e, tag)} />
+                    <IconButton icon={X} name={`Delete ${tag}`} title="Delete category" small size={13} tone="text-white/60 hover:text-red-400" onClick={(e) => handleDeleteClick(e, tag)} />
                   </div>
                 </div>
               ))}
@@ -219,15 +200,15 @@ function CategoryCombobox() {
               {isNewCategory && (
                 <button
                   onClick={handleCreateNew}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-emerald-300 hover:bg-white/5 transition-colors border-t border-white/10"
+                  className={choice()}
                 >
-                  <Plus size={13} strokeWidth={2} />
+                  <Plus size={13} strokeWidth={2} className="shrink-0 text-indigo-300" />
                   <span>Press Enter to create "<strong>{search.trim()}</strong>"</span>
                 </button>
               )}
 
               {filteredTags.length === 0 && !isNewCategory && (
-                <p className="px-3 py-3 text-xs text-white/30 text-center">No matching categories</p>
+                <p className={EMPTY}>No matching categories</p>
               )}
             </div>
           </div>,

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { RING, Tabs } from "./ui";
 import SOUNDS from "../assets/sounds/credits.json";
 import { FREE_ALBUMS, LICENCE_URLS, RELEASED } from "../utils/albums";
 
-const RING = "outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
 /** Also what left the list: it may still be on disk, and then it needs its credit. */
 const MUSIC = FREE_ALBUMS.map(({ id, name, tracks }) => ({ id, name, songs: [...tracks, ...(RELEASED[id] ?? []).filter((r) => !tracks.some((t) => t.title === r.title))] }));
 const TABS = ["Music", "Sounds", "Libraries"] as const;
@@ -31,14 +31,7 @@ function Credits() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Music");
   return (
     <div className="h-full flex flex-col text-[11px] leading-snug text-white/70">
-      <div className="sound-tabs shrink-0 mb-2 mr-2">
-        {TABS.map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}
-            className={`flex-1 select-none font-medium px-2 py-1 rounded-lg transition-colors cursor-pointer ${RING} ${tab === t ? "bg-white/10 text-white/90" : "text-white/60 hover:text-white/90"}`}>
-            {t}
-          </button>
-        ))}
-      </div>
+      <Tabs label="View" className="mb-2 mr-2" value={tab} options={TABS.map((t) => [t, t] as const)} onChange={setTab} />
       {/* A new element per list, so each one starts at its top. */}
       <div key={tab} className="flex-1 min-h-0 overflow-y-auto select-text cursor-text [overflow-wrap:anywhere]" tabIndex={0} role="region" aria-label="Credits">
         {tab === "Music" && MUSIC.map((a) => (

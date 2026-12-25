@@ -4,9 +4,9 @@ import { useAlbumStore } from "../../store/useAlbumStore";
 import { useAppStore } from "../../store/useAppStore";
 import { FREE_ALBUMS, totalBytes } from "../../utils/albums";
 import { glassStyle } from "../../utils/glass";
+import { Box, IconButton, MAIN, PLAIN, RING } from "../ui";
 import Cover from "./Cover";
 import { count, megabytes } from "./library";
-import { Box, IconButton, RING, usePrimary } from "./parts";
 
 /** The first start of a new install: which free songs to download. Shows while useAlbumStore says so. */
 function SongChoice() {
@@ -17,7 +17,6 @@ function SongChoice() {
 function Screen() {
   const theme = useAppStore((s) => s.widgetThemeColor);
   const opacity = useAppStore((s) => s.widgetOpacity);
-  const primary = usePrimary();
   const dialog = useRef<HTMLDialogElement>(null);
   const [left, setLeft] = useState<Record<string, string[]>>({});
   const [album, setAlbum] = useState<(typeof FREE_ALBUMS)[number] | null>(null);
@@ -57,7 +56,7 @@ function Screen() {
         <h2 className="flex-1 min-w-0 truncate text-lg font-semibold tracking-tight text-white/90">{album ? album.name : "Choose your music"}</h2>
         {album && <span className="shrink-0 text-xs tabular-nums text-white/60">{chosen(album).length} of {count(album.tracks.length)}</span>}
       </div>
-      <ul key={album?.id} className={`sound-page sound-scroll flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] pl-3 pr-1 pb-4 grid content-start ${album ? "" : "gap-y-0.5 sm:grid-cols-2 gap-x-2"}`}>
+      <ul key={album?.id} className={`sound-page fade-end flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] pl-3 pr-1 pb-4 grid content-start ${album ? "" : "gap-y-0.5 sm:grid-cols-2 gap-x-2"}`}>
         {album ? album.tracks.map((t) => (
           <li key={t.title}>
             <label className={`${row} px-2 py-1.5 cursor-pointer`}>
@@ -93,8 +92,8 @@ function Screen() {
         })}
       </ul>
       <div className="shrink-0 flex items-center justify-end gap-2 px-5 py-3.5 border-t border-white/8">
-        <button className={`px-4 py-2 rounded-lg text-[13px] font-medium text-white/60 hover:text-white/90 hover:bg-white/10 transition-colors cursor-pointer ${RING}`} onClick={closeSongChoice}>Skip</button>
-        <button data-start className={`${primary} px-5 py-2 rounded-lg text-[13px] font-medium tabular-nums`} disabled={bytes === 0} onClick={start}>Download {megabytes(bytes)}</button>
+        <button className={`${PLAIN} px-4 py-2 rounded-lg text-[13px]`} onClick={closeSongChoice}>Skip</button>
+        <button data-start className={`${MAIN} px-5 py-2 rounded-lg text-[13px] tabular-nums`} disabled={bytes === 0} onClick={start}>Download {megabytes(bytes)}</button>
       </div>
     </dialog>
   );

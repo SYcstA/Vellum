@@ -3,8 +3,8 @@ import { useAppStore } from "../store/useAppStore";
 import { fetchTaskTitlesByDate } from "../store/db";
 import { useLocalToday } from "../utils/date";
 import { lateCompletionDates } from "../utils/taskTiming";
-import { glassStyle } from "../utils/glass";
 import { ChevronLeft, ChevronRight, Check, X, Clock } from "lucide-react";
+import { useSheet } from "./Overlay";
 import WidgetFrame from "./WidgetFrame";
 
 const MONTHS = [
@@ -20,7 +20,7 @@ function CalendarWidget() {
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
   const today = useLocalToday();
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
-  const widgetOpacity = useAppStore((s) => s.widgetOpacity);
+  const sheet = useSheet();
   const isLight = widgetThemeColor === "light";
   const textPrimary = isLight ? "text-gray-900" : "text-white/90";
 
@@ -139,7 +139,7 @@ function CalendarWidget() {
   const yearOptions = Array.from({ length: 21 }, (_, i) => year - 10 + i);
 
   return (
-    <WidgetFrame name="calendar" title="Calendar" minWidth={300} minHeight={340} fallback={{ x: 500, y: 50, width: 360, height: 390 }} titleClass={textPrimary}>
+    <WidgetFrame name="calendar" title="Calendar" minWidth={300} minHeight={340} fallback={{ x: 500, y: 50, width: 360, height: 390 }}>
 
         {/* Month nav — arrows + instant jump-to selectors */}
         <div className="flex items-center justify-between px-3 pt-3 pb-1">
@@ -208,7 +208,7 @@ function CalendarWidget() {
           <div
             ref={popupRef}
             className="glass-noise absolute z-[100] rounded-xl p-3 inset-x-2 bottom-12 max-h-[calc(100%-3.5rem)] flex flex-col break-words"
-            style={glassStyle(widgetThemeColor, Math.max(widgetOpacity, 0.9))}
+            style={sheet}
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-mono font-semibold text-white/80">{popup.date}</span>
