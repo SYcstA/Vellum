@@ -5,7 +5,7 @@ MPL-2.0 parts are used unchanged; their source is at the address given.
 Sounds and music are credited in the app: Music > Free albums > Credits.
 
 ==============================================================================
-JavaScript packages (41)
+JavaScript packages (38)
 
 @babel/runtime 7.29.7  MIT  https://babel.dev/docs/en/next/babel-runtime
 @hello-pangea/dnd 18.0.1  Apache-2.0  https://github.com/hello-pangea/dnd.git
@@ -25,12 +25,9 @@ JavaScript packages (41)
 @types/use-sync-external-store 0.0.6  MIT  https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/use-sync-external-store
 clsx 2.1.1  MIT  lukeed/clsx
 css-box-model 1.2.1  MIT  https://github.com/alexreardon/css-box-model.git
-framer-motion 12.40.0  MIT  https://github.com/motiondivision/motion/
 js-tokens 4.0.0  MIT  lydell/js-tokens
 loose-envify 1.4.0  MIT  https://github.com/zertosh/loose-envify
 lucide-react 1.18.0  ISC  https://lucide.dev
-motion-dom 12.40.0  MIT  https://github.com/motiondivision/motion
-motion-utils 12.39.0  MIT  https://github.com/motiondivision/motion
 object-assign 4.1.1  MIT  sindresorhus/object-assign
 prop-types 15.8.1  MIT  https://facebook.github.io/react/
 raf-schd 4.0.3  MIT  https://github.com/alexreardon/raf-schd.git
@@ -808,32 +805,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-framer-motion 12.40.0
-==============================================================================
-
-The MIT License (MIT)
-
-Copyright (c) 2018 Framer B.V.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-==============================================================================
 js-tokens 4.0.0
 ==============================================================================
 
@@ -914,32 +885,6 @@ airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circl
 The MIT License (MIT) (for the icons listed above)
 
 Copyright (c) 2013-present Cole Bemis
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-==============================================================================
-motion-dom 12.40.0, motion-utils 12.39.0
-==============================================================================
-
-The MIT License (MIT)
-
-Copyright (c) 2024 [Motion](https://motion.dev) B.V.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
