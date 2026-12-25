@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAlbumStore } from "../../store/useAlbumStore";
 import { useAppStore } from "../../store/useAppStore";
-import { FREE_ALBUMS, totalBytes } from "../../utils/albums";
+import { FREE_ALBUMS, songName, totalBytes } from "../../utils/albums";
 import { glassStyle } from "../../utils/glass";
 import { Box, IconButton, MAIN, PLAIN, RING } from "../ui";
 import Cover from "./Cover";
@@ -60,14 +60,11 @@ function Screen() {
         {album ? album.tracks.map((t) => (
           <li key={t.title}>
             <label className={`${row} px-2 py-1.5 cursor-pointer`}>
-              <Box look="strong" checked={chosen(album).includes(t)} aria-label={t.title} onChange={() => {
+              <Box look="strong" checked={chosen(album).includes(t)} aria-label={songName(t)} onChange={() => {
                 const now = left[album.id] ?? [];
                 setLeft({ ...left, [album.id]: now.includes(t.title) ? now.filter((x) => x !== t.title) : [...now, t.title] });
               }} />
-              <span className="flex-1 min-w-0">
-                <span className="block truncate text-[13px] text-white/90">{t.title}</span>
-                <span className="block truncate text-[11px] text-white/60">{t.artist}</span>
-              </span>
+              <span title={songName(t)} className="flex-1 min-w-0 line-clamp-2 text-[13px] text-white/90">{songName(t)}</span>
               <span className="shrink-0 text-[11px] tabular-nums text-white/60">{megabytes(t.bytes)}</span>
             </label>
           </li>

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { albumFolder, FREE_ALBUMS, listPlace } from "../utils/albums";
+import { albumFolder, FREE_ALBUMS, freeTrack, listPlace, songName } from "../utils/albums";
 import { AMBIENT } from "../utils/ambientSounds";
 import { draw, neighbour } from "../utils/playlist";
 import * as engine from "../utils/soundEngine";
@@ -12,8 +12,8 @@ const DEFAULT_VOLUME = 0.6;
 export const FAVORITES = "favorites";
 const NOTHING = "No checked songs to play";
 
-/** `name` is the file's; `modified` in ms. */
-export type Track = { name: string; path: string; bytes: number; modified?: number };
+/** `name` is the file's, `title` the short one of a free song; `modified` in ms. */
+export type Track = { name: string; title?: string; path: string; bytes: number; modified?: number };
 export type Album = { name: string; path: string; tracks: Track[] };
 /** By sound id; `level` is an index into its levels. */
 type Ambient = Record<string, { on: boolean; volume: number; level: number }>;
@@ -93,7 +93,8 @@ const unique = (tracks: Track[]) => [...new Map(tracks.map((t) => [t.path, t])).
 const inListOrder = async (a: Album): Promise<Album> => {
   const free = FREE_ALBUMS.find((f) => f.name === a.name);
   if (!free || (await albumFolder(free.id).catch(() => null)) !== a.path) return a;
-  return { ...a, tracks: [...a.tracks].sort((x, y) => listPlace(a.name, x.name) - listPlace(a.name, y.name)) };
+  const titled = a.tracks.map((t) => { const song = freeTrack(a.name, t.name); return song ? { ...t, title: songName(song) } : t; });
+  return { ...a, tracks: titled.sort((x, y) => listPlace(a.name, x.name) - listPlace(a.name, y.name)) };
 };
 /* These three build new arrays: call them in render, not as a store selector. */
 /** The albums as listed, Favorites first (without tracks when there are none). */
@@ -171,7 +172,7 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
     if (loaded !== trackPath) {
       loaded = trackPath;
       set({ position: 0, length: 0 });
-      if (song) engine.music.load(song.path, song.name);
+      if (song) engine.music.load(song.path, song.title ?? song.name);
     }
     if (playing && musicOpen && song) {
       engine.music.play();

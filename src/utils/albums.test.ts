@@ -160,7 +160,7 @@ describe("albumSongs", () => {
     const [gone, ...tracks] = real.tracks;
     const songs = albumSongs({ ...real, tracks }, [file(`01 ${gone.title}`, 7)]);
     expect(songs).toHaveLength(real.tracks.length);
-    expect(songs[songs.length - 1]).toMatchObject({ title: gone.title, artist: gone.artist, bytes: 7, state: "here", listed: false, ours: true });
+    expect(songs[songs.length - 1]).toMatchObject({ title: gone.title, name: gone.title, bytes: 7, state: "here", listed: false, ours: true });
   });
 });
 

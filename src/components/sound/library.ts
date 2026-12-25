@@ -2,7 +2,7 @@ import { useShallow } from "zustand/react/shallow";
 import { songsOf, useAlbumStore } from "../../store/useAlbumStore";
 import { albumList, FAVORITES, inside, useSoundStore, type Track } from "../../store/useSoundStore";
 import { useTagStore } from "../../store/useTagStore";
-import { FREE_ALBUMS, freeTrack, totalBytes, type AlbumSong } from "../../utils/albums";
+import { FREE_ALBUMS, freeTrack, songName, totalBytes, type AlbumSong } from "../../utils/albums";
 
 /** An album as the player shows it, downloaded or not. */
 export type Entry = {
@@ -34,8 +34,9 @@ export function about(e: Entry): string {
 
 /** `free`: the name of the free album it was downloaded with, if it was. `tags`: what the user's own songs say. */
 const known = (t: Track, tags: ReturnType<typeof useTagStore.getState>["songs"], free?: string): AlbumSong => {
-  const info = free === undefined ? tags[t.path] : freeTrack(free, t.name);
-  return { title: info?.title ?? t.name, artist: info?.artist ?? "", bytes: t.bytes, state: "here", path: t.path, listed: false, ours: false };
+  const song = free === undefined ? undefined : freeTrack(free, t.name), own = free === undefined ? tags[t.path] : undefined;
+  const title = song?.title ?? own?.title ?? t.name;
+  return { title, name: song ? songName(song) : title, artist: own?.artist ?? undefined, bytes: t.bytes, state: "here", path: t.path, listed: false, ours: false };
 };
 
 /** Every album once: the favourites, the free albums, and what is the user's own. */

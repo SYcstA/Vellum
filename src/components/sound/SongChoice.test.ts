@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../assets/albums.json", () => ({
   default: [["a", "Alpha", 3], ["b", "Beta", 2]].map(([id, name, n]) => ({
     id, name, artist: "Someone",
-    tracks: Array.from({ length: Number(n) }, (_, i) => ({ title: `${name} ${i + 1}`, artist: "Someone", file: "", bytes: 2e6, sha256: "", licence: "CC0", source: "" })),
+    tracks: Array.from({ length: Number(n) }, (_, i) => ({ title: `${name} ${i + 1}`, artist: name === "Alpha" && i === 1 ? "Someone; composer Franz Liszt" : "Someone", file: "", bytes: 2e6, sha256: "", licence: "CC0", source: "" })),
   })),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => null }));
@@ -48,7 +48,8 @@ describe("the first-start screen", () => {
     press("Beta");
     expect(find("Download 6 MB")).toBeDefined();
     press("Open Alpha");
-    press("Alpha 2");
+    expect(host.textContent).not.toContain("Someone");
+    press("Liszt: Alpha 2");
     expect(find("Download 4 MB")).toBeDefined();
     press("Back");
     expect([find("Alpha").checked, find("Alpha").indeterminate]).toEqual([false, true]);

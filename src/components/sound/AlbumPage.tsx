@@ -15,35 +15,35 @@ import { isOwn, useAlbumPicture } from "./pictures";
 const ON_ROW = "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity";
 
 function Song({ song, entry, locked, keepFocus }: { song: AlbumSong; entry: Entry; locked: boolean; keepFocus: (e: React.MouseEvent) => void }) {
-  const { title, artist, path, state } = song;
+  const { title, name, artist, path, state } = song;
   const current = useSoundStore((s) => path !== undefined && s.trackPath === path);
   const loved = useSoundStore((s) => path !== undefined && s.starred.includes(path));
   const on = useSoundStore((s) => path !== undefined && !s.skipped.includes(path));
   const { download, remove } = useAlbumStore.getState();
   const player = useSoundStore.getState();
   const away = song.listed && state !== "here" && state !== "queued" && state !== "loading";
-  const name = <>
-    <span className={`block truncate text-xs ${current ? "font-medium text-indigo-200" : on ? "text-white/90" : "text-white/60"}`}>{title}</span>
+  const text = <>
+    <span className={`${artist ? "block truncate" : "line-clamp-2 break-words"} text-xs ${current ? "font-medium text-indigo-200" : on ? "text-white/90" : "text-white/60"}`}>{name}</span>
     {artist && <span className="block truncate text-[11px] leading-tight text-white/60">{artist}</span>}
   </>;
   return (
-    <li className={`group -mx-2 px-2 flex items-center gap-2.5 rounded-lg transition-colors [content-visibility:auto] [contain-intrinsic-size:auto_38px] ${current ? "bg-white/10" : "hover:bg-white/5"}`}>
-      {path ? <Box checked={on} onChange={() => player.toggleSong(path)} aria-label={`Include ${title}`} title="Play" /> : <span className="w-4 shrink-0" />}
+    <li className={`group -mx-2 px-2 flex items-center gap-2.5 rounded-lg transition-colors [content-visibility:auto] [contain-intrinsic-size:auto_30px] ${current ? "bg-white/10" : "hover:bg-white/5"}`}>
+      {path ? <Box checked={on} onChange={() => player.toggleSong(path)} aria-label={`Include ${name}`} title="Play" /> : <span className="w-4 shrink-0" />}
       {path ? (
-        <button aria-current={current} title={title} onClick={() => player.selectTrack(path, entry.path)}
-          className={`flex-1 min-w-0 min-h-[38px] py-1 text-left rounded cursor-pointer ${RING} focus-visible:ring-inset`}>{name}</button>
-      ) : <span className="flex-1 min-w-0 min-h-[38px] py-1 flex flex-col justify-center">{name}</span>}
+        <button aria-current={current} title={name} onClick={() => player.selectTrack(path, entry.path)}
+          className={`flex-1 min-w-0 min-h-[30px] py-1 text-left rounded cursor-pointer ${RING} focus-visible:ring-inset`}>{text}</button>
+      ) : <span title={name} className="flex-1 min-w-0 min-h-[30px] py-1 flex flex-col justify-center">{text}</span>}
       <span className="shrink-0 flex items-center gap-0.5 -mr-1">
         {state === "queued" && <span className="px-1 text-[11px] text-white/60">Waiting</span>}
         {state === "loading" && <LoaderCircle size={13} strokeWidth={2} className="m-1.5 text-white/60 animate-spin motion-reduce:animate-none" role="img" aria-label="Downloading" />}
         {away && !path && <span className="px-0.5 text-[11px] tabular-nums text-white/60">{megabytes(song.bytes)}</span>}
-        {away && <IconButton icon={state === "failed" ? RotateCw : Download} name={`Download ${title}`} title={song.message ?? "Download"} aria-description={song.message} small size={13}
+        {away && <IconButton icon={state === "failed" ? RotateCw : Download} name={`Download ${name}`} title={song.message ?? "Download"} aria-description={song.message} small size={13}
           tone={state === "failed" ? "text-red-300" : undefined}
           onClick={(e) => { keepFocus(e); download(entry.id, [title]); }} />}
-        {path && song.ours && !away && <IconButton icon={Trash2} name={`Remove ${title}`} title="Remove" small size={13} disabled={locked} tone="text-white/60 enabled:hover:text-red-300"
+        {path && song.ours && !away && <IconButton icon={Trash2} name={`Remove ${name}`} title="Remove" small size={13} disabled={locked} tone="text-white/60 enabled:hover:text-red-300"
           className={`${ON_ROW} disabled:!opacity-0 group-hover:disabled:!opacity-40`} onClick={(e) => { keepFocus(e); void remove(entry.id, [title]); }} />}
         {current && <Playing className="mx-1.5 text-indigo-300" />}
-        {path && <StarButton path={path} title={title} className={loved ? "" : ON_ROW}
+        {path && <StarButton path={path} title={name} className={loved ? "" : ON_ROW}
           onClick={(e) => { if (entry.id === FAVORITES) keepFocus(e); player.toggleStar(path); }} />}
       </span>
     </li>

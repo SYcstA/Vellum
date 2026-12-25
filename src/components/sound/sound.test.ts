@@ -14,7 +14,7 @@ const file = (folder: string, name: string, bytes = 2 * MB): File => ({ name, pa
 vi.mock("../../assets/albums.json", () => ({
   default: [["a", "Alpha", 3], ["b", "Beta", 2]].map(([id, name, n]) => ({
     id, name, artist: "Someone",
-    tracks: Array.from({ length: Number(n) }, (_, i) => ({ title: `${name} ${i + 1}`, artist: "Someone", file: "", bytes: 2e6, sha256: "", licence: "CC0", source: "" })),
+    tracks: Array.from({ length: Number(n) }, (_, i) => ({ title: `${name} ${i + 1}`, artist: name === "Alpha" && i === 2 ? "Someone; composer Franz Liszt" : "Someone", file: "", bytes: 2e6, sha256: "", licence: "CC0", source: "" })),
   })),
 }));
 vi.mock("../../assets/released-songs.json", () => ({ default: { a: [{ title: "Alpha old", artist: "Someone else", licence: "CC BY 4.0", source: "https://x" }] } }));
@@ -130,7 +130,7 @@ describe("what stands in the user's own songs", () => {
     await freeOnesRead();
     await press("All albums");
     await press(/^Favorites, /);
-    expect([find("海Someone"), find("Alpha 1Someone"), find("OtherElse")].map((e) => e !== undefined)).toEqual([true, true, false]);
+    expect([find("海Someone"), find("Alpha 1"), find("OtherElse")].map((e) => e !== undefined)).toEqual([true, true, false]);
   });
 
   it("a song changed outside Vellum is found when the widget opens and when All albums opens", async () => {
@@ -164,7 +164,7 @@ describe("what stands in the user's own songs", () => {
     expect([inTile("Mine"), inTile("Alpha"), inTile("Favorites")]).toEqual([`blob:${two}`, undefined, undefined]);
     await freeOnesRead();
     await press(/^Alpha, /);
-    await press("Alpha 1Someone");
+    await press("Alpha 1");
     expect(pictures()).toEqual([]);
     expect(find(/^Cover of/)).toBeUndefined();
   });
@@ -210,18 +210,19 @@ describe("what stands in the user's own songs", () => {
 });
 
 describe("the panel", () => {
-  it("shows the songs of the album that plays under the player", async () => {
+  it("shows the songs of the album that plays under the player, a free song by its short name alone", async () => {
     await launch();
-    expect(find("Alpha 1Someone")!.getAttribute("aria-current")).toBe("true");
-    expect(find("Alpha 3Someone")).toBeDefined();
+    expect(text()).not.toContain("Someone");
+    expect(find("Alpha 1")!.getAttribute("aria-current")).toBe("true");
+    expect(find("Liszt: Alpha 3")).toBeDefined();
     expect(find(/^Song one/)).toBeUndefined();
   });
 
   it("a name plays, a box only chooses, a star only makes a favourite", async () => {
     await launch();
-    await press("Alpha 2Someone");
+    await press("Alpha 2");
     expect(player.getState()).toMatchObject({ playing: true, trackPath: M + "Alpha\\Alpha 2.m4a", skipped: [], checked: [M + "Alpha"] });
-    await press("Include Alpha 3");
+    await press("Include Liszt: Alpha 3");
     expect(player.getState()).toMatchObject({ trackPath: M + "Alpha\\Alpha 2.m4a", skipped: [M + "Alpha\\Alpha 3.m4a"] });
     await press("Favorite Alpha 1");
     expect(player.getState().starred).toEqual([M + "Alpha\\Alpha 1.m4a"]);
@@ -255,10 +256,10 @@ describe("the panel", () => {
     await launch({ checked: [own], trackPath: `${own}\\01 Alpha 2.m4a`, starred: [`${own}\\02 Alpha 1.m4a`] }, { [free]: names.map((n) => file(free, n)), [own]: names.map((n) => file(own, n)) });
     const order = (path: string) => player.getState().albums.find((a) => a.path === path)!.tracks.map((t) => t.name);
     expect([order(own), order(free)]).toEqual([names, [...names].reverse()]);
-    expect([find("01 Alpha 2"), find("Alpha 2Someone")].map((e) => e !== undefined)).toEqual([true, false]);
+    expect([find("01 Alpha 2"), find("Alpha 2")].map((e) => e !== undefined)).toEqual([true, false]);
     await press("All albums");
     await press(/^Favorites, /);
-    expect([find("02 Alpha 1"), find("Alpha 1Someone")].map((e) => e !== undefined)).toEqual([true, false]);
+    expect([find("02 Alpha 1"), find("Alpha 1")].map((e) => e !== undefined)).toEqual([true, false]);
   });
 
   it("adds a folder of the user, and takes it out after one question without touching the disk", async () => {
@@ -325,7 +326,7 @@ describe("the panel", () => {
   it("offers what a partly downloaded album misses, one by one or all", async () => {
     await launch({}, { [M + "Alpha"]: [file(M + "Alpha", "Alpha 1")] });
     expect(text()).toContain("1 of 3 songs");
-    await press("Download Alpha 3");
+    await press("Download Liszt: Alpha 3");
     expect(h.calls).toEqual(["download_song a Alpha 3"]);
     await press("Cancel");
     await press("Download the rest, 4 MB");
@@ -362,7 +363,7 @@ describe("the panel", () => {
     expect(player.getState()).toMatchObject({ trackPath: "D:\\Mine\\Song two.m4a", checked: [M + "Alpha"] });
     await press("All albums");
     await press(/^Favorites, /);
-    await press("Alpha 1Someone");
+    await press("Alpha 1");
     act(() => player.getState().next());
     expect(player.getState().trackPath).toBe(M + "Alpha\\Alpha 3.m4a");
   });
@@ -397,7 +398,7 @@ describe("the panel", () => {
       expect(at()).toBe("Cancel");
       h.end(); await wait();
       expect(at()).toBe("Alpha");
-      await press("Remove Alpha 3"); await act(() => new Promise((r) => setTimeout(r, 60)));
+      await press("Remove Liszt: Alpha 3"); await act(() => new Promise((r) => setTimeout(r, 60)));
       await press("Download the rest, 2 MB");
       act(() => (document.activeElement as HTMLElement).blur());
       h.end(); await wait();
@@ -477,7 +478,7 @@ describe("the bar", () => {
     expect(find("Alpha 2Someone")).toBeUndefined();
     await press("Songs and albums");
     expect(player.getState().listOpen).toBe(true);
-    await press("Alpha 2Someone");
+    await press("Alpha 2");
     expect(player.getState().trackPath).toBe(M + "Alpha\\Alpha 2.m4a");
     act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     await wait();

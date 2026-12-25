@@ -22,6 +22,14 @@ export const LICENCE_URLS: Record<AlbumTrack["licence"], string> = {
   "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
 };
 
+/** What the lists call a free song: classical ones "Bach: Prelude No. 1 in C major", any other by its title alone.
+ *  Only for the eye. The title itself is the file name, and what downloads, boxes and stars go by. */
+export function songName({ title, artist }: { title: string; artist: string }): string {
+  const composer = /composer .*?(\S+)$/.exec(artist)?.[1];
+  if (!composer || title.startsWith(`${composer}: `)) return title;
+  return `${composer}: ${title.replace(/^Well-Tempered Clavier I: |, BWV \d+$| \(.*\)$/g, "").replace(": ", ", ")}`;
+}
+
 export const totalBytes = (songs: { bytes: number }[]): number => songs.reduce((sum, t) => sum + t.bytes, 0);
 export const albumBytes = (a: FreeAlbum): number => totalBytes(a.tracks);
 
@@ -45,7 +53,9 @@ export const listPlace = (album: string, name: string): number => {
 
 export type SongState = "here" | "missing" | "queued" | "loading" | "failed";
 export type AlbumSong = {
-  title: string; artist: string; bytes: number; state: SongState;
+  title: string; bytes: number; state: SongState;
+  /** What the lists show instead of the title, and under it: only the user's own songs have an artist there. */
+  name: string; artist?: string;
   /** The file, once there is one: what plays, and what box and star go by. */
   path?: string;
   /** Why it failed. */
@@ -67,11 +77,11 @@ export function albumSongs(album: FreeAlbum, files: SongFile[], work: SongWork =
     if (file) rest.delete(file);
     const now = work[title];
     const state = now && now.state !== "done" ? now.state : file?.bytes === bytes ? "here" : "missing";
-    return { title, artist, bytes, state, path: file?.path, message: now?.message || undefined, listed: true, ours: true };
+    return { title, name: songName({ title, artist }), bytes, state, path: file?.path, message: now?.message || undefined, listed: true, ours: true };
   });
   return [...listed, ...[...rest].map((f): AlbumSong => {
     const known = freeTrack(album.name, f.name);
-    return { title: known?.title ?? f.name, artist: known?.artist ?? "", bytes: f.bytes, state: "here", path: f.path, listed: false, ours: !!known };
+    return { title: known?.title ?? f.name, name: known ? songName(known) : f.name, bytes: f.bytes, state: "here", path: f.path, listed: false, ours: !!known };
   })];
 }
 

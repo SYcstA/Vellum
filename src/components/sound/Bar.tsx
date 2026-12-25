@@ -35,7 +35,7 @@ function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: bool
           <Cover key={picture ?? current?.id} id={current?.id} picture={picture} className="sound-arrives [grid-area:cover] rounded-lg" />
           <div className="[grid-area:top] flex items-center gap-2">
             <div className="flex-1 min-w-0">
-              <p className="sound-bar-title truncate text-[13px] font-semibold leading-snug text-white/90" title={song?.title}>{song?.title ?? lib.silent}</p>
+              <p className="sound-bar-title truncate text-[13px] font-semibold leading-snug text-white/90" title={song?.name}>{song?.name ?? lib.silent}</p>
               <Said>{current?.name}</Said>
             </div>
             <span className="shrink-0 flex items-center gap-0.5"><Transport /><ShuffleButton /></span>

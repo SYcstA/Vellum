@@ -47,6 +47,9 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 - Linking a note to a single task no longer links new tasks that share a tag with it, unless the note is linked to all tasks with that tag.
 - In To-Do, a task shows its linked notes by name, and one press opens a note. **Link notes** uses the same list. All existing links stay.
 
+### Sound
+- Free songs have one short name in every list, classical ones with their composer: "Beethoven: Für Elise". Full credits are still under **Credits**, and your own music keeps its artist.
+
 ### Fixed
 The **…** button of the note toolbar no longer falls onto a second row in a narrow Notes window.
 

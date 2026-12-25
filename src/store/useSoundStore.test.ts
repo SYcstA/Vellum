@@ -52,6 +52,14 @@ beforeEach(() => {
 });
 
 describe("albums", () => {
+  it("tells Windows the short name of a free song, and the file name of any other", async () => {
+    disk = { "free\\piano": [{ name: "Piano", path: "free\\piano", tracks: [T("04 Goldberg Variations_ Aria")] }], "D:\\Piano": [{ name: "Piano", path: "D:\\Piano", tracks: [{ ...T("Goldberg Variations_ Aria"), path: "own" }] }] };
+    const s = await launch();
+    for (const folder of Object.keys(disk)) await s.getState().addFolder(folder);
+    s.getState().selectTrack("own");
+    expect(engine.music.load.mock.calls.map((c) => c[1])).toEqual(["Bach: Goldberg Variations, Aria", "Goldberg Variations_ Aria"]);
+  });
+
   it("a folder becomes its albums; the first is chosen but silent", async () => {
     const s = await withMusic();
     expect(s.getState().albums.map((a) => a.name)).toEqual(["Jazz", "Lo-Fi"]);

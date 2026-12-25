@@ -15,7 +15,7 @@ function Panel({ lib, view, go }: { lib: Library; view: View; go: Go }) {
         <div className="[grid-area:head] flex items-center gap-3.5">
           <Cover key={picture ?? current?.id} id={current?.id} picture={picture} className="sound-extra sound-arrives w-[72px] h-[72px] rounded-xl" />
           <div className="flex-1 min-w-0">
-            <p className="truncate text-[15px] font-semibold leading-snug text-white/90" title={song?.title}>{song?.title ?? lib.silent}</p>
+            <p className="line-clamp-2 [@container_(max-height:300px)]:line-clamp-1 break-words text-[15px] font-semibold leading-snug text-white/90" title={song?.name}>{song?.name ?? lib.silent}</p>
             <Said>{current?.name}</Said>
           </div>
           <span className="sound-extra">{song?.path && <StarButton path={song.path} title="this song" />}</span>
