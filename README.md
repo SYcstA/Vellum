@@ -166,13 +166,13 @@ Flip a single toggle in Settings to launch Vellum silently in the background on 
 
 ### Unsigned installer and Windows warnings
 
-The Vellum installer is **not code-signed** (a signing certificate costs money and Vellum is a hobby project). Windows therefore treats it as coming from an unknown publisher:
+The Vellum installer is signed only with a **self-signed certificate**, which Windows does not trust (a trusted one costs money and Vellum is a hobby project). Windows therefore treats it like an unsigned installer from an unknown publisher:
 
 - **SmartScreen** ("Windows protected your PC"): click **More info → Run anyway**. SmartScreen reputation is per file, so a brand-new release can trigger it even though nothing is wrong.
-- **Smart App Control (SAC)**: if SAC is **On** (Windows Security → App & browser control → Smart App Control), Windows blocks unsigned installers outright, with **no** "Run anyway" button. This is a Windows policy, not a fault in the installer. Vellum does not ask you to turn SAC off; switching it off is permanent until Windows is reset, so decide that for yourself. Instead, build Vellum from source on your own machine (see [Local Development](#local-development)), or wait for a signed release.
-- Antivirus tools may also flag a new unsigned installer. The full source is in this repository, and the installer is produced from a tagged commit by the [release workflow](.github/workflows/release.yml) on GitHub Actions.
+- **Smart App Control (SAC)**: if SAC is **On** (Windows Security → App & browser control → Smart App Control), Windows blocks installers without a trusted signature outright, with **no** "Run anyway" button. This is a Windows policy, not a fault in the installer. Vellum does not ask you to turn SAC off; switching it off is permanent until Windows is reset, so decide that for yourself. Instead, build Vellum from source on your own machine (see [Local Development](#local-development)), or wait for a release with a trusted signature.
+- Antivirus tools may also flag a new installer without a trusted signature. The full source is in this repository, and the installer is produced from a tagged commit by the [release workflow](.github/workflows/release.yml) on GitHub Actions.
 
-Code signing is not set up yet.
+Signing with a trusted certificate is not set up yet.
 
 **Upgrading from v0.1.0?** Run the new installer over the old one. The NSIS installer detects the existing install, replaces only the binaries, and leaves your data directory (`%APPDATA%\com.osvaldo.vellum\`) untouched. On first launch, v0.2.0 automatically migrates your database (adds the new `Task_Tags` pivot and `Position` ordering columns) — no manual steps needed.
 
