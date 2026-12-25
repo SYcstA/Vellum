@@ -40,19 +40,28 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 
 ## What's New in v0.4.0
 
+### Floating Mode
+**Settings → Display: Floating** puts every widget and the dock in a window of its own, to drag, resize and stack with your other apps. Each can be pinned to stay on top, and their places are remembered apart from the Dashboard ones. Switching modes needs no restart. Wallpaper, widget opacity and Tidy up belong to the Dashboard.
+
+### Size and Fit to Screen
+**Settings → Size** scales Vellum from 0.5x to 2x. With **Fit to screen** on (the default), a window moved to another monitor keeps the same share of the screen. On the Dashboard, widgets now start centred, and **Tidy up widgets** puts them back in order.
+
 ### Focus Timer
 Open **Focus** from the dock and press **Start focus**; no task needed. The default is 25 minutes of focus and a 5 minute break; both can be changed. To focus on a specific task, use the timer button on its row in the To-Do list. When a session or a break ends you hear a short chime and get a Windows notification (pick another sound, or none, from the speaker icon), the break starts by itself, and the session is written to the Activity Log. The widget shows how many sessions and minutes you finished today.
 
 If the PC sleeps or Vellum is closed during a session, the timer comes back paused. That time isn't counted.
 
 ### Mini Mode
-While you focus, the dashboard shrinks to a small pill that stays on top of other apps. It shows the time and the task, and has buttons to pause and to bring the dashboard back. Drag it anywhere; it remembers its place. Turn off **Shrink on Start** if you prefer to keep the dashboard open.
+While you focus, the dashboard shrinks to a small pill that stays on top of other apps. It shows the time and the task, and has buttons to pause and to bring the dashboard back. Drag it anywhere; it remembers its place. In Floating mode only the Focus window shrinks. Turn off **Shrink on Start** if you prefer to keep the dashboard open.
 
 ### Sound
-Open **Sound** from the dock. **Music** plays your own files: add a folder and every subfolder in it becomes an album (mp3, m4a, ogg, opus, flac, wav). Nothing is copied or changed. Check the albums and songs you want to hear; an unchecked song is skipped but still plays when you click it. Star a song to add it to **Favorites**, at the top of the album list. **Ambient** has 19 sounds, from rain, waves, birds and a cafe to a train, typing and white, pink or brown noise. Mix as many as you like, each with its own volume; some have levels, such as light, steady and heavy rain in a car. With **Only while focusing** on, sound plays during a focus session and stops for breaks and pauses. Sound credits: [CREDITS.md](src/assets/sounds/CREDITS.md).
+Open **Sound** from the dock. **Music** plays your own files: add a folder and every subfolder in it becomes an album (mp3, m4a, ogg, opus, flac, wav). Nothing is copied or changed. **Get free albums** in the album list offers 12 albums with 107 songs, from lounge and lo-fi to piano and Christmas. They are not in the installer: download the ones you want (about 18–44 MB each), play them offline, and remove them whenever you like. Check the albums and songs you want to hear; an unchecked song is skipped but still plays when you click it. Star a song to add it to **Favorites**, at the top of the album list. **Ambient** has 19 sounds, from rain, waves, birds and a cafe to a train, typing and white, pink or brown noise. Mix as many as you like, each with its own volume; some have levels, such as light, steady and heavy rain in a car. With **Only while focusing** on, sound plays during a focus session and stops for breaks and pauses. Sound credits: [CREDITS.md](src/assets/sounds/CREDITS.md).
 
 ### Repeating Tasks
 Give a task a **Repeat**: daily, weekdays, weekly, monthly or yearly. Check it off and the next one appears, with the same tags, linked notes and reminder distance. Missed ones never pile up, and unchecking takes the new one back. Yearly plus "Remind me on" works well for birthdays.
+
+### Nothing Lost on Quit
+Quitting, also from the tray, first saves the note or draft you are still typing.
 
 ### Quiet Start with Windows
 With **Launch on System Startup** on, Vellum now waits in the tray after sign-in instead of opening the dashboard.
@@ -119,7 +128,7 @@ The Ghost Mode hotkey is no longer hardcoded to `Alt+G`. Open **Settings → Gho
 ## Core Features
 
 ### Smart Widgets
-Independently draggable, resizable widgets for **To-Do**, **Notes**, **Calendar**, and an **Activity Log**. Every widget enforces strict screen-boundary clamping on mount, drag, and resize — so they never get lost off-screen, even after resolution changes or monitor unplugs.
+Independently draggable, resizable widgets for **To-Do**, **Notes**, **Calendar**, **Focus**, **Sound** and an **Activity Log**. Widgets are kept on screen, even after resolution changes or monitor unplugs.
 
 <div align="center">
 
@@ -128,13 +137,13 @@ Independently draggable, resizable widgets for **To-Do**, **Notes**, **Calendar*
 </div>
 
 ### Ghost Mode (Escape Hatch)
-Need to click *through* Vellum to interact with the desktop underneath? Toggle **Ghost Mode** from the title bar. The window becomes fully click-through — perfect for keeping a checklist visible while you work in another app. Press your configured shortcut (default **`Ctrl + Alt + G`**) at any time to instantly restore interactivity.
+Need to click *through* Vellum to interact with the desktop underneath? Toggle **Ghost Mode** from the title bar, or from the tray in Floating mode. Vellum becomes fully click-through — perfect for keeping a checklist visible while you work in another app. Press your configured shortcut (default **`Ctrl + Alt + G`**) at any time to instantly restore interactivity.
 
 ### Bi-directional Note ↔ Task Linking
 Click any task that has linked notes and a **note-picker popup** appears — listing every linked note by title so you can jump directly to the right one. From the Notes side, use the **Link to tags** panel to attach a note to all tasks of a given category in one click.
 
 ### Persistent State
-Vellum remembers your **window size**, **widget positions**, **theme** (Dark Glass · Frosted Light · Pure Black), **opacity**, **wallpaper**, **Ghost Mode shortcut**, and **drag-reorder positions** across every session.
+Vellum remembers your **window size**, **widget positions**, **theme** (Dark Glass · Frosted Light · Pure Black), **opacity**, **wallpaper**, **display mode**, **size**, **Ghost Mode shortcut**, and **drag-reorder positions** across every session.
 
 <div align="center">
 
