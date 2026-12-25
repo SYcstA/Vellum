@@ -13,7 +13,7 @@ import WidgetFrame from "./WidgetFrame";
 const DEFAULT = { x: 990, y: 470, width: 320, height: 290 };
 
 /** Whole minutes; commits on blur or Enter, junk goes back to the old value. */
-function MinutesInput({ label, value, max, onCommit }: { label: string; value: number; max: number; onCommit: (v: number) => void }) {
+export function MinutesInput({ label, value, max, onCommit }: { label: string; value: number; max: number; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <label className="flex items-center gap-1.5 text-xs text-white/60">

@@ -9,9 +9,10 @@ import { createPortal } from "react-dom";
 import ConfirmModal from "./ConfirmModal";
 import CategoryCombobox from "./CategoryCombobox";
 import DatePicker from "./DatePicker";
+import FocusDialog, { startFromTask } from "./FocusDialog";
+import type { FocusTask } from "../utils/focusTimer";
 import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
-import { startSession } from "../utils/useMiniSync";
 import { Linked, LinkedList, LinkPicker, type LinkedItem } from "./Links";
 import { Dialog, useSheet } from "./Overlay";
 import { Box, choice, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, PLAIN, RING, Select, SMALL, SOFT, TAG } from "./ui";
@@ -34,7 +35,6 @@ function ToDoWidget() {
   const openNotesWithHighlight = useAppStore((s) => s.openNotesWithHighlight);
   const deleteTaskById = useAppStore((s) => s.deleteTaskById);
   const reorderTasks = useAppStore((s) => s.reorderTasks);
-  const openFocus = useAppStore((s) => s.openFocus);
   const activeCategoryFilter = useAppStore((s) => s.activeCategoryFilter);
   const activeDateFilter = useAppStore((s) => s.activeDateFilter);
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
@@ -53,6 +53,7 @@ function ToDoWidget() {
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<{ taskId: string; taskTitle: string } | null>(null);
+  const [focusOn, setFocusOn] = useState<{ task: FocusTask; by: HTMLElement } | null>(null);
   /** The open list of notes, `all` those linked to the task or the ones to choose from, and what opened it. */
   const [list, setList] = useState<{ taskId: string; all: boolean; by: HTMLElement } | null>(null);
   const [taskSearch, setTaskSearch] = useState("");
@@ -237,8 +238,7 @@ function ToDoWidget() {
         <div className="flex-1 min-w-0">
           {/* Over the end of the first line, which fades there (App.css) and by its mask would lie on top. Beside it where there is no hover and they always show. */}
           <div className="absolute z-10 right-1 top-1.5 [@media(hover:none)]:static [@media(hover:none)]:float-right [@media(hover:none)]:-mr-1 [@media(hover:none)]:pl-2 flex h-5 items-center transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-            {/* Opens the timer; a session already running is left alone. */}
-            {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={() => { openFocus(); startSession({ id: task.id, title: task.text }); }} />}
+            {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={(e) => { const it = { id: task.id, title: task.text }; if (!startFromTask(it)) setFocusOn({ task: it, by: e.currentTarget }); }} />}
             <IconButton icon={FileText} name={`Link notes to ${task.text}`} title="Link notes" small data-add aria-expanded={list?.taskId === task.id && !list.all} onClick={(e) => setList(list?.taskId === task.id && !list.all ? null : { taskId: task.id, all: false, by: e.currentTarget })} />
             <IconButton icon={Pencil} name={`Edit ${task.text}`} title="Edit task details" small size={13} onClick={() => openFullEdit(task)} />
             <IconButton icon={X} name={`Delete ${task.text}`} title="Delete task" small tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ taskId: task.id, taskTitle: task.text })} />
@@ -384,6 +384,8 @@ function ToDoWidget() {
       )}
 
       <ConfirmModal open={confirmDelete !== null} title="Delete Task" message={`Are you sure you want to delete: "${confirmDelete?.taskTitle}"?`} onConfirm={async () => { if (confirmDelete) { await deleteTaskById(confirmDelete.taskId); setConfirmDelete(null); }}} onCancel={() => setConfirmDelete(null)} />
+
+      {focusOn && <FocusDialog {...focusOn} onClose={() => setFocusOn(null)} />}
 
       {list && (list.all
         ? <LinkedList by={list.by} label="Linked notes" items={linkedNotes(list.taskId)} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, list.taskId)} onClose={() => setList(null)} />

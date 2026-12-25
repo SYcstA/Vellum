@@ -51,6 +51,9 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 - Free songs have one short name in every list, classical ones with their composer: "Beethoven: Für Elise". Full credits are still under **Credits**, and your own music keeps its artist.
 - **All** and **None** check or uncheck all albums, all songs of an album, and the songs to download at the first start. The song that plays goes on.
 
+### Focus on a Task
+The timer button on a task no longer starts at once. It asks for the minutes and whether to shrink, and nothing begins before **Start focus**. Uncheck **Ask every time** to start directly; **Settings → Ask before focusing on a task** turns the question back on. A running session is only replaced after you agree.
+
 ### Fixed
 The **…** button of the note toolbar no longer falls onto a second row in a narrow Notes window.
 

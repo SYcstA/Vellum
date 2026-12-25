@@ -165,6 +165,9 @@ function SettingsWidget() {
   const noteSearchKey = useAppStore((s) => s.noteSearchKey);
   const setNoteSearchKey = useAppStore((s) => s.setNoteSearchKey);
 
+  const askFirst = useFocusStore((s) => s.askFirst);
+  const setAskFirst = useFocusStore((s) => s.setAskFirst);
+
   const applyGhost = async (acc: string) => {
     await invoke("set_ghost_shortcut", { accelerator: acc });
     setGhostShortcut(acc);
@@ -360,6 +363,9 @@ function SettingsWidget() {
               )}
               <Group name="Startup">
                 <Switch on={autoStartEnabled} onChange={handleToggleAutoStart} row>Launch on System Startup</Switch>
+              </Group>
+              <Group name="Focus">
+                <Switch on={askFirst} onChange={setAskFirst} row>Ask before focusing on a task</Switch>
               </Group>
               <Group name="Shortcuts">
                 <div className="space-y-2.5">

@@ -159,13 +159,28 @@ describe("useFocusStore", () => {
 
   it("remembers lengths and the pill setting, and uses them", async () => {
     let s = await launch();
-    expect(s.getState()).toMatchObject({ focusMin: 25, breakMin: 5, autoMini: true });
+    expect(s.getState()).toMatchObject({ focusMin: 25, breakMin: 5, autoMini: true, askFirst: true });
     s.getState().setLengths(50, 10);
+    s.getState().setAskFirst(false);
     s.getState().setAutoMini(false);
     s = await launch();
-    expect(s.getState()).toMatchObject({ focusMin: 50, breakMin: 10, autoMini: false });
+    expect(s.getState()).toMatchObject({ focusMin: 50, breakMin: 10, autoMini: false, askFirst: false });
     s.getState().begin(task);
     expect(s.getState().timer.durationMs).toBe(3_000_000);
+  });
+
+  it("asks after an update from a version that did not", async () => {
+    localStorage.setItem("vellum_focus", '{"focusMin":50,"autoMini":false}');
+    expect((await launch()).getState()).toMatchObject({ focusMin: 50, autoMini: false, askFirst: true });
+  });
+
+  it("begin can replace a session, which is logged as stopped", async () => {
+    const s = await launch();
+    s.getState().begin(task);
+    seconds(s, 120);
+    expect(s.getState().begin({ id: "t9", title: "Other" }, true)).toBe(true);
+    expect(s.getState().timer).toMatchObject({ phase: "focus", remainingMs: 1_500_000, task: { id: "t9" } });
+    expect(logAction.mock.calls).toEqual([["FOCUS_STOPPED", 'Stopped focus after 2 of 25 min on "Write report"']]);
   });
 
   it("broken settings fall back to 25/5", async () => {

@@ -29,10 +29,10 @@ function expand(): void {
   leave.catch((err) => console.error("Could not leave the pill:", err));
 }
 
-/** Start a session, shrinking to the pill if the user wants that. No-op while one runs. */
-export function startSession(task: FocusTask | null): void {
+/** Start a session, shrinking to the pill if the user wants that. No-op while one runs, unless it may `replace` it. */
+export function startSession(task: FocusTask | null, replace = false): void {
   const focus = useFocusStore.getState();
-  if (focus.begin(task) && focus.autoMini) shrinkToPill();
+  if (focus.begin(task, replace) && focus.autoMini) shrinkToPill();
 }
 
 const place = async (at?: Point): Promise<void> => {
