@@ -499,6 +499,24 @@
         "sha256": "b637bb5af967bc812e1f09c384ecb9cf8c6255d28f087bce74d119ab3aff7e63",
         "licence": "CC BY 4.0",
         "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100799"
+      },
+      {
+        "title": "Canon in D for Two Harps",
+        "artist": "Kevin MacLeod; composer Johann Pachelbel",
+        "file": "acoustic-morning-canon-in-d-for-two-harps.m4a",
+        "bytes": 5491928,
+        "sha256": "3ca70fd2ab201a40c92cd60c02c12aa88f68a8787d257a11dbbaef8a3508b83e",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2000015"
+      },
+      {
+        "title": "Canon in D Major",
+        "artist": "Kevin MacLeod; composer Johann Pachelbel",
+        "file": "acoustic-morning-canon-in-d-major.m4a",
+        "bytes": 5752914,
+        "sha256": "c04e5e3fe7f6c1db2e23d36d4d93c843890bc0b75c348a84d732b2aac0e4b2dd",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100301"
       }
     ]
   },
@@ -526,6 +544,15 @@
         "source": "https://archive.org/details/Cylinders-15736"
       },
       {
+        "title": "Silver Blue Light",
+        "artist": "Kevin MacLeod",
+        "file": "deep-focus-silver-blue-light.m4a",
+        "bytes": 5661456,
+        "sha256": "486ae3dd0fc430fc1d0b5ed458ac36b22ee7b1b1ec27d6ef5e231a9d3c5838bf",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100718"
+      },
+      {
         "title": "An Empty Stage",
         "artist": "Lena Selyanina",
         "file": "deep-focus-an-empty-stage.m4a",
@@ -533,6 +560,24 @@
         "sha256": "271cc765e5cf10cae64ed1ea70db89ad433b6b4fea33e58b5ba29a7920358b39",
         "licence": "CC BY 3.0",
         "source": "https://archive.org/details/mt022"
+      },
+      {
+        "title": "Cylinder One",
+        "artist": "Chris Zabriskie",
+        "file": "deep-focus-cylinder-one.m4a",
+        "bytes": 2849225,
+        "sha256": "9ee6f6fae34ef52de4b8b15df13f308b10cf8c1d2498ff697cadeab6284de5ef",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/Cylinders-15736"
+      },
+      {
+        "title": "Slow Time",
+        "artist": "Lingua Lustra",
+        "file": "deep-focus-slow-time.m4a",
+        "bytes": 2431446,
+        "sha256": "d771491574825d9d35797381879db0f1f8d5559851d39f549b478bfde3f06aaa",
+        "licence": "CC BY 3.0",
+        "source": "https://archive.org/details/Lingua_Lustra_-_Slow_Time"
       },
       {
         "title": "Cylinder Nine",
@@ -544,6 +589,42 @@
         "source": "https://archive.org/details/Cylinders-15736"
       },
       {
+        "title": "Soaring",
+        "artist": "Kevin MacLeod",
+        "file": "deep-focus-soaring.m4a",
+        "bytes": 6146754,
+        "sha256": "ad5af1526ca1a0e3d43d7d8ca29396fbf7915569ee42ca2dfae357abae64f700",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600040"
+      },
+      {
+        "title": "Cylinder Three",
+        "artist": "Chris Zabriskie",
+        "file": "deep-focus-cylinder-three.m4a",
+        "bytes": 2690554,
+        "sha256": "8ece28302fb0b83c397df46fe208c189aa79bd1814ac4756de56ef29cdb45098",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/Cylinders-15736"
+      },
+      {
+        "title": "Smiling Eyes",
+        "artist": "Softspace",
+        "file": "deep-focus-smiling-eyes.m4a",
+        "bytes": 2845644,
+        "sha256": "1ed2cc9d8e505f001c58d77872538ac5c3b970a75db18f6fc8805a378de6aeaa",
+        "licence": "CC BY 2.5",
+        "source": "https://archive.org/details/mt007"
+      },
+      {
+        "title": "Winter Reflections",
+        "artist": "Kevin MacLeod",
+        "file": "deep-focus-winter-reflections.m4a",
+        "bytes": 2297385,
+        "sha256": "aac9b44744456983ab0a2ec8ac98c5b676f4d677b380078c77dea392f379514b",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100580"
+      },
+      {
         "title": "Cylinder Five",
         "artist": "Chris Zabriskie",
         "file": "deep-focus-cylinder-five.m4a",
@@ -551,6 +632,15 @@
         "sha256": "2b05ddda4ef1c1f11a6b97d95127d48e2ebdabfe6426442001e9f3e912c7cc24",
         "licence": "CC BY 4.0",
         "source": "https://archive.org/details/Cylinders-15736"
+      },
+      {
+        "title": "Blooming Flower",
+        "artist": "Lee Rosevere",
+        "file": "deep-focus-blooming-flower.m4a",
+        "bytes": 2549570,
+        "sha256": "ac1927a2bb5d957b0f8de8c4392aa2021f741bea029b55731b5236b88bb6bb59",
+        "licence": "CC BY 4.0",
+        "source": "https://archive.org/details/Gurdonark_LeeRosevere_Harmony"
       }
     ]
   },
@@ -587,6 +677,15 @@
         "source": "https://archive.org/details/bach-well-tempered-clavier-book-1"
       },
       {
+        "title": "Venetian Boat Song",
+        "artist": "FAE Piano cafe; composer Felix Mendelssohn",
+        "file": "quiet-piano-venetian-boat-song.m4a",
+        "bytes": 2072674,
+        "sha256": "b7353f029b3af2183b6938a0dee9a6d430e88bb785d66251ec1a970a013a1f1a",
+        "licence": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:FAE_Piano_cafe_-_Mendelssohn%27s_Songs_Without_Words,_Book_2,_Op._30,_No._6,_Allegretto_tranquillo_(Venetian_Boat_Song_No._2),_MWV_U_110.ogg"
+      },
+      {
         "title": "Woman with Black Cravat",
         "artist": "Lena Selyanina",
         "file": "quiet-piano-woman-with-black-cravat.m4a",
@@ -605,6 +704,24 @@
         "source": "https://archive.org/details/musopen-chopin"
       },
       {
+        "title": "Child Falling Asleep",
+        "artist": "Musopen; composer Robert Schumann",
+        "file": "quiet-piano-child-falling-asleep.m4a",
+        "bytes": 1965645,
+        "sha256": "e08be48e12b5a6f063c218d55fcd8a40f9cefaba058adb6cc62c4f0dcf43186b",
+        "licence": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Robert_Schumann_-_scenes_from_childhood,_op._15_-_xii._child_falling_asleep.ogg"
+      },
+      {
+        "title": "Three Gnossiennes",
+        "artist": "Rafi Simcha (piano); composer Erik Satie",
+        "file": "quiet-piano-three-gnossiennes-single-file.m4a",
+        "bytes": 9926059,
+        "sha256": "36400ae5abd694d366c201758833778be2f0c63c054a9a20f7d486700b7f7d2a",
+        "licence": "CC BY 3.0",
+        "source": "https://archive.org/details/ThreeGnossiennesErikSatie"
+      },
+      {
         "title": "Well-Tempered Clavier I: Prelude No. 8 in E-flat minor, BWV 853",
         "artist": "Kimiko Ishizaka (piano); composer J.S. Bach",
         "file": "quiet-piano-well-tempered-clavier-i-prelude-no-8-in-e-flat-minor-bwv-853.m4a",
@@ -612,6 +729,15 @@
         "sha256": "b4d4f6ef4593fa39856e302a174f63f8b530c6f4e5f4e59c67ddf1d0375fcdee",
         "licence": "CC0",
         "source": "https://archive.org/details/bach-well-tempered-clavier-book-1"
+      },
+      {
+        "title": "Gymnopedie No. 3",
+        "artist": "Kevin MacLeod (recording); composer Erik Satie",
+        "file": "quiet-piano-gymnopedie-no-3.m4a",
+        "bytes": 2344879,
+        "sha256": "24a0c1d399c7b5fd30846c543c2649312afc438052342edc515d33b6d03c9c3e",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100785"
       },
       {
         "title": "Rameau in Meditation",
@@ -639,6 +765,15 @@
         "sha256": "acfa418c5b4ffe8eaf75384b3ad31c3b9cbe1602fd0b9bb8c2d469b4cb5dfc8d",
         "licence": "CC0",
         "source": "https://archive.org/details/bach-well-tempered-clavier-book-1"
+      },
+      {
+        "title": "The Poet Speaks",
+        "artist": "Musopen; composer Robert Schumann",
+        "file": "quiet-piano-the-poet-speaks.m4a",
+        "bytes": 2665770,
+        "sha256": "5593abef442b6ba45ab4afcd64e5de11fb5ab3e00030e807ed69591eaef46525",
+        "licence": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Robert_Schumann_-_scenes_from_childhood,_op._15_-_xiii._the_poet_speaks.ogg"
       }
     ]
   },
@@ -909,34 +1044,16 @@
   {
     "id": "piano",
     "name": "Piano",
-    "artist": "Kimiko Ishizaka, Musopen",
+    "artist": "Various artists",
     "tracks": [
       {
-        "title": "Goldberg Variations: Aria",
-        "artist": "Kimiko Ishizaka; composer J.S. Bach",
-        "file": "piano-goldberg-variations-aria.m4a",
-        "bytes": 4845117,
-        "sha256": "de20e4ac6e017299abcf80043ae059f22b2f258f43be1ab3791c794a264e7c73",
-        "licence": "CC0",
-        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
-      },
-      {
-        "title": "Goldberg Variations: Variation 13",
-        "artist": "Kimiko Ishizaka; composer J.S. Bach",
-        "file": "piano-goldberg-variations-variation-13.m4a",
-        "bytes": 4116232,
-        "sha256": "4257faa98cb14541c7ed4bbd531a91dbcd8524483e459ba199c84c42d96e7a1a",
-        "licence": "CC0",
-        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
-      },
-      {
-        "title": "Goldberg Variations: Aria da capo",
-        "artist": "Kimiko Ishizaka; composer J.S. Bach",
-        "file": "piano-goldberg-variations-aria-da-capo.m4a",
-        "bytes": 2752515,
-        "sha256": "af0216a62e11dc755daced609c2e507ef50dcd78219b31f36187fab12d583de8",
-        "licence": "CC0",
-        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
+        "title": "Beethoven: Moonlight Sonata, 1st movement",
+        "artist": "Paul Pitman (Musopen); composer Ludwig van Beethoven",
+        "file": "piano-beethoven-moonlight-sonata-1st-movement.m4a",
+        "bytes": 5431312,
+        "sha256": "ecad0a3f53e4313452877bc36cbd89e6d649a587d442e647b9b9d930df0e819c",
+        "licence": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_sonata_no._14_in_c_sharp_minor_%27moonlight%27,_op._27_no._2_-_i._adagio_sostenuto.ogg"
       },
       {
         "title": "Chopin: Nocturne Op. 9 No. 2",
@@ -948,6 +1065,51 @@
         "source": "https://archive.org/details/musopen-chopin"
       },
       {
+        "title": "Beethoven: Für Elise",
+        "artist": "V Gao (Gaodifan); composer Ludwig van Beethoven",
+        "file": "piano-beethoven-fur-elise.m4a",
+        "bytes": 2856750,
+        "sha256": "e42a1c3cb9efa5b10c5e0ed0f6223de3beaf53f88221792aa88fc6d851183c4b",
+        "licence": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:FurElise.ogg"
+      },
+      {
+        "title": "Goldberg Variations: Aria",
+        "artist": "Kimiko Ishizaka; composer J.S. Bach",
+        "file": "piano-goldberg-variations-aria.m4a",
+        "bytes": 4845117,
+        "sha256": "de20e4ac6e017299abcf80043ae059f22b2f258f43be1ab3791c794a264e7c73",
+        "licence": "CC0",
+        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
+      },
+      {
+        "title": "Schumann: Träumerei",
+        "artist": "Musopen; composer Robert Schumann",
+        "file": "piano-schumann-traumerei.m4a",
+        "bytes": 3284104,
+        "sha256": "e13f5d5d2af14b9127dc58dd48142e6f31e0a3771dc2a5f118f20c416004473c",
+        "licence": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Robert_Schumann_-_scenes_from_childhood,_op._15_-_vii._dreaming.ogg"
+      },
+      {
+        "title": "Chopin: Nocturne in C-sharp minor",
+        "artist": "Frank Levy (Musopen); composer Frédéric Chopin",
+        "file": "piano-chopin-nocturne-in-c-sharp-minor.m4a",
+        "bytes": 3639899,
+        "sha256": "f3790e854d80bc8e3c60eb42bc565d88a900660960828d505ea111163c523cf2",
+        "licence": "CC0",
+        "source": "https://archive.org/details/musopen-chopin"
+      },
+      {
+        "title": "Beethoven: Pathétique Sonata, 2nd movement",
+        "artist": "Daniel Veesey; composer Ludwig van Beethoven",
+        "file": "piano-beethoven-pathetique-sonata-2nd-movement.m4a",
+        "bytes": 6155095,
+        "sha256": "93762eccc7398faa8759855d2cf64fc94793ff6ba0e894bf4c1e12c6c3d2a51c",
+        "licence": "Public domain",
+        "source": "https://archive.org/details/Beethovens_Sonata_No_in_C_Minor_Pathetique-2810"
+      },
+      {
         "title": "Chopin: Nocturne Op. 27 No. 2",
         "artist": "Musopen; composer Frédéric Chopin",
         "file": "piano-chopin-nocturne-op-27-no-2.m4a",
@@ -957,6 +1119,15 @@
         "source": "https://archive.org/details/musopen-chopin"
       },
       {
+        "title": "Goldberg Variations: Variation 13",
+        "artist": "Kimiko Ishizaka; composer J.S. Bach",
+        "file": "piano-goldberg-variations-variation-13.m4a",
+        "bytes": 4116232,
+        "sha256": "4257faa98cb14541c7ed4bbd531a91dbcd8524483e459ba199c84c42d96e7a1a",
+        "licence": "CC0",
+        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
+      },
+      {
         "title": "Chopin: Nocturne Op. 32 No. 1",
         "artist": "Musopen; composer Frédéric Chopin",
         "file": "piano-chopin-nocturne-op-32-no-1.m4a",
@@ -964,6 +1135,15 @@
         "sha256": "3d039826b0ff298a7d17decfe0732d33806f9b19e2ab8b8472a3de87fc57a272",
         "licence": "CC0",
         "source": "https://archive.org/details/musopen-chopin"
+      },
+      {
+        "title": "Goldberg Variations: Variation 25",
+        "artist": "Kimiko Ishizaka; composer J.S. Bach",
+        "file": "piano-goldberg-variations-variation-25.m4a",
+        "bytes": 9030271,
+        "sha256": "bec80672fbeb28cea89c513d2bebfba80588ef90ea3fa702cc5fc40de123df4f",
+        "licence": "CC0",
+        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
       },
       {
         "title": "Chopin: Nocturne Op. 55 No. 2",
@@ -982,13 +1162,22 @@
         "sha256": "0b10a9f96b84fc54ea03f39800e2c83bae5090dd82c3a7a6bd1164b6e9642fbe",
         "licence": "CC0",
         "source": "https://archive.org/details/musopen-chopin"
+      },
+      {
+        "title": "Goldberg Variations: Aria da capo",
+        "artist": "Kimiko Ishizaka; composer J.S. Bach",
+        "file": "piano-goldberg-variations-aria-da-capo.m4a",
+        "bytes": 2752515,
+        "sha256": "af0216a62e11dc755daced609c2e507ef50dcd78219b31f36187fab12d583de8",
+        "licence": "CC0",
+        "source": "https://archive.org/details/The_Open_Goldberg_Variations-11823"
       }
     ]
   },
   {
     "id": "christmas",
     "name": "Christmas",
-    "artist": "Kevin MacLeod",
+    "artist": "Kevin MacLeod, Gerry Baird",
     "tracks": [
       {
         "title": "Silent Night",
@@ -1000,6 +1189,15 @@
         "source": "https://incompetech.com"
       },
       {
+        "title": "The First Noel",
+        "artist": "Gerry Baird",
+        "file": "christmas-the-first-noel.m4a",
+        "bytes": 2580902,
+        "sha256": "55539460ccb6bdd7050b94b402781c554e92e892db520e8efad790190faf205c",
+        "licence": "CC BY 3.0",
+        "source": "https://archive.org/details/jamendo-144181"
+      },
+      {
         "title": "Oh Holy Night",
         "artist": "Kevin MacLeod",
         "file": "christmas-oh-holy-night.m4a",
@@ -1007,6 +1205,24 @@
         "sha256": "2b82b5d329755f65efe2e16ab01866f718788ac48b0327466c3a7d060fb2801c",
         "licence": "CC BY 4.0",
         "source": "https://incompetech.com"
+      },
+      {
+        "title": "Away in a Manger",
+        "artist": "Gerry Baird",
+        "file": "christmas-away-in-a-manger.m4a",
+        "bytes": 3076588,
+        "sha256": "3c5083cb490e084560379997e79c1d96ac3ef04e3152b8daaed7ce85d9d9e87c",
+        "licence": "CC BY 3.0",
+        "source": "https://archive.org/details/jamendo-144181"
+      },
+      {
+        "title": "Jingle Bells (Calm)",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-jingle-bells-calm.m4a",
+        "bytes": 2297761,
+        "sha256": "85ecff4389e424f9bd6a2f03dd03ed781f4ee2b04db4b7df18184eaff77a237c",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100188"
       },
       {
         "title": "Oh, Little Town of Bethlehem",
@@ -1018,6 +1234,15 @@
         "source": "https://incompetech.com"
       },
       {
+        "title": "Still, Still, Still",
+        "artist": "Gerry Baird",
+        "file": "christmas-still-still-still.m4a",
+        "bytes": 2208012,
+        "sha256": "e6b8388694d7f0fd3b48ad63dc4049ecfa719603c3c07f01fc196a436b04be3c",
+        "licence": "CC BY 3.0",
+        "source": "https://archive.org/details/jamendo-144181"
+      },
+      {
         "title": "Deck the Halls",
         "artist": "Kevin MacLeod",
         "file": "christmas-deck-the-halls.m4a",
@@ -1025,6 +1250,24 @@
         "sha256": "6c3c99dbfb21eab3a7e9e0c968588b7f5a6b85102dc4c9e436d673078b0d6130",
         "licence": "CC BY 4.0",
         "source": "https://incompetech.com"
+      },
+      {
+        "title": "It Came Upon a Midnight Clear",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-it-came-upon-a-midnight-clear.m4a",
+        "bytes": 4295523,
+        "sha256": "cfd8495242c4729dbc117e09e3d6fec588b1868fe3d09e8b36645212a9ff886e",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100191"
+      },
+      {
+        "title": "All Through the Night",
+        "artist": "Gerry Baird",
+        "file": "christmas-all-through-the-night.m4a",
+        "bytes": 3257964,
+        "sha256": "90802189d0f7b291119f0c5a0d0e6f40a47520014efe8ac499c804fd628942cd",
+        "licence": "CC BY 3.0",
+        "source": "https://archive.org/details/jamendo-144181"
       },
       {
         "title": "Angels We Have Heard on High",
@@ -1036,6 +1279,15 @@
         "source": "https://incompetech.com"
       },
       {
+        "title": "Adeste Fideles (Shorter)",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-adeste-fideles-shorter.m4a",
+        "bytes": 1372857,
+        "sha256": "a2f52ebc0775543fdaf71320347c0081b5bdcc21c0b9ca256b9e376d8194d0fe",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2100022"
+      },
+      {
         "title": "What Child Is This",
         "artist": "Kevin MacLeod",
         "file": "christmas-what-child-is-this.m4a",
@@ -1043,6 +1295,15 @@
         "sha256": "a492f793c9ac31d5385b2de2c0317d848023f27aa2f808fa8644eed3c0d45c04",
         "licence": "CC BY 4.0",
         "source": "https://incompetech.com"
+      },
+      {
+        "title": "Winter Chimes",
+        "artist": "Kevin MacLeod",
+        "file": "christmas-winter-chimes.m4a",
+        "bytes": 2557441,
+        "sha256": "3d20ac03011ffca42fb33ad73c052f0f3adc97652b6ce2f75b216d232a64c8de",
+        "licence": "CC BY 4.0",
+        "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100009"
       }
     ]
   }

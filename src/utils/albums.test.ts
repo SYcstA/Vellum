@@ -45,10 +45,10 @@ describe("FREE_ALBUMS", () => {
   });
 
   it("names the composer of classical pieces and keeps notes out of titles", () => {
-    const classical = tracks.filter((t) => /Goldberg|Nocturne|Prelude|Gnossienne|Gymnopedie|Clair de lune/.test(t.title));
-    expect(classical).toHaveLength(15);
-    expect(classical.filter((t) => !/; composer (J\.S\. Bach|Frédéric Chopin|Erik Satie|Claude Debussy)$/.test(t.artist))).toEqual([]);
-    expect(FREE_ALBUMS.find((a) => a.id === "piano")?.artist).toBe("Kimiko Ishizaka, Musopen");
+    const classical = tracks.filter((t) => /Goldberg|Nocturne|Prelude|Gnossienne|Gymnopedie|Clair de lune|Beethoven|Schumann|Canon|Boat Song|Child Falling|Poet Speaks/.test(t.title));
+    expect(classical).toHaveLength(28);
+    expect(classical.filter((t) => !/; composer (J\.S\. Bach|Frédéric Chopin|Erik Satie|Claude Debussy|Ludwig van Beethoven|Robert Schumann|Felix Mendelssohn|Johann Pachelbel)$/.test(t.artist))).toEqual([]);
+    expect(FREE_ALBUMS.find((a) => a.id === "piano")?.artist).toBe("Various artists");
     expect(tracks.filter((t) => t.title.includes("single file"))).toEqual([]);
   });
 
@@ -179,6 +179,7 @@ describe("freeTrack", () => {
 describe("LICENCE_URLS", () => {
   it("links each licence to its own deed", () => {
     expect(LICENCE_URLS).toEqual({
+      "Public domain": "https://creativecommons.org/publicdomain/mark/1.0/",
       "CC0": "https://creativecommons.org/publicdomain/zero/1.0/",
       "CC BY 2.5": "https://creativecommons.org/licenses/by/2.5/",
       "CC BY 3.0": "https://creativecommons.org/licenses/by/3.0/",
