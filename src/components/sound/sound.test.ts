@@ -228,6 +228,14 @@ describe("the panel", () => {
     expect(player.getState().starred).toEqual([M + "Alpha\\Alpha 1.m4a"]);
   });
 
+  it("the name keeps room for a star that is on, and for no button that shows only on hover", async () => {
+    await launch();
+    const over = () => parseInt(find("Favorite Alpha 1")!.closest("li")!.style.getPropertyValue("--over"));
+    const before = over();
+    await press("Favorite Alpha 1");
+    expect(before - over()).toBe(26);
+  });
+
   it("a tile opens the album and does not check it; its box checks it and opens nothing", async () => {
     await launch();
     await press("All albums");

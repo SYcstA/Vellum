@@ -190,6 +190,12 @@ a,
   .group\/link:is(:hover, :focus-within) .link-name { mask-image: linear-gradient(to left, transparent 18px, #000 34px); }
 }
 
+/* And the end of a song under the buttons that show only then: --over is how far they reach into it. */
+@media (hover: hover) {
+  .song > .song-buttons { margin-left: calc(-1 * var(--over)); }
+  .song:is(:hover, :focus-within) .song-name { mask-image: linear-gradient(to left, transparent calc(var(--over) - 10px), #000 calc(var(--over) + 6px)); }
+}
+
 /* The weeks above the card of a day: all of them where they fit, else as many as fit whole (32 px each and 2 between). */
 .calendar-weeks {
   height: max(round(down, 100% + 2px, 34px) - 2px, min(100%, (100% - var(--weeks) * 34px + 3px) * 999));
