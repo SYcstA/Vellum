@@ -63,6 +63,9 @@ interface SoundStore extends Saved {
   toggleAlbum: (path: string) => void;
   toggleSong: (path: string) => void;
   toggleStar: (path: string) => void;
+  /** Check or uncheck several at once. The song that plays goes on. */
+  checkAlbums: (paths: string[], on: boolean) => void;
+  checkSongs: (paths: string[], on: boolean) => void;
   /** Plays this album and no other. */
   playAlbum: (path: string) => void;
   /** `from`: the album it was pressed in. If that one is not checked, the music goes on through it alone. */
@@ -221,6 +224,11 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
     settle();
   };
 
+  const put = (list: "checked" | "skipped", paths: string[], listed: boolean) => {
+    set({ [list]: [...get()[list].filter((p) => !paths.includes(p)), ...(listed ? paths : [])], error: "" });
+    settle();
+  };
+
   engine.onMusic({
     play: () => get().play(),
     pause: () => get().pause(),
@@ -294,6 +302,8 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
     toggleAlbum: (path) => { if (!get().checked.includes(path)) visited = null; toggle("checked")(path); },
     toggleSong: toggle("skipped"),
     toggleStar: toggle("starred"),
+    checkAlbums: (paths, on) => { if (on) visited = null; put("checked", paths, on); },
+    checkSongs: (paths, on) => put("skipped", paths, !on),
     playAlbum: (path) => { visited = null; set({ checked: [path] }); start([...queue()][0] ?? null); },
     selectTrack: (path, from = get().albums.find((a) => a.tracks.some((t) => t.path === path))?.path) => {
       visited = from !== undefined && !get().checked.includes(from) ? from : null;

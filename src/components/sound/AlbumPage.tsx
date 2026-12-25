@@ -5,7 +5,7 @@ import { useAlbumStore } from "../../store/useAlbumStore";
 import { FAVORITES, useSoundStore } from "../../store/useSoundStore";
 import { useTagStore } from "../../store/useTagStore";
 import { totalBytes, type AlbumSong } from "../../utils/albums";
-import { Box, IconButton, MAIN, PLAIN, QUIET, RING, SMALL, SOFT, SOFT_DANGER } from "../ui";
+import { Box, CheckAll, IconButton, MAIN, PLAIN, QUIET, RING, SMALL, SOFT, SOFT_DANGER } from "../ui";
 import Cover from "./Cover";
 import { about, absent, count, folderName, megabytes, playable, type Entry, type Library } from "./library";
 import { KeepFocus, Playing, StarButton } from "./parts";
@@ -102,6 +102,12 @@ function CoverChoice({ album, chosen, onDone }: { album: string; chosen: boolean
   );
 }
 
+function SongCheck({ songs }: { songs: AlbumSong[] }) {
+  const paths = songs.map((s) => s.path!);
+  const left = useSoundStore((s) => paths.filter((p) => s.skipped.includes(p)).length);
+  return <CheckAll what="songs" checked={paths.length - left} of={paths.length} onChange={(on) => useSoundStore.getState().checkSongs(paths, on)} />;
+}
+
 /** `onStay`: from the first press on, the page no longer follows the player to another album. */
 function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library; onStay: () => void; onGone: () => void }) {
   const job = useAlbumStore((s) => (entry.free ? s.jobs[entry.id] : undefined));
@@ -158,6 +164,7 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
             </button>
           )}
       </KeepFocus>
+      {here.length > 0 && <SongCheck songs={here} />}
       <ul>{entry.songs.map((s) => <Song key={s.path ?? s.title} song={s} entry={entry} locked={locked} keepFocus={keepFocus} />)}</ul>
       {(entry.free ? here.some((s) => s.ours) : entry.folder !== undefined) && <Leave key={entry.id} entry={entry} locked={locked} toHeading={() => heading()?.focus()} onGone={onGone} />}
     </div>

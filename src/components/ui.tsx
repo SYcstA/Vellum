@@ -56,6 +56,20 @@ export function Box({ look = "", ...props }: { look?: "" | "strong" | "cover" } 
   return <input type="checkbox" {...props} className={`check-box ${look} ${RING}`} />;
 }
 
+/** How many boxes of a list are checked, and all or none of them at once. Both words stay; the one with nothing to do is dimmed, and keeps the keyboard. */
+export function CheckAll({ what, checked, of, onChange, className = "" }: { what: string; checked: number; of: number; onChange: (on: boolean) => void; className?: string }) {
+  const button = (word: string, on: boolean, done: boolean) => (
+    <button aria-disabled={done} onClick={() => { if (!done) onChange(on); }}
+      className={`h-6 px-1.5 rounded-md font-medium transition ${done ? "opacity-40" : "cursor-pointer hover:bg-white/10 hover:text-white/90"} ${RING}`}>{word}</button>
+  );
+  return (
+    <div role="group" aria-label={`Check ${what}`} className={`shrink-0 flex items-center text-[11px] text-white/60 ${className}`}>
+      <span className="mr-1.5 tabular-nums">{checked} of {of}</span>
+      {button("All", true, checked === of)}<span aria-hidden="true">·</span>{button("None", false, checked === 0)}
+    </div>
+  );
+}
+
 /** On or off, with its name in front. "row": as one of the rows of a window, whose name stays readable when it is off. */
 export function Switch({ on, onChange, row, className = "", children, ...rest }: { on: boolean; onChange: (on: boolean) => void; row?: boolean; children: ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onChange">) {
   return (

@@ -82,6 +82,8 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Checkbox.** `Box`, for everything that gets ticked, a finished task included. Quiet in a list, `strong` where choosing is what the screen is for. Give it a label or `aria-label`.
 
+**Check all.** `CheckAll`: "3 of 14   All · None" above a list of boxes, or at the right of its title. Both words are always there; the one with nothing to do is dimmed.
+
 **Switch.** `Switch` for on and off: the name on the left, the switch on the right, over the full width. `row` where it is one of the rows of a window (Settings, Focus): 12 px, and the name stays readable when it is off. Never a button that turns green.
 
 **Tabs.** `Tabs` for one of 2 to 6 short choices, with effect at once: views, and settings such as Display, Size, Theme. More or longer choices: `Select`. In a header they are as wide as their words (`!auto-cols-auto`), so the title fits at the least width.

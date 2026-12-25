@@ -4,7 +4,7 @@ import { useAlbumStore } from "../../store/useAlbumStore";
 import { useAppStore } from "../../store/useAppStore";
 import { FREE_ALBUMS, songName, totalBytes } from "../../utils/albums";
 import { glassStyle } from "../../utils/glass";
-import { Box, IconButton, MAIN, PLAIN, RING } from "../ui";
+import { Box, CheckAll, IconButton, MAIN, PLAIN, RING } from "../ui";
 import Cover from "./Cover";
 import { count, megabytes } from "./library";
 
@@ -32,6 +32,7 @@ function Screen() {
     came.current = album?.id ?? null;
   }, [album]);
 
+  const shown = album ? [album] : FREE_ALBUMS;
   const chosen = (a: (typeof FREE_ALBUMS)[number]) => a.tracks.filter((t) => !left[a.id]?.includes(t.title));
   const bytes = totalBytes(FREE_ALBUMS.flatMap(chosen));
   const { closeSongChoice, download } = useAlbumStore.getState();
@@ -53,8 +54,9 @@ function Screen() {
       <div className="shrink-0 flex items-center gap-2.5 h-16 px-5">
         {album && <IconButton icon={ChevronLeft} name="Back" size={18} className="-ml-2" onClick={() => setAlbum(null)} />}
         {album && <Cover id={album.id} className="w-9 h-9 rounded-lg" />}
-        <h2 className="flex-1 min-w-0 truncate text-lg font-semibold tracking-tight text-white/90">{album ? album.name : "Choose your music"}</h2>
-        {album && <span className="shrink-0 text-xs tabular-nums text-white/60">{chosen(album).length} of {count(album.tracks.length)}</span>}
+        <h2 className="flex-1 min-w-0 truncate text-lg font-semibold tracking-tight text-white/90" title={album?.name}>{album ? album.name : "Choose your music"}</h2>
+        <CheckAll what="songs" checked={shown.flatMap(chosen).length} of={shown.flatMap((a) => a.tracks).length}
+          onChange={(on) => setLeft({ ...left, ...Object.fromEntries(shown.map((a) => [a.id, on ? [] : a.tracks.map((t) => t.title)])) })} />
       </div>
       <ul key={album?.id} className={`sound-page fade-end flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] pl-3 pr-1 pb-4 grid content-start ${album ? "" : "gap-y-0.5 sm:grid-cols-2 gap-x-2"}`}>
         {album ? album.tracks.map((t) => (

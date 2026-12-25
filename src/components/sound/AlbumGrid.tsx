@@ -3,7 +3,7 @@ import { Download, Plus } from "lucide-react";
 import { useAlbumStore } from "../../store/useAlbumStore";
 import { useSoundStore } from "../../store/useSoundStore";
 import { totalBytes } from "../../utils/albums";
-import { Box, HEADING, RING } from "../ui";
+import { Box, CheckAll, HEADING, RING } from "../ui";
 import Cover from "./Cover";
 import { about, absent, megabytes, playable, type Entry, type Library } from "./library";
 import { Playing } from "./parts";
@@ -59,6 +59,7 @@ function Tile({ entry, lib, onOpen }: { entry: Entry; lib: Library; onOpen: () =
 function AlbumGrid({ lib, onOpen, onCredits }: { lib: Library; onOpen: (id: string) => void; onCredits: () => void }) {
   const { favorites, genres, own } = lib;
   const some = favorites.songs.length > 0;
+  const here = [...genres, favorites, ...own].filter((e) => playable(e).length > 0);
   const link = `flex items-center gap-1 -mr-1.5 px-1.5 h-6 rounded-md text-[11px] font-medium transition-colors cursor-pointer hover:bg-white/10 ${RING}`;
   const group = (name: string, entries: Entry[], extra: React.ReactNode) => (
     <div role="group" aria-label={name}>
@@ -75,6 +76,7 @@ function AlbumGrid({ lib, onOpen, onCredits }: { lib: Library; onOpen: (id: stri
   );
   return (
     <div className="flex flex-col gap-4 pt-0.5 pb-4">
+      {here.length > 0 && <CheckAll what="albums" checked={here.filter(lib.on).length} of={here.length} className="-mb-2.5" onChange={(on) => useSoundStore.getState().checkAlbums(here.map((e) => e.path!), on)} />}
       <div className="-mb-1 flex items-center gap-2.5">
         <button data-open disabled={!some} aria-label={`Favorites, ${about(favorites)}`} onClick={() => onOpen(favorites.id)}
           className={`flex-1 min-w-0 flex items-center gap-2.5 rounded-xl text-left enabled:cursor-pointer ${RING}`}>

@@ -57,6 +57,22 @@ describe("the first-start screen", () => {
     expect(download.mock.calls).toEqual([["a", ["Alpha 1", "Alpha 3"]]]);
   });
 
+  it("All and None choose everything, or the songs of the open album", () => {
+    const count = () => host.querySelector("[role=group] span")!.textContent;
+    expect(count()).toBe("5 of 5");
+    press("None");
+    expect([count(), find("Alpha").checked, find("Download 0 MB").disabled]).toEqual(["0 of 5", false, true]);
+    press("Open Alpha");
+    press("All");
+    expect([count(), find("Download 6 MB") !== undefined]).toEqual(["3 of 3", true]);
+    press("Back");
+    expect([count(), find("Beta").checked]).toEqual(["3 of 5", false]);
+    press("All");
+    press("Open Beta");
+    press("None");
+    expect([count(), find("Download 6 MB") !== undefined]).toEqual(["0 of 2", true]);
+  });
+
   it("nothing chosen can only be skipped, and Skip downloads nothing", () => {
     press("Alpha"); press("Beta");
     expect(find("Download 0 MB").disabled).toBe(true);

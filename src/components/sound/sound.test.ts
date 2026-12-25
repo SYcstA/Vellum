@@ -240,6 +240,45 @@ describe("the panel", () => {
     expect(tile("Mine")).toBeDefined();
   });
 
+  /** The count and the two buttons, dimmed ones in brackets. */
+  const checks = (what: string) => {
+    const line = host.querySelector(`[role=group][aria-label="Check ${what}"]`)!;
+    return [line.querySelector("span")!.textContent, ...[...line.querySelectorAll("button")].map((b) => (b.getAttribute("aria-disabled") === "true" ? `(${b.textContent})` : b.textContent))].join(" ");
+  };
+  it("All and None check every song of an album, and the one that plays goes on", async () => {
+    await launch();
+    expect(checks("songs")).toBe("3 of 3 (All) None");
+    await press("Alpha 2");
+    await press("Include Alpha 1");
+    expect(checks("songs")).toBe("2 of 3 All None");
+    await press("None");
+    expect(checks("songs")).toBe("0 of 3 All (None)");
+    expect(document.activeElement).toBe(find("None"));
+    expect(player.getState()).toMatchObject({ playing: true, trackPath: M + "Alpha\\Alpha 2.m4a", skipped: [1, 2, 3].map((n) => `${M}Alpha\\Alpha ${n}.m4a`) });
+    await press("None");
+    await press("All");
+    expect([checks("songs"), player.getState().skipped]).toEqual(["3 of 3 (All) None", []]);
+  });
+
+  it("All and None check every album on the disk, own ones and Favorites too", async () => {
+    await launch({ starred: [M + "Alpha\\Alpha 1.m4a"] });
+    await press("Alpha 2");
+    await press("All albums");
+    expect(checks("albums")).toBe("1 of 3 All None");
+    await press("All");
+    expect(checks("albums")).toBe("3 of 3 (All) None");
+    expect(player.getState().checked).toEqual([M + "Alpha", "favorites", "D:\\Mine"]);
+    await press("None");
+    expect(checks("albums")).toBe("0 of 3 All (None)");
+    expect(player.getState()).toMatchObject({ checked: [], playing: true, trackPath: M + "Alpha\\Alpha 2.m4a" });
+  });
+
+  it("without an album on the disk there is nothing to check", async () => {
+    await launch({ checked: [], trackPath: null }, {});
+    await press("All albums");
+    expect(host.querySelector("[aria-label^='Check ']")).toBeNull();
+  });
+
   it("lists every album once: free ones under Genres, the user's folders under Your music", async () => {
     // The parent of the free albums, so that Alpha is found twice.
     await launch({ folders: [M + "Alpha", "C:\\music", "D:\\Mine"] }, { [M + "Alpha"]: [file(M + "Alpha", "Alpha 1")], [M + "Other"]: [file(M + "Other", "x")], "D:\\Mine": [file("D:\\Mine", "y")] });
