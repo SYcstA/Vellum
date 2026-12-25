@@ -1,6 +1,6 @@
 # Vellum: how every window looks
 
-The Sound player and the dock are the reference. The code of these rules is `src/components/ui.tsx` (parts), `src/components/Overlay.tsx` (dialogs, dropdowns), `src/components/WidgetFrame.tsx` (window and header), `src/utils/glass.ts` (surfaces) and `src/App.css` (what classes cannot do). Use those parts; do not write a second version of one in a window.
+The Sound player and the Dock are the reference. The code of these rules is `src/components/ui.tsx` (parts), `src/components/Overlay.tsx` (dialogs, dropdowns), `src/components/WidgetFrame.tsx` (window and header), `src/utils/glass.ts` (surfaces) and `src/App.css` (what classes cannot do). Use those parts; do not write a second version of one in a window.
 
 The work windows are calmer than the player: no colour wash, no pictures, no ornament. Rows on glass, not cards on glass.
 
@@ -118,12 +118,14 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Scrolling.** `fade-end` on everything that runs to a fixed edge or to the end of the window, dialogs and the note text included: its last 16 px fade out instead of being cut. It goes on the box that scrolls, with 16 px padding below its content; a line that never scrolls (a heading, a `summary`) stays out of it.
 
+**First start.** One dialog, one question per page: Dashboard or Floating, two large choices with a drawing and no marked one, a press goes on; then the music. The bar with the buttons is called "Dock" in every text.
+
 **Card in a window.** What opens inside a window takes its room from the rest and covers nothing: the weeks of the calendar share the height with the card of a day.
 
 ## Focus, hover, motion
 
 - Keyboard focus: `RING`, 2 px indigo, on everything that can have it; `focus-visible:ring-inset` where a scrolling box would cut it. Fields show a 2 px indigo edge, filled buttons a white line inside the ring. Nothing removes it without putting another in its place.
-- Hover: one step more ink or `bg-white/10`; 120 to 150 ms. Nothing moves, except the dock's icons.
+- Hover: one step more ink or `bg-white/10`; 120 to 150 ms. Nothing moves, except the Dock's icons.
 - Motion only shows that something changed: a new page 160 ms (`sound-page`), a switch or arrow 150 ms. Everything stands still with `prefers-reduced-motion`; put animations in the `no-preference` block in `App.css`.
 - Off: 40% and no hover.
 

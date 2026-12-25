@@ -55,6 +55,7 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 The timer button on a task no longer starts at once. It asks for the minutes and whether to shrink, and nothing begins before **Start focus**. Uncheck **Ask every time** to start directly; **Settings → Ask before focusing on a task** turns the question back on. A running session is only replaced after you agree.
 
 ### Floating Mode
+- A new install first asks how you want to use Vellum: **Dashboard**, all widgets in one window, or **Floating**, each widget in its own. Switch anytime from the Dock.
 - The first time you turn on Floating mode, the open widgets are laid out neatly for your screen, as with **Tidy up widgets**. Places you already have are never changed.
 - **Alt+Tab** and the taskbar now show one **Vellum**: the Dock. Choosing it brings all open widgets to the front; pressing a window with the mouse brings only that one.
 
@@ -78,7 +79,7 @@ The free albums now hold 136 songs in 12 albums. They are still not in the insta
 - **Settings → Tidy up widgets** now lays out the open widgets by importance, in the Dashboard and in Floating mode.
 - A widget you press or open comes to the front, and takes a free place if there is one. Opening a widget no longer makes it smaller, and it keeps its place at every Size and after Mini Mode.
 - If you already used Floating mode: widgets you never moved now start in new places and may cover ones you did move. **Tidy up widgets** sorts them out.
-- The dock starts with what is used most: To-Do, Focus, Calendar, Notes, Sound. A short line marks what is open. The Dashboard dock has a **Floating** button and shows icons only when narrow. In Floating mode, Pin is an icon in the dock's corner.
+- The Dock starts with what is used most: To-Do, Focus, Calendar, Notes, Sound. A short line marks what is open. The Dashboard Dock has a **Floating** button and shows icons only when narrow. In Floating mode, Pin is an icon in the Dock's corner.
 - The **Activity Log** now opens from **Settings**.
 
 ### Notes Fixes
@@ -89,13 +90,13 @@ A note linked to a tag now stays linked to tasks that have it as a second tag; b
 ## What's New in v0.4.0
 
 ### Floating Mode
-**Settings → Display: Floating** puts every widget and the dock in a window of its own, to drag, resize and stack with your other apps. Each can be pinned to stay on top, and their places are remembered apart from the Dashboard ones. Switching modes needs no restart. Wallpaper and widget opacity belong to the Dashboard.
+**Settings → Display: Floating** puts every widget and the Dock in a window of its own, to drag, resize and stack with your other apps. Each can be pinned to stay on top, and their places are remembered apart from the Dashboard ones. Switching modes needs no restart. Wallpaper and widget opacity belong to the Dashboard.
 
 ### Size and Fit to Screen
 **Settings → Size** scales Vellum from 0.5x to 2x. With **Fit to screen** on (the default), a window moved to another monitor keeps the same share of the screen. On the Dashboard, widgets now start centred, and **Tidy up widgets** puts them back in order.
 
 ### Focus Timer
-Open **Focus** from the dock and press **Start focus**; no task needed. The default is 25 minutes of focus and a 5 minute break; both can be changed. To focus on a specific task, use the timer button on its row in the To-Do list. When a session or a break ends you hear a short chime and get a Windows notification (pick another sound, or none, from the speaker icon), the break starts by itself, and the session is written to the Activity Log. The widget shows how many sessions and minutes you finished today.
+Open **Focus** from the Dock and press **Start focus**; no task needed. The default is 25 minutes of focus and a 5 minute break; both can be changed. To focus on a specific task, use the timer button on its row in the To-Do list. When a session or a break ends you hear a short chime and get a Windows notification (pick another sound, or none, from the speaker icon), the break starts by itself, and the session is written to the Activity Log. The widget shows how many sessions and minutes you finished today.
 
 If the PC sleeps or Vellum is closed during a session, the timer comes back paused. That time isn't counted.
 
@@ -103,7 +104,7 @@ If the PC sleeps or Vellum is closed during a session, the timer comes back paus
 While you focus, the dashboard shrinks to a small pill that stays on top of other apps. It shows the time and the task, and has buttons to pause and to bring the dashboard back. Drag it anywhere; it remembers its place. In Floating mode only the Focus window shrinks. Turn off **Shrink on Start** if you prefer to keep the dashboard open.
 
 ### Sound
-Open **Sound** from the dock. **Music** plays your own files: add a folder and every subfolder in it becomes an album (mp3, m4a, ogg, opus, flac, wav). Nothing is copied or changed. **Get free albums** in the album list offers free albums, from lounge and lo-fi to piano and Christmas. They are not in the installer: download the ones you want, play them offline, and remove them whenever you like. Check the albums and songs you want to hear; an unchecked song is skipped but still plays when you click it. Star a song to add it to **Favorites**, at the top of the album list. **Ambient** has 19 sounds, from rain, waves, birds and a cafe to a train, typing and white, pink or brown noise. Mix as many as you like, each with its own volume; some have levels, such as light, steady and heavy rain in a car. With **Only while focusing** on, sound plays during a focus session and stops for breaks and pauses. Sound credits: [CREDITS.md](src/assets/sounds/CREDITS.md).
+Open **Sound** from the Dock. **Music** plays your own files: add a folder and every subfolder in it becomes an album (mp3, m4a, ogg, opus, flac, wav). Nothing is copied or changed. **Get free albums** in the album list offers free albums, from lounge and lo-fi to piano and Christmas. They are not in the installer: download the ones you want, play them offline, and remove them whenever you like. Check the albums and songs you want to hear; an unchecked song is skipped but still plays when you click it. Star a song to add it to **Favorites**, at the top of the album list. **Ambient** has 19 sounds, from rain, waves, birds and a cafe to a train, typing and white, pink or brown noise. Mix as many as you like, each with its own volume; some have levels, such as light, steady and heavy rain in a car. With **Only while focusing** on, sound plays during a focus session and stops for breaks and pauses. Sound credits: [CREDITS.md](src/assets/sounds/CREDITS.md).
 
 ### Repeating Tasks
 Give a task a **Repeat**: daily, weekdays, weekly, monthly or yearly. Check it off and the next one appears, with the same tags, linked notes and reminder distance. Missed ones never pile up, and unchecking takes the new one back. Yearly plus "Remind me on" works well for birthdays.

@@ -27,14 +27,44 @@ beforeEach(() => {
   download.mockClear();
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
   useAlbumStore.setState({ songChoice: "open", download });
-  useAppStore.setState({ isSoundOpen: false, raised: null });
+  useAppStore.setState({ isSoundOpen: false, raised: null, displayMode: "dashboard" });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   act(() => root.render(createElement(SongChoice)));
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
+describe("the first question of a new install", () => {
+  const mode = () => useAppStore.getState().displayMode;
+  it("comes before the music, and names both ways and where to change it", () => {
+    expect(host.querySelector("h2")!.textContent).toBe("How do you want to use Vellum?");
+    expect([...host.querySelectorAll("button")].map(nameOf)).toEqual(["DashboardAll widgets in one window", "FloatingEach widget in its own window"]);
+    expect(host.textContent).toContain("Switch anytime from the Dock");
+  });
+
+  it("Dashboard goes on to the music and stays", () => {
+    press("DashboardAll widgets in one window");
+    expect(host.querySelector("h2")!.textContent).toBe("Choose your music");
+    press("Skip");
+    expect([mode(), host.querySelector("dialog")]).toEqual(["dashboard", null]);
+  });
+
+  it.each([["Skip", false], ["Download 10 MB", true]])("Floating goes on to the music and opens after %s", (way, sound) => {
+    press("FloatingEach widget in its own window");
+    expect([host.querySelector("h2")!.textContent, mode()]).toEqual(["Choose your music", "dashboard"]);
+    press(way);
+    expect([mode(), useAppStore.getState().isSoundOpen, useAlbumStore.getState().songChoice, download.mock.calls.length]).toEqual(["floating", sound, "done", sound ? 2 : 0]);
+  });
+
+  it("Escape goes on in the Dashboard", () => {
+    act(() => { host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true })); });
+    expect([host.querySelector("h2")!.textContent, mode()]).toEqual(["Choose your music", "dashboard"]);
+  });
+});
+
 describe("the first-start screen", () => {
+  beforeEach(() => press("DashboardAll widgets in one window"));
+
   it("starts with all albums; Download fetches them, closes and shows Sound with the progress", () => {
     expect([find("Alpha").checked, find("Beta").checked]).toEqual([true, true]);
     press("Download 10 MB");
