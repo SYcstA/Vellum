@@ -418,7 +418,7 @@ fn set_floating(app: tauri::AppHandle, on: bool) {
     }
 }
 
-/// Physical pixels, except the logical minimum size.
+/// Physical pixels, except the logical minimum size and maximum height.
 #[derive(serde::Deserialize)]
 struct Place {
     x: i32,
@@ -426,6 +426,8 @@ struct Place {
     width: u32,
     height: u32,
     min: (f64, f64),
+    #[serde(rename = "maxHeight")]
+    max_height: Option<f64>,
     zoom: f64,
     pin: bool,
 }
@@ -433,6 +435,7 @@ struct Place {
 fn put(window: &tauri::WebviewWindow, p: &Place) {
     let _ = window.set_zoom(p.zoom);
     let _ = window.set_min_size(Some(LogicalSize::new(p.min.0, p.min.1)));
+    let _ = window.set_max_size(p.max_height.map(|h| LogicalSize::new(10_000.0, h)));
     let size = PhysicalSize::new(p.width, p.height);
     // Before the move, so the window is wholly on its new screen; and after it, as a
     // screen with another scale resizes the window by itself.

@@ -49,6 +49,9 @@ interface SoundStore extends Saved {
    * ambient sound doesn't wake music that is waiting. */
   musicOpen: boolean;
   ambientOpen: boolean;
+  /** The bar's list is folded out, and to which side in Floating mode (see utils/floatWindows.ts). */
+  listOpen: boolean;
+  listUp: boolean;
   /** Scan the folders again, or only this one. */
   refresh: (only?: string) => Promise<void>;
   /** Its first album is checked if nothing else is, unless `check` is false. */
@@ -71,6 +74,7 @@ interface SoundStore extends Saved {
   setShuffle: (on: boolean) => void;
   setOnlyFocus: (on: boolean) => void;
   setForm: (form: PlayerForm) => void;
+  setListOpen: (on: boolean) => void;
   setAmbient: (id: string, on: boolean, volume?: number) => void;
   setAmbientLevel: (id: string, level: number) => void;
   /** Called when a focus session starts, pauses, resumes or ends. */
@@ -229,7 +233,7 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
   return {
     ...load(),
     albums: [], missing: [], error: "", position: 0, length: 0,
-    musicOpen: false, ambientOpen: false,
+    musicOpen: false, ambientOpen: false, listOpen: false, listUp: false,
 
     refresh: (only) => scans = scans.then(async () => {
       const { folders } = get();
@@ -286,7 +290,8 @@ export const useSoundStore = shared("useSoundStore", () => create<SoundStore>()(
     setVolume: (volume) => { set({ volume }); save(); engine.music.setVolume(volume); },
     setShuffle: (shuffle) => { set({ shuffle }); reorder(); save(); },
     setOnlyFocus: (onlyFocus) => apply({ onlyFocus, musicOpen: !onlyFocus || focusing, ambientOpen: !onlyFocus || focusing }),
-    setForm: (form) => { set({ form }); save(); },
+    setForm: (form) => { set({ form, listOpen: false }); save(); },
+    setListOpen: (listOpen) => set({ listOpen }),
     setAmbient: (id, on, volume) =>
       apply({
         ambient: { ...get().ambient, [id]: { ...get().ambient[id], on, ...(volume !== undefined && { volume }) } },

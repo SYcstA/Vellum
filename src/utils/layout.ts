@@ -1,42 +1,48 @@
 export type Rect = { x: number; y: number; width: number; height: number };
 export type WidgetName = "todo" | "calendar" | "notes" | "log" | "settings" | "focus" | "sound";
+/** What has a place of its own: Sound has one for each of its two forms. */
+export type PlaceName = WidgetName | "soundBar";
 
 export const BOTTOM = 92; // MasterDock: bottom-6 plus its height
 const CONTROLS = { width: 152, height: 56 }; // window controls, top right
 const HEADER = 46;
 const LOGO = 80; // top centre; it takes no clicks, so it may be covered
+/** Sound as a bar is always this high. */
+export const BAR = 92;
 
 type Range = [min: number, want: number, max: number];
 /** `weight` is how much it hurts when a widget gets less than it wants; `grows` with a screen beyond 1920x1080. */
 type Taste = { w: Range; h: Range; weight: number; grows?: boolean };
-const TASTE: Record<WidgetName, Taste> = {
+const TASTE: Record<PlaceName, Taste> = {
   calendar: { w: [300, 440, 500], h: [340, 440, 500], weight: 2 },
   todo: { w: [320, 440, 560], h: [280, 480, 800], weight: 2, grows: true },
   notes: { w: [380, 760, 1000], h: [280, 560, 800], weight: 3, grows: true },
-  sound: { w: [280, 340, 420], h: [260, 400, 700], weight: 1 },
+  sound: { w: [280, 340, 400], h: [260, 640, 1000], weight: 1 },
+  soundBar: { w: [360, 440, 560], h: [BAR, BAR, BAR], weight: 1 },
   focus: { w: [280, 320, 420], h: [260, 310, 360], weight: 1 },
-  settings: { w: [280, 320, 400], h: [260, 380, 600], weight: 0.6 },
+  settings: { w: [280, 320, 400], h: [260, 380, 460], weight: 0.6 },
   log: { w: [300, 340, 480], h: [200, 240, 320], weight: 0.5 },
 };
 /** The least width and height of each. */
-export const MIN = Object.fromEntries(Object.entries(TASTE).map(([n, { w, h }]) => [n, [w[0], h[0]]])) as Record<WidgetName, [number, number]>;
+export const MIN = Object.fromEntries(Object.entries(TASTE).map(([n, { w, h }]) => [n, [w[0], h[0]]])) as Record<PlaceName, [number, number]>;
 /** From left to right by the first widget of a column, and from top to bottom in it. */
-const ORDER: WidgetName[] = ["calendar", "todo", "notes", "focus", "sound", "settings", "log"];
+const ORDER: PlaceName[] = ["calendar", "todo", "notes", "focus", "settings", "log", "sound", "soundBar"];
+const ALL = ORDER.filter((n) => n !== "soundBar");
 /** Who gives way first when there is no room for all. */
-export const RANK: WidgetName[] = ["notes", "todo", "calendar", "sound", "focus", "settings", "log"];
+export const RANK: PlaceName[] = ["notes", "todo", "calendar", "sound", "soundBar", "focus", "settings", "log"];
 
 /** A column that ends this much above the bottom line is stretched to it. */
 const NEARLY = 0.2;
-const MAINS: WidgetName[] = ["calendar", "todo", "notes"];
-const LEAST: WidgetName[] = ["settings", "log"];
+const MAINS: PlaceName[] = ["calendar", "todo", "notes"];
+const LEAST: PlaceName[] = ["settings", "log"];
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max));
 
 /** Rows from top to bottom; only the last one may hold widgets side by side. */
-type Column = WidgetName[][];
+type Column = PlaceName[][];
 
 /** All ways to split the widgets over columns. */
-function groups(names: WidgetName[]): WidgetName[][][] {
+function groups(names: PlaceName[]): PlaceName[][][] {
   if (names.length === 0) return [[]];
   const [first, ...rest] = names;
   return groups(rest).flatMap((g) => [
@@ -44,19 +50,20 @@ function groups(names: WidgetName[]): WidgetName[][][] {
     ...g.map((column, i) => [[first, ...column], ...g.filter((_, j) => j !== i)]),
   ]);
 }
-const rowsOf = (column: WidgetName[]): Column[] =>
-  column.map((_, i) => [...column.slice(0, i).map((n) => [n]), column.slice(i)]).filter((c) => column.length === 1 || c.length > 1);
+const rowsOf = (column: PlaceName[]): Column[] =>
+  column.map((_, i) => [...column.slice(0, i).map((n) => [n]), column.slice(i)])
+    .filter((c) => (column.length === 1 || c.length > 1) && (!column.includes("soundBar") || c[c.length - 1].length === 1));
 
 const known = new Map<string, Column[][]>();
-function arrangements(names: WidgetName[]): Column[][] {
+function arrangements(names: PlaceName[]): Column[][] {
   const key = ORDER.filter((n) => names.includes(n)).join();
   if (!known.has(key)) known.set(key, allArrangements(names));
   return known.get(key)!;
 }
-function allArrangements(names: WidgetName[]): Column[][] {
-  const at = (column: WidgetName[]) => ORDER.indexOf(column[0]);
+function allArrangements(names: PlaceName[]): Column[][] {
+  const at = (column: PlaceName[]) => ORDER.indexOf(column[0]);
   return groups(ORDER.filter((n) => names.includes(n))).flatMap((g) =>
-    g.sort((a, b) => at(a) - at(b)).reduce<Column[][]>((all, column) => all.flatMap((a) => rowsOf(column).map((c) => [...a, c])), [[]]));
+    g.sort((a, b) => at(a) - at(b)).some((c, i) => i > 0 && i < g.length - 1 && c.includes("soundBar")) ? [] : g.reduce<Column[][]>((all, column) => all.flatMap((a) => rowsOf(column).map((c) => [...a, c])), [[]]));
 }
 
 /** Everybody the same part of the way from the minimum to what it wants, or from there to its maximum. */
@@ -66,17 +73,17 @@ function share(ranges: Range[], total: number): number[] {
   return ranges.map((r) => Math.floor(r[from] + (r[from + 1] - r[from]) * part));
 }
 
-type Laid = { rects: Partial<Record<WidgetName, Rect>>; cost: number; gap: number };
+type Laid = { rects: Partial<Record<PlaceName, Rect>>; cost: number; gap: number };
 
 /** The best arrangement of all these widgets in `room` without overlap, if there is one below `limit`. */
-function arrange(names: WidgetName[], room: Rect, gap: number, limit: number): Laid | null {
+function arrange(names: PlaceName[], room: Rect, gap: number, limit: number): Laid | null {
   let best: Laid | null = null;
   const big = clamp(Math.min(room.width / 1792, room.height / 796), 1, 1.25);
   const ranges = Object.fromEntries(names.map((n) => {
     const { w, h, grows } = TASTE[n];
     const range = ([min, want, max]: Range): Range => (grows ? [min, want * big, max * big] : [min, want, max]);
     return [n, { w: range(w), h: range(h) }];
-  })) as Record<WidgetName, { w: Range; h: Range }>;
+  })) as Record<PlaceName, { w: Range; h: Range }>;
   const three = (of: (i: number) => number): Range => [of(0), of(1), of(2)];
   const gaps = (list: unknown[]) => gap * (list.length - 1);
 
@@ -100,9 +107,10 @@ function arrange(names: WidgetName[], room: Rect, gap: number, limit: number): L
       const heights = tall.map((rows) => {
         const list = share(rows, height - gaps(rows));
         const short = height - sum(list) - gaps(rows);
-        if (short >= NEARLY * height) return list;
-        const all = list.map((h) => h + Math.floor(short / list.length));
-        return [...all.slice(0, -1), all[all.length - 1] + short % list.length];
+        const elastic = rows.filter(([min, , max]) => max > min).length;
+        if (short >= NEARLY * height || elastic === 0) return list;
+        // Only the last row may be the bar, which is always the same height.
+        return list.map((h, i) => (i < elastic ? h + Math.floor(short / elastic) + (i === elastic - 1 ? short % elastic : 0) : h));
       });
       const used = heights.map((list) => sum(list) + gaps(list));
       const holes = sum(widths.map((w, c) => w * (height - used[c]))) / (groupW * height);
@@ -112,22 +120,28 @@ function arrange(names: WidgetName[], room: Rect, gap: number, limit: number): L
       const top = room.y + Math.floor((room.height - height) / 2);
       for (let c = 0; c < columns.length && cost < limit; c++) {
         const rows = columns[c];
-        const outer = c === 0 || c === columns.length - 1;
+        const last = c === columns.length - 1, outer = c === 0 || last;
         // A column of nothing but the least relevant ones stands on the bottom line.
         let y = top + (LEAST.includes(rows[0][0]) ? height - used[c] : 0);
         if (rows.flat().filter((n) => MAINS.includes(n)).length > 1) cost += 1.2;
         rows.forEach((row, r) => {
+          if (row[0] === "soundBar") y = top + height - BAR;
           const inRow = share(row.map((n) => ranges[n].w), widths[c] - gaps(row));
           // Wider than anybody's maximum: spread what is left.
           const extra = Math.floor((widths[c] - sum(inRow) - gaps(row)) / row.length);
           let left = x;
           row.forEach((n, i) => {
-            const width = i === row.length - 1 ? x + widths[c] - left : inRow[i] + extra;
+            let width = i === row.length - 1 ? x + widths[c] - left : inRow[i] + extra;
+            if (n === "soundBar" && width > ranges[n].w[2]) {
+              if (last) left += width - ranges[n].w[2]; // into the corner
+              width = ranges[n].w[2];
+            }
             rects[n] = { x: left, y, width, height: heights[c][r] };
             left += width + gap;
             const { w, h } = ranges[n];
             cost += TASTE[n].weight * (missing(w, width) + missing(h, heights[c][r])) + excess(w, width) + excess(h, heights[c][r]);
             if (LEAST.includes(n) && !(outer && r === rows.length - 1)) cost += 1;
+            if (!last) cost += n === "sound" ? 3 : n === "soundBar" ? 1 : 0;
           });
           y += heights[c][r] + gap;
         });
@@ -161,18 +175,27 @@ function leastCovering(size: { width: number; height: number }, taken: Rect[], r
 }
 
 type Room = { room: Rect; gap: number; cost: number };
-type Places = Partial<Record<WidgetName, Rect>>;
+type Places = Partial<Record<PlaceName, Rect>>;
 
 const memo = new Map<string, Places>();
 /** Tidy places in the best of `rooms`. What does not fit goes over the others, the least relevant first. */
-function tidyIn(names: WidgetName[], rooms: Room[]): Places {
+function tidyIn(names: PlaceName[], rooms: Room[]): Places {
   const key = JSON.stringify([names, rooms]);
   if (!memo.has(key)) memo.set(key, search(names, rooms));
   return memo.get(key)!;
 }
-function search(names: WidgetName[], rooms: Room[]): Places {
+function search(names: PlaceName[], rooms: Room[]): Places {
+  // Sound goes to the right edge, as a bar into the corner, if the others leave that free.
+  const sound = names.find((n) => n === "sound" || n === "soundBar");
+  if (sound) {
+    const { room } = rooms[0], { w, h } = TASTE[sound];
+    const width = Math.min(w[1], room.width), height = Math.min(h[2], room.height);
+    const at = { x: room.x + room.width - width, y: room.y + room.height - height, width, height };
+    const rest = tidyIn(names.filter((n) => n !== sound), rooms);
+    if (height >= h[0] && Object.values(rest).every((r) => overlap(r, at) === 0)) return { ...rest, [sound]: at };
+  }
   const kept = RANK.filter((n) => names.includes(n));
-  const over: WidgetName[] = [];
+  const over: PlaceName[] = [];
   let best: Laid | null = null;
   while (kept.length > 0) {
     let limit = Infinity;
@@ -198,7 +221,7 @@ function inside(width: number, height: number, gap: number, top: number, bottom:
 }
 
 /** Tidy places in the Dashboard: clear of the dock, the window controls and, if there is room, the logo. */
-export const tidyLayout = (width: number, height: number, names: WidgetName[] = ORDER): Places => tidyIn(names, [
+export const tidyLayout = (width: number, height: number, names: PlaceName[] = ALL): Places => tidyIn(names, [
   { room: inside(width, height, 16, LOGO, BOTTOM + 12), gap: 16, cost: 0 },
   { room: inside(width, height, 16, CONTROLS.height, BOTTOM + 12), gap: 16, cost: 0.3 },
   { room: inside(width, height, 8, CONTROLS.height, BOTTOM + 4), gap: 8, cost: 0.8 },
@@ -207,10 +230,20 @@ export const tidyLayout = (width: number, height: number, names: WidgetName[] = 
 ]);
 
 /** Tidy places on a screen of which `top` and `bottom` are taken by the dock. */
-export const tidyScreen = (width: number, height: number, top: number, bottom: number, names: WidgetName[] = ORDER): Places => tidyIn(names, [
+export const tidyScreen = (width: number, height: number, top: number, bottom: number, names: PlaceName[] = ALL): Places => tidyIn(names, [
   { room: inside(width, height, 16, top + 16, bottom + 16), gap: 16, cost: 0 },
   { room: inside(width, height, 4, top + 4, bottom + 4), gap: 4, cost: 1 },
 ]);
+
+/** How far the list folds out of the bar. */
+const LIST = 372;
+/** The bar with its list folded out; to the side with more room if there is not enough below. */
+export function unfold(bar: Rect, room: Rect, zoom = 1): Rect & { up: boolean } {
+  const below = room.y + room.height - bar.y - bar.height, above = bar.y - room.y;
+  const up = below < LIST * zoom && above > below;
+  const by = Math.round(clamp(up ? above : below, 0, LIST * zoom));
+  return { ...bar, y: up ? bar.y - by : bar.y, height: bar.height + by, up };
+}
 
 /** Where the Dashboard has room for a widget. */
 export const dashboardRoom = (width: number, height: number): Rect => inside(width, height, 16, CONTROLS.height, BOTTOM + 12);

@@ -36,7 +36,7 @@ import {
 import { stripHtml } from "../utils/notes";
 import { repeatKind, type RepeatKind } from "../utils/repeat";
 import { DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
-import type { Rect } from "../utils/layout";
+import type { PlaceName, Rect } from "../utils/layout";
 import type { Place } from "../utils/zoom";
 
 export type Task = {
@@ -69,11 +69,11 @@ export type LogEntry = {
   detail: string;
 };
 
-export type WidgetPositions = Partial<Record<Exclude<WidgetName, "dock">, Rect>>;
+export type WidgetPositions = Partial<Record<PlaceName, Rect>>;
 
 /** No place yet if it was only pinned. */
 export type FloatPosition = Partial<Place> & { pin?: boolean };
-export type FloatPositions = Partial<Record<WidgetName, FloatPosition>>;
+export type FloatPositions = Partial<Record<PlaceName | "dock", FloatPosition>>;
 /** Places that hold at one Size only, as there is less or more room then than at 1x. */
 type Zoomed<P> = { size: number; places: P };
 type AllZoomed = { dashboard?: Zoomed<WidgetPositions>; floating?: Zoomed<FloatPositions> };
@@ -179,11 +179,11 @@ export interface AppState {
   editNoteTitle: (noteId: number, newTitle: string) => Promise<void>;
   saveNoteContent: (noteId: number, content: string) => Promise<void>;
   hideWindow: () => Promise<void>;
-  setWidgetPosition: (widget: Exclude<WidgetName, "dock">, pos: Rect) => void;
+  setWidgetPosition: (widget: PlaceName, pos: Rect) => void;
   /** Dashboard: put this widget in front of the others. */
   toFront: (widget: WidgetName) => void;
   setDisplayMode: (mode: "dashboard" | "floating") => void;
-  setFloatPosition: (widget: WidgetName, pos: FloatPosition) => void;
+  setFloatPosition: (widget: PlaceName | "dock", pos: FloatPosition) => void;
   setUiSize: (size: number) => void;
   setFitToScreen: (on: boolean) => void;
   setHighlightedNoteId: (noteId: string | null) => void;

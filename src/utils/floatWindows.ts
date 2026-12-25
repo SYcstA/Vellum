@@ -3,9 +3,10 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fromMain, openWidget, type WidgetName } from "../store/shared";
 import { useAppStore, zoomedPlaces, type AppState, type FloatPosition } from "../store/useAppStore";
-import { freePlace, MIN as WIDGET_MIN, RANK, tidyScreen, type Rect } from "./layout";
+import { useSoundStore } from "../store/useSoundStore";
+import { freePlace, MIN as WIDGET_MIN, RANK, tidyScreen, unfold, type PlaceName, type Rect } from "./layout";
 import { dragEnd, getScreens, lookChanged, lookNow, onScreensChanged } from "./window";
-import { FLAGS, openWidgets, type Widget } from "./widgets";
+import { FLAGS, openWidgets, placeName, type Widget } from "./widgets";
 import { alike, areaOf, fromScreen, toScreen, zoomOn, type Extent, type Look, type Place, type Placed, type Screen } from "./zoom";
 
 /* Floating mode, seen from the main window: it stays hidden and keeps one window open
@@ -15,13 +16,14 @@ import { alike, areaOf, fromScreen, toScreen, zoomOn, type Extent, type Look, ty
 /** The dock window; DockWindow.tsx fills it. */
 export const DOCK = { width: 640, height: 68 };
 const DOCK_MARGIN = 16;
-const MIN: Record<WidgetName, [number, number]> = { ...WIDGET_MIN, dock: [DOCK.width, DOCK.height] };
+type Key = PlaceName | "dock";
+const MIN: Record<Key, [number, number]> = { ...WIDGET_MIN, dock: [DOCK.width, DOCK.height] };
 const SAVE_DELAY_MS = 300;
 
 const PLAIN: Look = { size: 1, fit: false };
 
 /** The screen and place of a window: its saved ones, or a tidy place made for `home`. */
-function spot(name: WidgetName, saved: FloatPosition | undefined, screens: Screen[], look: Look, home?: Extent): { s: Screen; place: Place } | null {
+function spot(name: Key, saved: FloatPosition | undefined, screens: Screen[], look: Look, home?: Extent): { s: Screen; place: Place } | null {
   if (screens.length === 0) return null;
   const s = screens.find((a) => a.name === saved?.monitor) ?? screens[0];
   if ([saved?.x, saved?.y, saved?.width, saved?.height].every(Number.isFinite)) {
@@ -36,7 +38,7 @@ function spot(name: WidgetName, saved: FloatPosition | undefined, screens: Scree
   // A bigger size makes the widgets bigger, not the room for them smaller.
   if (name !== "dock") zoom /= Math.max(look.size, 1);
   const w = area.width / zoom, h = area.height / zoom;
-  const at = name === "dock" ? { x: (w - DOCK.width) / 2, y: h - DOCK.height - DOCK_MARGIN, ...DOCK } : tidyScreen(w, h, 0, DOCK.height + DOCK_MARGIN)[name]!;
+  const at = name === "dock" ? { x: (w - DOCK.width) / 2, y: h - DOCK.height - DOCK_MARGIN, ...DOCK } : tidyScreen(w, h, 0, DOCK.height + DOCK_MARGIN, name === "soundBar" ? RANK.filter((n) => n !== "sound") : undefined)[name]!;
   return { s, place: toPlace(at, area, zoom, home) };
 }
 
@@ -46,14 +48,13 @@ function toPlace(at: Rect, area: Extent, zoom: number, home = area): Place {
 }
 
 /** Where a window was saved for the current Size. */
-function savedPlace(name: WidgetName): FloatPosition | undefined {
+function savedPlace(name: Key): FloatPosition | undefined {
   const s = useAppStore.getState();
-  const place = zoomedPlaces(s, "floating")?.[name];
-  return place ? { ...place, pin: s.floatPositions[name]?.pin } : s.floatPositions[name];
+  return zoomedPlaces(s, "floating")?.[name] ?? s.floatPositions[name];
 }
 
 /** Where a window goes, in physical pixels: its saved place, or a tidy one, always wholly on a screen. */
-export function floatPlacement(name: WidgetName, saved: FloatPosition | undefined, screens: Screen[], look = PLAIN, home?: Extent): Rect & { zoom: number } | null {
+export function floatPlacement(name: Key, saved: FloatPosition | undefined, screens: Screen[], look = PLAIN, home?: Extent): Rect & { zoom: number } | null {
   const at = spot(name, saved, screens, look, home);
   return at && toScreen(at.place, at.s, look, MIN[name]);
 }
@@ -93,6 +94,10 @@ type OpenWindow = {
   for?: { screens: Screen[]; look: Look };
   /** Where we put it, or found it after the user moved it. */
   last?: Placed;
+  /** The name that place is saved under. */
+  key?: Key;
+  /** What Sound's list adds to it: the places here and in the store are without. */
+  list?: { above: number; height: number };
   zoom?: number;
   /** Where the user moved it to, not saved yet. */
   moved?: Rect;
@@ -104,18 +109,31 @@ const windows = new Map<WidgetName, OpenWindow>();
 export const isWidgetShown = (name: WidgetName): boolean => !hidden && windows.get(name)?.ready === true;
 
 /** Everything Rust needs to put this window there. */
-function prepare(name: WidgetName, w: OpenWindow, place: Place, s: Screen): Rect & { zoom: number; min: number[]; pin: boolean } {
-  const { zoom, ...rect } = toScreen(place, s, lookNow(), MIN[name]);
+function prepare(name: WidgetName, w: OpenWindow, place: Place, s: Screen): Rect & { zoom: number; min: number[]; maxHeight: number | null; pin: boolean } {
+  const key = placeName(name), bar = key === "soundBar";
+  const { zoom, ...rect } = toScreen(place, s, lookNow(), MIN[key]);
   w.last = { rect, scale: s.scale, place };
   w.zoom = zoom;
-  return { ...rect, zoom, min: MIN[name].map((v) => v * zoom), pin: useAppStore.getState().floatPositions[name]?.pin ?? false };
+  w.key = key;
+  let whole = rect;
+  if (bar && useSoundStore.getState().listOpen) {
+    const { up, ...open } = unfold(rect, s, zoom * s.scale);
+    whole = open;
+    useSoundStore.setState({ listUp: up });
+  }
+  w.list = { above: rect.y - whole.y, height: whole.height - rect.height };
+  const [minWidth, minHeight] = MIN[key].map((v) => v * zoom);
+  // The bar has one height, so the user can only make it wider.
+  const height = whole.height / s.scale;
+  return { ...whole, zoom, min: [minWidth, bar ? height : minHeight], maxHeight: bar ? height : null, pin: useAppStore.getState().floatPositions[name]?.pin ?? false };
 }
 
 /** Work out where this window goes now; null if nothing changed since the last time. */
 function newPlace(name: WidgetName, w: OpenWindow, screens: Screen[]): object | null {
   const look = lookNow();
   if (JSON.stringify(w.for) === JSON.stringify({ screens, look })) return null;
-  const at = spot(name, savedPlace(name), screens, look, useAppStore.getState().dashboardPlace?.home);
+  const key = placeName(name);
+  const at = spot(key, savedPlace(key), screens, look, useAppStore.getState().dashboardPlace?.home);
   w.for = { screens, look };
   return at && prepare(name, w, at.place, at.s);
 }
@@ -156,7 +174,7 @@ export const widgetReady = fromMain("widgetReady", () => async (name: WidgetName
 /** Is the monitor this window was placed on gone or changed? Then Windows moved it, not the user. */
 function homeLost(name: WidgetName, w: OpenWindow, screens: Screen[]): boolean {
   const before = w.for?.screens ?? [];
-  const home = before.find((s) => s.name === savedPlace(name)?.monitor) ?? before[0];
+  const home = before.find((s) => s.name === savedPlace(w.key ?? name)?.monitor) ?? before[0];
   return home !== undefined && !screens.some((s) => s.name === home.name && s.scale === home.scale && alike(areaOf(s), areaOf(home)));
 }
 
@@ -167,15 +185,17 @@ async function savePlace(name: WidgetName): Promise<void> {
   const { moved, last } = w;
   w.moved = undefined;
   const screens = await getScreens();
+  const key = w.key ?? name;
   if (homeLost(name, w, screens)) return show(name, false);
   const place = floatRecord(moved, screens, lookNow(), last);
   // Not saved where we put it: it may only be there because its own monitor is gone.
   if (!place || place === last?.place) return;
-  useAppStore.getState().setFloatPosition(name, place);
+  useAppStore.getState().setFloatPosition(key, place);
+  if (key !== placeName(name)) return; // the other form of Sound by now, with a place of its own
   const { zoom } = w;
   const s = screenOf(moved, screens)!;
   const to = prepare(name, w, place, s);
-  if (to.zoom !== zoom || to.width !== moved.width || to.height !== moved.height) await invoke("place_widget", { name, place: to });
+  if (to.zoom !== zoom || w.list?.height || w.last!.rect.width !== moved.width || w.last!.rect.height !== moved.height) await invoke("place_widget", { name, place: to });
   // Left where it is, perhaps partly off the screen.
   else w.last = { rect: moved, scale: s.scale, place };
 }
@@ -183,24 +203,35 @@ async function savePlace(name: WidgetName): Promise<void> {
 function onMoved([name, x, y, width, height]: [WidgetName, number, number, number, number]): void {
   const w = windows.get(name);
   if (!w?.ready || hidden) return;
-  w.moved = { x, y, width, height };
+  w.moved = { x, y: y + (w.list?.above ?? 0), width, height: height - (w.list?.height ?? 0) };
   clearTimeout(w.timer);
   w.timer = setTimeout(() => { dragEnd().then(() => savePlace(name)).catch((err) => console.error("Saving a window's place failed:", err)); }, SAVE_DELAY_MS);
 }
 
 /** Saves another place for a widget that is about to open on top of one that is there. */
 async function makeRoom(name: Widget): Promise<void> {
-  const screens = await getScreens(), look = lookNow();
-  const at = spot(name, savedPlace(name), screens, look, useAppStore.getState().dashboardPlace?.home);
+  const screens = await getScreens(), look = lookNow(), key = placeName(name);
+  const at = spot(key, savedPlace(key), screens, look, useAppStore.getState().dashboardPlace?.home);
   if (!at) return;
-  const { zoom, ...own } = toScreen(at.place, at.s, look, MIN[name]);
+  const { zoom, ...own } = toScreen(at.place, at.s, look, MIN[key]);
   const px = zoom * at.s.scale;
-  const taken = [...windows.values()].flatMap((w) => w.moved ?? w.last?.rect ?? []);
+  const taken = [...windows].filter(([n]) => n !== name).flatMap(([, w]) => w.moved ?? w.last?.rect ?? []);
   const gap = Math.round(16 * px);
   const room = { x: at.s.x + gap, y: at.s.y + gap, width: at.s.width - 2 * gap, height: at.s.height - 2 * gap };
   const free = freePlace(own, taken, room, gap);
   const place = free && floatRecord(free, screens, look, { rect: own, scale: at.s.scale, place: at.place });
-  if (place) useAppStore.getState().setFloatPosition(name, place);
+  if (place) useAppStore.getState().setFloatPosition(key, place);
+}
+
+/** Sound took its other form, or its list folds out or in. */
+async function reshapeSound(): Promise<void> {
+  await savePlace("sound");
+  const w = windows.get("sound");
+  if (!w) return;
+  if (!savedPlace(placeName("sound"))) await makeRoom("sound");
+  w.for = undefined;
+  const place = w.ready && !hidden && newPlace("sound", w, await getScreens());
+  if (place) await invoke("place_widget", { name: "sound", place });
 }
 
 /** Tidies the open widgets on the monitor the dock is on, the least relevant ones in front. */
@@ -212,7 +243,7 @@ export const tidyFloating = fromMain("tidyFloating", () => async (): Promise<voi
   const s = dock && (screenOf(dock.rect, screens) ?? screens[0]);
   if (!s) return;
   const area = areaOf(s), home = state.dashboardPlace?.home ?? area;
-  const names = openWidgets(state).filter((n) => windows.has(n));
+  const names = openWidgets(state).filter((n) => windows.has(n)), keys = names.map(placeName);
 
   /** Free above or below the dock; a dock in the middle goes back to the bottom. */
   const { y, height } = toScreen(dock.place, s, look, MIN.dock);
@@ -224,19 +255,19 @@ export const tidyFloating = fromMain("tidyFloating", () => async (): Promise<voi
     const px = zoom * s.scale;
     const top = bar.y - s.y, bottom = s.height - top - bar.height;
     const reserved = top >= bottom ? [0, (s.height - top) / px] : [(top + bar.height) / px, 0];
-    const places = Object.entries(tidyScreen(area.width / zoom, area.height / zoom, reserved[0], reserved[1], names)) as [Widget, Rect][];
+    const places = Object.entries(tidyScreen(area.width / zoom, area.height / zoom, reserved[0], reserved[1], keys)) as [PlaceName, Rect][];
     return Object.fromEntries(places.map(([n, at]) => [n, { ...(s.name !== null && { monitor: s.name }), ...toPlace(at, area, zoom, home) }]));
   };
 
   const floatPositions = { ...state.floatPositions }, dockAt = savedPlace("dock");
-  const set = (n: WidgetName, place: FloatPosition) => { floatPositions[n] = { ...place, ...(floatPositions[n]?.pin !== undefined && { pin: floatPositions[n].pin }) }; };
-  for (const [n, place] of Object.entries(layout(1, floatPositions.dock)) as [Widget, Place][]) set(n, place);
+  const set = (n: Key, place: FloatPosition) => { floatPositions[n] = { ...place, ...(floatPositions[n]?.pin !== undefined && { pin: floatPositions[n].pin }) }; };
+  for (const [n, place] of Object.entries(layout(1, floatPositions.dock)) as [PlaceName, Place][]) set(n, place);
   if (!stays) set("dock", s.name !== null ? { monitor: s.name } : {});
   const { dock: _, ...earlier } = zoomedPlaces(state, "floating") ?? {};
   const zoomed = { size: look.size, places: { ...earlier, ...(stays && dockAt?.home && { dock: dockAt }), ...layout(look.size, dockAt) } };
   useAppStore.setState({ floatPositions, zoomed: { ...state.zoomed, floating: look.size === 1 ? undefined : zoomed } });
 
-  for (const name of [...RANK.filter((n) => names.includes(n)), ...(stays ? [] : ["dock" as const])]) {
+  for (const name of [...RANK.filter((n): n is Widget => n !== "soundBar" && names.includes(n)), ...(stays ? [] : ["dock" as const])]) {
     const w = windows.get(name)!;
     clearTimeout(w.timer);
     w.moved = w.for = undefined;
@@ -355,6 +386,9 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
     if (lookChanged(s, prev)) refitAll();
     if (s.displayMode !== prev.displayMode || s.widgetsHidden !== prev.widgetsHidden || String(wantedWindows(s)) !== String(wantedWindows(prev))) void syncWindows();
   });
+  const unsubscribeSound = useSoundStore.subscribe((s, prev) => {
+    if (s.form !== prev.form || s.listOpen !== prev.listOpen) reshapeSound().catch((err) => console.error("Reshaping Sound failed:", err));
+  });
   const wake = (hide: boolean) => {
     const asked = !asleep && useAppStore.getState().widgetsHidden === hide;
     asleep = starting = false;
@@ -386,6 +420,7 @@ export function startDisplayMode(dashboardOn: (on: boolean) => void, notice: (te
     stopped = true;
     unwatch();
     unsubscribe();
+    unsubscribeSound();
     unlisteners.forEach((u) => void u.then((un) => un()));
   };
 }
