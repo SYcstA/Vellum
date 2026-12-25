@@ -1,10 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/logo.svg">
-  <source media="(prefers-color-scheme: light)" srcset="./docs/logo-charcoal.svg">
-  <img src="./docs/logo-charcoal.svg" alt="Vellum" width="120">
-</picture>
+<img src="./logo.svg" alt="Vellum" width="120">
 
 # Vellum
 

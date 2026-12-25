@@ -118,6 +118,8 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Scrolling.** `fade-end` on everything that runs to a fixed edge or to the end of the window, dialogs and the note text included: its last 16 px fade out instead of being cut. It goes on the box that scrolls, with 16 px padding below its content; a line that never scrolls (a heading, a `summary`) stays out of it.
 
+**Logo.** `logo.svg`, a white V on an indigo square, is the only drawing of it: the app icon, the README and the 40 px mark at the top of the Dashboard. The same on every theme. `logo-small.svg` is its bolder version for icons up to 24 px. After a change: `python scripts/icons.py`.
+
 **First start.** One dialog, one question per page: Dashboard or Floating, two large choices with a drawing and no marked one, a press goes on; then the music. The bar with the buttons is called "Dock" in every text.
 
 **Card in a window.** What opens inside a window takes its room from the rest and covers nothing: the weeks of the calendar share the height with the card of a day.
