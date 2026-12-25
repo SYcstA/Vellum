@@ -96,7 +96,8 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
   };
 
   return (
-    <div ref={page} className="flex flex-col pb-2" onClickCapture={onStay}>
+    <div ref={page} className="flex flex-col pb-2" onClick={onStay}>
+      {/* Not in the capture phase: rendering there undoes the first press on a checkbox. */}
       <div className="flex items-center gap-2.5 pb-2">
         <Cover id={entry.id} icon={18} faded={here.length === 0} className="w-10 h-10 rounded-lg" />
         <div className="flex-1 min-w-0">
