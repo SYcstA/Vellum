@@ -27,5 +27,5 @@ serde_json = "1"
 tauri-plugin-notification = "2"
 # Free albums: checksums, and Windows' own HTTP client (both were already compiled in).
 sha2 = "0.10"
-# The other two features: whether a window is being dragged.
-windows-sys = { version = "0.60", features = ["Win32_Networking_WinHttp", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+# The others: whether a window is being dragged, and Floating mode in Alt+Tab.
+windows-sys = { version = "0.60", features = ["Win32_Networking_WinHttp", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

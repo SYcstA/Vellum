@@ -14,6 +14,8 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 mod albums;
 mod music;
+#[cfg(windows)]
+mod switcher;
 mod tags;
 
 struct ToggleMenuItem(Mutex<MenuItem<Wry>>);
@@ -236,6 +238,15 @@ pub fn run() {
 
             Ok(())
         })
+        // The focus pill is made by the page (src/utils/miniWindow.ts); it is no entry either.
+        .on_page_load(|_webview, _| {
+            #[cfg(windows)]
+            if _webview.label() == "mini" {
+                if let Ok(hwnd) = _webview.window().hwnd() {
+                    switcher::enlist(hwnd.0, false);
+                }
+            }
+        })
         .on_window_event(|window, event| {
             if let Some(name) = window.label().strip_prefix("w-") {
                 widget_event(window, name, event);
@@ -317,6 +328,8 @@ fn widget_name<'a>(url: &'a Url, home: &Url) -> Option<&'a str> {
 
 fn widget_title(name: &str) -> String {
     match name {
+        // The one that Alt+Tab and the taskbar show.
+        "dock" => "Vellum".into(),
         "todo" => "Vellum - To-Do".into(),
         _ => format!("Vellum - {}{}", name[..1].to_uppercase(), &name[1..]),
     }
@@ -349,7 +362,7 @@ fn open_widget(
         .decorations(false)
         .transparent(true)
         .shadow(false)
-        .skip_taskbar(true)
+        .skip_taskbar(name != "dock")
         // Without a taskbar button a minimized window would be lost, and Windows
         // mishandles maximizing a transparent one.
         .minimizable(false)
@@ -365,6 +378,10 @@ fn open_widget(
             // Nothing was drawn yet. The main window's page shows it with `show_widget`
             // once its content is there.
             let _ = window.hide();
+            #[cfg(windows)]
+            if let Ok(hwnd) = window.hwnd() {
+                switcher::enlist(hwnd.0, name == "dock");
+            }
             if ghost_on(app) {
                 let _ = window.set_ignore_cursor_events(true);
             }
@@ -985,7 +1002,7 @@ mod tests {
     fn widget_titles_tell_the_windows_apart() {
         let titles: Vec<_> = WIDGETS.iter().map(|n| widget_title(n)).collect();
         assert_eq!(titles[..3], ["Vellum - To-Do", "Vellum - Calendar", "Vellum - Notes"]);
-        assert_eq!(titles[7], "Vellum - Dock");
+        assert_eq!(titles[7], "Vellum");
     }
 
     #[test]

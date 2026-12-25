@@ -56,6 +56,7 @@ The timer button on a task no longer starts at once. It asks for the minutes and
 
 ### Floating Mode
 - The first time you turn on Floating mode, the open widgets are laid out neatly for your screen, as with **Tidy up widgets**. Places you already have are never changed.
+- **Alt+Tab** and the taskbar now show one **Vellum**: the Dock. Choosing it brings all open widgets to the front; pressing a window with the mouse brings only that one.
 
 ### Fixed
 The **…** button of the note toolbar no longer falls onto a second row in a narrow Notes window.
