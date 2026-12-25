@@ -93,7 +93,7 @@ function Screen() {
               </button>
             ))}
           </div>
-          <p className="text-center text-xs text-white/60">Switch anytime from the Dock</p>
+          <p className="sm:text-center text-xs text-white/60">Switch anytime from the Dock</p>
         </div>
       ) : <>
       <div className="shrink-0 flex items-center gap-2.5 h-16 px-5">
