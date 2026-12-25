@@ -40,6 +40,9 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 
 ## What's New in v0.5.0
 
+### One New Look
+Every window was redrawn in the same calm style: lists without boxes, one kind of checkbox, switch and tab, clearer text in all three themes. To-Do shows more tasks at once, the Calendar uses its full height and marks overdue days with a diamond, the Activity Log is sorted by day, and the note editor has a smaller toolbar. Nothing moved out of reach: buttons, texts and shortcuts are the same.
+
 ### A New Sound Player
 **Sound** is now a tall panel for the side of the screen or a flat bar for a corner. One button switches, and each keeps its own place. Under **All albums**, press an album by its name or cover to open it and a song to play it. The small boxes choose what plays by itself; an unchecked song is skipped but still plays when you press it. Star a song to add it to **Favorites**. **Ambient** and **Only while focusing** work as before.
 
@@ -54,7 +57,7 @@ The free albums now hold 136 songs in 12 albums. They are still not in the insta
 - The **Activity Log** now opens from **Settings**.
 
 ### Notes Fixes
-Opening another note puts an unsaved new note aside, and **Continue draft** brings it back. The note editor has the same thin scrollbar as the rest of Vellum, and scrollbars are visible in the Light theme.
+A note linked to a tag now stays linked to tasks that have it as a second tag; before, that link was gone after a restart. Opening another note puts an unsaved new note aside, and **Continue draft** brings it back. The note editor has the same thin scrollbar as the rest of Vellum, and scrollbars are visible in the Light theme.
 
 ---
 
