@@ -24,6 +24,8 @@ interface TagStore {
   choose: (album: string, file: string) => Promise<void>;
   /** Deletes that copy. */
   reset: (album: string) => Promise<void>;
+  /** For a factory reset: deletes all of them, and what Vellum remembers of the songs. */
+  forget: () => Promise<void>;
 }
 
 const PER_CALL = 500;
@@ -145,5 +147,9 @@ export const useTagStore = shared("useTagStore", () => create<TagStore>()((set, 
       await invoke("set_album_cover", { album, picture: null });
       await fromSongs(album);
     }),
+    forget: () => inLine(async () => {
+      await invoke("forget_music");
+      for (const [album, { chosen }] of Object.entries(get().albums)) if (chosen) await fromSongs(album);
+    }).catch((err) => console.error("Deleting the albums' images failed:", err)),
   };
 }));

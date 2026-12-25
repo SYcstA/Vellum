@@ -19,6 +19,7 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (cmd === "album_cover") return bytes(h.covers[a.album]);
     if (cmd === "image_file") { if (!h.images[a.path]) throw "Use a JPEG, PNG or WebP image"; return bytes(h.images[a.path]); }
     if (cmd === "set_album_cover") { if (a.picture) h.covers[a.album] = String.fromCharCode(...a.picture); else delete h.covers[a.album]; }
+    if (cmd === "forget_music") h.covers = {};
   },
 }));
 vi.mock("../utils/soundEngine", () => ({
@@ -197,6 +198,18 @@ describe("pictures", () => {
     expect(cover("One")).toEqual(["stored", true]);
     expect(h.opened).toEqual([]);
     await store.getState().reset(`${M}One`);
+    expect(cover("One")).toEqual(["sea", false]);
+    expect(h.covers).toEqual({});
+  });
+
+  it("a factory reset takes every chosen image away, also from the screen", async () => {
+    h.tags = { [a]: has(null, true) };
+    h.pictures = { [a]: "sea" };
+    h.images = { "E:\\me.png": "me" };
+    h.covers = { "D:\\Old name": "small old" };
+    await read();
+    await store.getState().choose(`${M}One`, "E:\\me.png");
+    await store.getState().forget();
     expect(cover("One")).toEqual(["sea", false]);
     expect(h.covers).toEqual({});
   });

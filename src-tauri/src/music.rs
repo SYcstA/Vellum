@@ -82,6 +82,17 @@ impl Music {
             .filter(|m| m.is_file() && !online_only(m))
     }
 
+    /// Deletes every chosen picture and what is remembered of the songs.
+    fn forget(&self, store: &Path, covers: &Path) -> Result<(), String> {
+        // Held, so that nobody stores the old songs once more.
+        let mut known = self.known.lock().unwrap();
+        *known = None;
+        let images = gone(fs::remove_dir_all(covers));
+        gone(fs::remove_file(store))
+            .and(images)
+            .map_err(|e| e.to_string())
+    }
+
     /// The tags of the first of these songs, as many as fit in the time but at least one.
     fn tags(&self, store: &Path, paths: &[String], time: Duration) -> Vec<Option<Known>> {
         let start = Instant::now();
@@ -173,6 +184,14 @@ fn cover_file(covers: &Path, album: &str) -> PathBuf {
     covers.join(format!("{:x}.webp", Sha256::digest(album)))
 }
 
+/// What was not there is deleted too.
+fn gone(deleted: std::io::Result<()>) -> std::io::Result<()> {
+    deleted.or_else(|e| match e.kind() {
+        ErrorKind::NotFound => Ok(()),
+        _ => Err(e),
+    })
+}
+
 /// None takes the chosen picture away again.
 fn set_cover(covers: &Path, album: &str, picture: Option<&[u8]>) -> Result<(), String> {
     let file = cover_file(covers, album);
@@ -181,10 +200,7 @@ fn set_cover(covers: &Path, album: &str, picture: Option<&[u8]>) -> Result<(), S
             return Err("This image can't be used".into());
         }
         Some(p) => write(&file, p),
-        None => fs::remove_file(&file).or_else(|e| match e.kind() {
-            ErrorKind::NotFound => Ok(()),
-            _ => Err(e),
-        }),
+        None => gone(fs::remove_file(&file)),
     };
     done.map_err(|_| "Could not save the image".into())
 }
@@ -202,6 +218,11 @@ fn covers(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data.join("covers"))
 }
 
+fn store(app: &AppHandle) -> Result<PathBuf, String> {
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    Ok(cache.join("song-tags.json"))
+}
+
 async fn work<T: Send + 'static>(
     job: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -217,11 +238,7 @@ pub async fn song_tags(
     paths: Vec<String>,
 ) -> Result<Vec<Option<Known>>, String> {
     let app = from_main(&window)?;
-    let store = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| e.to_string())?
-        .join("song-tags.json");
+    let store = store(&app)?;
     work(move || Ok(app.state::<Music>().tags(&store, &paths, TURN))).await
 }
 
@@ -259,6 +276,14 @@ pub async fn set_album_cover(
 ) -> Result<(), String> {
     let covers = covers(&from_main(&window)?)?;
     work(move || set_cover(&covers, &album, picture.as_deref())).await
+}
+
+/// For a factory reset.
+#[tauri::command]
+pub async fn forget_music(window: WebviewWindow) -> Result<(), String> {
+    let app = from_main(&window)?;
+    let (store, covers) = (store(&app)?, covers(&app)?);
+    work(move || app.state::<Music>().forget(&store, &covers)).await
 }
 
 #[cfg(test)]
@@ -328,6 +353,27 @@ mod tests {
             titles(&next.tags(&store, &paths, LONG)),
             [Some("One"), Some("Two")]
         );
+    }
+
+    #[test]
+    fn a_factory_reset_deletes_what_is_remembered_and_every_chosen_image() {
+        let (dir, music, store, paths) = folder(&[
+            ("a.mp3", mp3("One", "A", None)),
+            ("b.mp3", mp3("Two", "A", None)),
+        ]);
+        let covers = dir.0.join("covers");
+        music.forget(&store, &covers).unwrap(); // there is nothing yet
+        music.tags(&store, &paths[..1], LONG);
+        // The second folder was renamed since: no album leads to its image any more.
+        for album in [r"D:\Mine", r"D:\Old name"] {
+            set_cover(&covers, album, Some(&png(1, 1))).unwrap();
+        }
+        music.forget(&store, &covers).unwrap();
+        assert!(!covers.exists() && !store.exists());
+        // Nor does it come back from memory with the next song.
+        music.tags(&store, &paths[1..], LONG);
+        assert!(!fs::read_to_string(&store).unwrap().contains("a.mp3"));
+        assert_eq!(fs::read(&paths[0]).unwrap(), mp3("One", "A", None));
     }
 
     #[test]

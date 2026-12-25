@@ -6,6 +6,7 @@ import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notif
 import { sendReminder } from "../utils/reminderToast";
 import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
+import { useTagStore } from "../store/useTagStore";
 import { X, Check, ScrollText, Trash2 } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 import { parseTimePart } from "../utils/timePart";
@@ -297,6 +298,7 @@ function SettingsWidget() {
   const handleFactoryReset = async () => {
     // First: a floating Settings window may be closed before the wipe is done.
     useFocusStore.getState().reset();
+    void useTagStore.getState().forget();
     await resetAllData();
     setShowResetConfirm(false);
     toggleSettings();

@@ -297,7 +297,8 @@ pub fn run() {
             music::song_picture,
             music::image_file,
             music::album_cover,
-            music::set_album_cover
+            music::set_album_cover,
+            music::forget_music
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
