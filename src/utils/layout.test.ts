@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BAR, dashboardRoom, freePlace, tidyLayout, tidyScreen, unfold, type PlaceName, type Rect, type WidgetName } from "./layout";
+import { BAR, dashboardRoom, freePlace, tidyLayout, tidyScreen, unfold, untouched, type PlaceName, type Rect, type WidgetName } from "./layout";
 
 const ALL: WidgetName[] = ["todo", "calendar", "notes", "log", "settings", "focus", "sound"];
 const MIN = { todo: [320, 280], calendar: [300, 340], notes: [380, 280], log: [300, 200], settings: [280, 260], focus: [280, 260], sound: [280, 260], soundBar: [360, BAR] };
@@ -116,21 +116,23 @@ describe("tidyScreen", () => {
   });
 });
 
-describe("unfold", () => {
-  const room = { x: 0, y: 0, width: 1800, height: 900 };
-  it("folds the list out below the bar, or above it near the bottom, never out of the room", () => {
-    const at = (y: number, height = 900) => unfold({ x: 10, y, width: 440, height: BAR }, { ...room, height });
-    const low = at(100), high = at(800);
-    expect(low).toMatchObject({ x: 10, y: 100, width: 440, up: false });
-    expect(low.height).toBeGreaterThan(BAR + 300);
-    expect([high.up, high.y + high.height]).toEqual([true, 800 + BAR]);
-    expect(at(200, 400)).toMatchObject({ y: 0, height: 200 + BAR, up: true });
+describe("untouched", () => {
+  it.each([[1824, 980], [2560, 1392]])("%ix%i: places before anything was moved leave Sound its height, as Settings and Log are rarely open", (w, h) => {
+    const l = untouched((names) => tidyLayout(w, h, names));
+    expect(Object.keys(l).sort()).toEqual([...ALL].sort());
+    expect(l.sound!.height).toBeGreaterThan(1.5 * l.sound!.width);
+    const { settings: _, log: __, ...everyday } = l;
+    expect(overlaps(everyday)).toEqual([]);
+  });
+  it("knows the bar, too", () => {
+    expect(untouched((names) => tidyLayout(1824, 980, names), true).soundBar).toMatchObject({ height: BAR });
   });
 });
 
 describe("unfold", () => {
+  const room = { x: 0, y: 0, width: 1800, height: 900 };
   it("folds the list out below the bar, or above it near the bottom, never out of the room", () => {
-    const at = (y: number, height = 900) => unfold({ x: 10, y, width: 440, height: BAR }, { x: 0, y: 0, width: 1800, height });
+    const at = (y: number, height = 900) => unfold({ x: 10, y, width: 440, height: BAR }, { ...room, height });
     const low = at(100), high = at(800);
     expect(low).toMatchObject({ x: 10, y: 100, width: 440, up: false });
     expect(low.height).toBeGreaterThan(BAR + 300);

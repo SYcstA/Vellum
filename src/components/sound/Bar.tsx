@@ -31,7 +31,7 @@ function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: bool
           <div className="flex items-center gap-2.5">
             <Cover id={current?.id} icon={18} className="w-10 h-10 rounded-lg" />
             <div className="flex-1 min-w-0">
-              <p className="truncate text-xs font-semibold text-white/90" title={song?.title}>{song?.title ?? (lib.every.some((e) => e.path && e.songs.length) ? "Nothing playing" : "No music yet")}</p>
+              <p className="truncate text-xs font-semibold text-white/90" title={song?.title}>{song?.title ?? lib.silent}</p>
               <Said>{current?.name}</Said>
             </div>
             <Transport shuffleLast />
@@ -40,16 +40,14 @@ function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: bool
               <ListMusic size={15} strokeWidth={1.75} />
               {done && <span className={`text-[10px] font-mono ${isLight ? "text-indigo-700" : "text-indigo-300"}`}>{done}</span>}
             </button>
+            <span className="-ml-1.5 flex"><FormButton /></span>
           </div>
           <div className="flex items-center gap-3">
-            <Seek />
+            <div className="flex-1 min-w-0"><Seek /></div>
             <Volume className="w-20 shrink-0" />
           </div>
         </div>
-        <div className="shrink-0 flex flex-col items-center justify-between -my-0.5">
-          {floating ? <span className="flex flex-col-reverse items-center gap-1.5"><WindowButtons name="sound" /></span> : null}
-          <FormButton />
-        </div>
+        {floating && <div className="shrink-0 flex flex-col-reverse items-center justify-end gap-3 pt-0.5"><WindowButtons name="sound" /></div>}
       </div>
       {open && (
         <div className={`flex-1 min-h-0 flex flex-col border-white/8 ${up ? "border-b" : "border-t"}`}>

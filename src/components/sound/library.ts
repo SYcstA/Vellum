@@ -61,6 +61,8 @@ export function useLibrary() {
   /** The album the song in the player comes from. */
   const current = trackPath === null ? undefined : [...genres, ...own].find((e) => e.songs.some((s) => s.path === trackPath));
   const song = current?.songs.find((s) => s.path === trackPath);
-  return { favorites, genres, own, every, on, current, song, main: current ?? every.find(on) };
+  /** Instead of a title. */
+  const silent = albums.length > 0 ? "Nothing playing" : "No music yet";
+  return { favorites, genres, own, every, on, current, song, silent, main: current ?? every.find(on) };
 }
 export type Library = ReturnType<typeof useLibrary>;

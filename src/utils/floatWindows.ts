@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fromMain, openWidget, type WidgetName } from "../store/shared";
 import { useAppStore, zoomedPlaces, type AppState, type FloatPosition } from "../store/useAppStore";
 import { useSoundStore } from "../store/useSoundStore";
-import { freePlace, MIN as WIDGET_MIN, RANK, tidyScreen, unfold, type PlaceName, type Rect } from "./layout";
+import { freePlace, MIN as WIDGET_MIN, RANK, tidyScreen, unfold, untouched, type PlaceName, type Rect } from "./layout";
 import { dragEnd, getScreens, lookChanged, lookNow, onScreensChanged } from "./window";
 import { FLAGS, openWidgets, placeName, type Widget } from "./widgets";
 import { alike, areaOf, fromScreen, toScreen, zoomOn, type Extent, type Look, type Place, type Placed, type Screen } from "./zoom";
@@ -38,7 +38,7 @@ function spot(name: Key, saved: FloatPosition | undefined, screens: Screen[], lo
   // A bigger size makes the widgets bigger, not the room for them smaller.
   if (name !== "dock") zoom /= Math.max(look.size, 1);
   const w = area.width / zoom, h = area.height / zoom;
-  const at = name === "dock" ? { x: (w - DOCK.width) / 2, y: h - DOCK.height - DOCK_MARGIN, ...DOCK } : tidyScreen(w, h, 0, DOCK.height + DOCK_MARGIN, name === "soundBar" ? RANK.filter((n) => n !== "sound") : undefined)[name]!;
+  const at = name === "dock" ? { x: (w - DOCK.width) / 2, y: h - DOCK.height - DOCK_MARGIN, ...DOCK } : untouched((names) => tidyScreen(w, h, 0, DOCK.height + DOCK_MARGIN, names), name === "soundBar")[name]!;
   return { s, place: toPlace(at, area, zoom, home) };
 }
 

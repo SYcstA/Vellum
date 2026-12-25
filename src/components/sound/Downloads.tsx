@@ -19,7 +19,7 @@ function Downloads() {
   if (progress) {
     const done = progress.total ? Math.floor((progress.done / progress.total) * 100) : 0;
     return (
-      <div className="shrink-0 px-4 py-1.5">
+      <div className="shrink-0 px-4 pt-1 pb-2.5">
         <div className="flex items-center gap-2 text-[11px] text-white/70">
           <span className="flex-1 min-w-0 truncate">Downloading {albumNames(active)}</span>
           <span className="shrink-0 font-mono text-[10px]">{done}%</span>

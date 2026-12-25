@@ -235,6 +235,12 @@ export const tidyScreen = (width: number, height: number, top: number, bottom: n
   { room: inside(width, height, 4, top + 4, bottom + 4), gap: 4, cost: 1 },
 ]);
 
+/** Places for widgets nobody has moved yet: the everyday ones have the room to themselves. */
+export function untouched(tidy: (names: PlaceName[]) => Places, bar = false): Places {
+  const all = ALL.map((n) => (bar && n === "sound" ? "soundBar" : n));
+  return { ...tidy(all), ...tidy(all.filter((n) => !LEAST.includes(n))) };
+}
+
 /** How far the list folds out of the bar. */
 const LIST = 372;
 /** The bar with its list folded out; to the side with more room if there is not enough below. */

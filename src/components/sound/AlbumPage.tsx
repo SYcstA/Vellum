@@ -19,8 +19,7 @@ function Song({ song, entry, locked, keepFocus }: { song: AlbumSong; entry: Entr
   const away = song.listed && state !== "here" && state !== "queued" && state !== "loading";
   const name = <>
     <span className={`block truncate text-xs ${current ? "font-medium text-indigo-300" : on ? "text-white/80" : "text-white/50"}`}>{title}</span>
-    {state === "failed" ? <span className="block truncate text-[10px] text-red-300">{song.message}</span>
-      : artist && <span className="block truncate text-[10px] text-white/50">{artist}</span>}
+    {artist && <span className="block truncate text-[10px] text-white/50">{artist}</span>}
   </>;
   return (
     <li className={`group -mx-2 px-2 flex items-center gap-2.5 rounded-lg [content-visibility:auto] [contain-intrinsic-size:auto_38px] ${current ? "bg-white/10" : "hover:bg-white/5"}`}>
@@ -33,7 +32,8 @@ function Song({ song, entry, locked, keepFocus }: { song: AlbumSong; entry: Entr
         {state === "queued" && <span className="px-1 text-[10px] text-white/50">Waiting</span>}
         {state === "loading" && <LoaderCircle size={13} strokeWidth={2} className="m-1.5 text-white/60 animate-spin motion-reduce:animate-none" role="img" aria-label="Downloading" />}
         {away && !path && <span className="px-0.5 text-[10px] text-white/50">{megabytes(song.bytes)}</span>}
-        {away && <IconButton icon={state === "failed" ? RotateCw : Download} name={`Download ${title}`} title="Download" size={13} className="!w-6 !h-6"
+        {away && <IconButton icon={state === "failed" ? RotateCw : Download} name={`Download ${title}`} title={song.message ?? "Download"} aria-description={song.message} size={13}
+          tone={state === "failed" ? "text-red-300" : undefined} className="!w-6 !h-6"
           onClick={(e) => { keepFocus(e); download(entry.id, [title]); }} />}
         {path && song.ours && !away && <IconButton icon={Trash2} name={`Remove ${title}`} title="Remove" size={13} disabled={locked} tone="text-white/50 enabled:hover:text-red-300"
           className={`!w-6 !h-6 ${ON_ROW}`} onClick={(e) => { keepFocus(e); void remove(entry.id, [title]); }} />}
@@ -101,7 +101,7 @@ function AlbumPage({ entry, lib, onStay, onGone }: { entry: Entry; lib: Library;
         <div className="flex-1 min-w-0">
           <h3 data-heading tabIndex={-1} className="truncate text-[13px] font-semibold text-white/90 outline-none" title={entry.folder ?? entry.name}>{entry.name}</h3>
           <p className={`truncate text-[10px] ${entry.gone ? "text-amber-300" : "text-white/50"}`}>
-            {entry.gone ? "Not found" : here.length > 0 ? `${about(entry)}, ${megabytes(totalBytes(here))}` : count(entry.songs.length)}
+            {entry.gone ? "Not found" : here.length > 0 ? `${about(entry)}, ${megabytes(totalBytes(here))}` : `${count(entry.songs.length)}, ${megabytes(totalBytes(entry.songs))}`}
           </p>
         </div>
         {here.length > 0 && <>

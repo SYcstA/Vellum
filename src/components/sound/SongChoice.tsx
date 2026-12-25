@@ -23,7 +23,10 @@ function Screen() {
   const [album, setAlbum] = useState<(typeof FREE_ALBUMS)[number] | null>(null);
   const came = useRef<string | null>(null);
 
-  useEffect(() => { dialog.current!.showModal(); }, []);
+  useEffect(() => {
+    dialog.current!.showModal();
+    dialog.current!.querySelector<HTMLElement>("[data-start]")?.focus();
+  }, []);
   useEffect(() => {
     if (album) dialog.current!.querySelector<HTMLElement>("button")?.focus();
     else if (came.current) dialog.current!.querySelector<HTMLElement>(`[data-album="${came.current}"]`)?.focus();
@@ -46,7 +49,7 @@ function Screen() {
 
   return (
     <dialog ref={dialog} aria-label="Choose your music" onCancel={(e) => { e.preventDefault(); if (album) setAlbum(null); else closeSongChoice(); }}
-      className="glass-noise m-auto w-[min(600px,calc(100vw-32px))] h-[min(620px,calc(100vh-32px))] rounded-2xl p-0 overflow-hidden open:flex flex-col select-none backdrop:bg-black/40 backdrop:backdrop-blur-sm"
+      className="glass-noise m-auto w-[min(600px,calc(100vw-32px))] h-[min(496px,calc(100vh-32px))] rounded-2xl p-0 overflow-hidden open:flex flex-col select-none backdrop:bg-black/40 backdrop:backdrop-blur-sm"
       style={glassStyle(theme, Math.max(opacity, 0.96))}>
       <div className="shrink-0 flex items-center gap-2 h-14 px-5">
         {album && <IconButton icon={ChevronLeft} name="Back" size={17} className="-ml-2" onClick={() => setAlbum(null)} />}
@@ -91,7 +94,7 @@ function Screen() {
       </ul>
       <div className="shrink-0 flex items-center justify-end gap-2 px-5 py-3.5 border-t border-white/8">
         <button className={`px-4 py-2 rounded-lg text-xs font-medium text-white/60 hover:text-white/90 hover:bg-white/10 transition-colors cursor-pointer ${RING}`} onClick={closeSongChoice}>Skip</button>
-        <button autoFocus className={`${primary} px-4 py-2 rounded-lg text-xs font-medium`} disabled={bytes === 0} onClick={start}>Download {megabytes(bytes)}</button>
+        <button data-start className={`${primary} px-4 py-2 rounded-lg text-xs font-medium`} disabled={bytes === 0} onClick={start}>Download {megabytes(bytes)}</button>
       </div>
     </dialog>
   );

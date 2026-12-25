@@ -8,21 +8,17 @@ import { Content, FocusSwitch, Tabs, type Go, type View } from "./Views";
 function Panel({ lib, view, go }: { lib: Library; view: View; go: Go }) {
   const { song, current } = lib;
   return (
-    <div className="@container/panel [container-type:size] flex-1 min-h-0 flex flex-col">
-      <div className="shrink-0 flex flex-col gap-2 px-4 pt-3 pb-2.5 [@container_(max-height:300px)]:gap-1 [@container_(max-height:300px)]:pt-2 [@container_(max-height:300px)]:pb-1">
-        <div className="flex items-center gap-3">
-          <Cover id={current?.id} icon={24} className="w-14 h-14 rounded-xl [@container_(max-height:300px)]:hidden" />
-          <div className="flex-1 min-w-0">
-            <p className="truncate text-sm font-semibold leading-snug text-white/90" title={song?.title}>{song?.title ?? (lib.every.some((e) => e.path && e.songs.length) ? "Nothing playing" : "No music yet")}</p>
-            <Said>{current && [current.name, song?.artist].filter(Boolean).join(" · ")}</Said>
-          </div>
-          {song?.path && <StarButton path={song.path} title="this song" />}
+    <div className="[container-type:size] flex-1 min-h-0 flex flex-col">
+      <div className="sound-player shrink-0">
+        <span className="sound-extra [grid-area:cover]"><Cover id={current?.id} icon={24} className="w-14 h-14 rounded-xl" /></span>
+        <div className="[grid-area:info]">
+          <p className="truncate text-sm font-semibold leading-snug text-white/90" title={song?.title}>{song?.title ?? lib.silent}</p>
+          <Said>{current?.name}</Said>
         </div>
-        <Seek />
-        <div className="flex items-center gap-3">
-          <Transport big />
-          <Volume className="flex-1" />
-        </div>
+        <span className="sound-extra [grid-area:star]">{song?.path && <StarButton path={song.path} title="this song" />}</span>
+        <div className="[grid-area:seek]"><Seek /></div>
+        <div className="[grid-area:keys]"><Transport big /></div>
+        <Volume className="[grid-area:volume]" />
       </div>
       <Downloads />
       <Tabs view={view} go={go} lib={lib} />

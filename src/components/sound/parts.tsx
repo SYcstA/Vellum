@@ -84,7 +84,7 @@ export function Seek() {
     if (drag !== null) { seek(drag); setDrag(null); }
   };
   return (
-    <div className="flex-1 min-w-0 flex items-center gap-2 text-[10px] font-mono text-white/60">
+    <div className="w-full flex items-center gap-2 text-[10px] font-mono text-white/60">
       <span>{clock(at)}</span>
       <Slider className="flex-1" min={0} max={length || 1} step="any" value={at} disabled={length === 0}
         aria-label="Seek" aria-valuetext={`${clock(at)} of ${clock(length)}`}

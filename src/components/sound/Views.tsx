@@ -30,7 +30,7 @@ function Chip({ on, onClick, wide, children }: { on: boolean; onClick: () => voi
 export function Tabs({ view, go, lib }: { view: View; go: Go; lib: Library }) {
   const albums = inAlbums(view, lib);
   return (
-    <div role="group" aria-label="View" className="shrink-0 flex gap-1 px-4 pb-1.5">
+    <div role="group" aria-label="View" className="shrink-0 flex gap-1 px-4 pb-2 [@container_(max-height:300px)]:pb-1">
       <Chip wide on={view.at === "songs" && !albums} onClick={() => go({ at: "songs" })}>Songs</Chip>
       <Chip wide on={albums} onClick={() => go({ at: "albums" })}>All albums</Chip>
       <Chip wide on={view.at === "ambient"} onClick={() => go({ at: "ambient" })}>Ambient</Chip>
@@ -71,17 +71,16 @@ export function Content({ view, go, lib }: { view: View; go: Go; lib: Library })
     (back || box.current!.querySelector<HTMLElement>("[data-heading], button"))?.focus({ preventScroll: !back });
   }, [place]);
 
-  const ambient = view.at === "ambient" || view.at === "credits";
-  return (
+    return (
     // A new element per page, so each one starts at its top.
-    <div ref={box} key={place} className={`flex-1 min-h-0 px-4 flex flex-col ${ambient ? "" : "overflow-y-auto"}`}>
+    <div ref={box} key={place} className={`flex-1 min-h-0 px-4 flex flex-col ${view.at === "ambient" ? "" : "overflow-y-auto"}`}>
       {view.at === "ambient" ? <Ambient />
         : view.at === "credits" ? <>
           <div className="shrink-0 flex items-center gap-1 pb-1">
             <IconButton icon={ChevronLeft} name="Back" className="-ml-2" onClick={() => go({ at: "albums" })} />
             <h3 className="text-xs font-semibold text-white/90">Credits</h3>
           </div>
-          <div className="flex-1 min-h-0"><Credits /></div>
+          <div className="flex-1 min-h-32"><Credits /></div>
         </>
         : album ? <AlbumPage entry={album} lib={lib} onStay={() => { if (view.at === "songs" && view.id === undefined) go({ at: "songs", id: album.id }); }} onGone={() => go({ at: "albums" })} />
         : <AlbumGrid lib={lib} onOpen={(id) => go({ at: "songs", id })} onCredits={() => go({ at: "credits" })} />}
@@ -93,7 +92,7 @@ export function Content({ view, go, lib }: { view: View; go: Go; lib: Library })
 export function FocusSwitch() {
   const on = useSoundStore((s) => s.onlyFocus);
   return (
-    <div className="shrink-0 px-4 py-1.5 border-t border-white/8">
+    <div className="shrink-0 px-4 py-1.5 border-t border-white/8 [@container_(max-height:300px)]:py-0">
       <button role="switch" aria-checked={on} onClick={() => useSoundStore.getState().setOnlyFocus(!on)}
         className={`w-full flex items-center justify-between py-1 text-[11px] font-medium rounded cursor-pointer transition-colors ${RING} ${on ? "text-white/90" : "text-white/60 hover:text-white/90"}`}>
         Only while focusing

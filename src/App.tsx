@@ -18,7 +18,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useAlbumStore } from "./store/useAlbumStore";
 import { useAppStore } from "./store/useAppStore";
 import { placeDashboard, settleDashboard, useWindowBoundaryGuard } from "./utils/window";
-import { tidyLayout, type Rect } from "./utils/layout";
+import { tidyLayout, untouched, type Rect } from "./utils/layout";
 import { useDashboardWidgets, type Widget } from "./utils/widgets";
 import { DEFAULT_GHOST_SHORTCUT, LEGACY_GHOST_SHORTCUT } from "./utils/shortcut";
 import { initSchema, markSeeded } from "./store/db";
@@ -133,7 +133,7 @@ function App() {
         }
         await settleDashboard();
         const { width, height } = useAppStore.getState().dashboardPlace ?? { width: window.innerWidth, height: window.innerHeight };
-        for (const [name, pos] of Object.entries(tidyLayout(width, height)) as [Widget, Rect][]) setWidgetPosition(name, pos);
+        for (const [name, pos] of Object.entries(untouched((names) => tidyLayout(width, height, names))) as [Widget, Rect][]) setWidgetPosition(name, pos);
         localStorage.setItem("vellum_first_open", "false");
       }
 

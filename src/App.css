@@ -269,6 +269,20 @@ a,
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
 }
 
+/* The player on top of Sound's panel. In a short window it takes two rows instead of three. */
+.sound-player {
+  display: grid;
+  grid-template: "cover info info star" "seek seek seek seek" "keys keys volume volume" / 56px auto 1fr auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px 10px;
+}
+.sound-player > * { min-width: 0; }
+@container (max-height: 300px) {
+  .sound-player { grid-template: "info keys keys" "seek seek volume" / 1fr 48px 80px; gap: 2px 12px; padding: 6px 16px 4px; }
+  .sound-player > .sound-extra { display: none; }
+}
+
 /* Range slider in Vellum's colours; the browser's own track is bright white on dark glass. */
 .vellum-range { appearance: none; background: transparent; }
 .vellum-range::-webkit-slider-runnable-track {
