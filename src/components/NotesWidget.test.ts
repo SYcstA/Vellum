@@ -1,6 +1,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../store/useAppStore";
 import { loadDraft } from "../utils/draft";
 import NotesWidget from "./NotesWidget";
@@ -32,6 +32,7 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  localStorage.clear();
   vi.useRealTimers();
 });
 
@@ -85,6 +86,60 @@ it.each([[0, "typed"], [600, "being saved"]])("quits only after the text is stor
   stored();
   await quit;
   expect(invoke.mock.calls).toEqual([["kill_app"]]);
+});
+
+const typeDraft = (value: string) => {
+  const text = host.querySelector("textarea")!;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(text, value);
+  act(() => { text.dispatchEvent(new Event("input", { bubbles: true })); });
+};
+const row = (title: string) => [...host.querySelectorAll<HTMLElement>(".truncate")].find((el) => el.textContent === title)!.parentElement!;
+const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === text)!;
+const editorOf = () => host.querySelector<HTMLInputElement>("input[placeholder='Note title']")?.value;
+
+describe("an unsaved new note", () => {
+  beforeEach(() => { localStorage.clear(); act(() => useAppStore.setState({ pendingNoteAction: "new" })); typeDraft("draft"); });
+
+  it("makes way for a note from the list, and comes back with + New Note", async () => {
+    await act(async () => row("Two").click());
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(editorOf()).toBe("Two");
+    expect(document.body.textContent).not.toContain("Unsaved new note");
+    expect(loadDraft()).toMatchObject({ content: "draft" });
+    act(() => button("+ New Note").click());
+    expect(host.querySelector("textarea")!.value).toBe("draft");
+  });
+
+  it("makes way for a note opened from To-Do, also when Notes was closed", async () => {
+    await act(async () => useAppStore.setState({ isNotesOpen: true }));
+    await act(async () => useAppStore.getState().openNotesWithHighlight("n2"));
+    expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "Two"]);
+    act(() => button("+ New Note").click());
+    act(() => root.render(null));
+    await act(async () => useAppStore.getState().openNotesWithHighlight("n1"));
+    await act(async () => root.render(createElement(NotesWidget)));
+    expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "One"]);
+    act(() => button("+ New Note").click());
+    expect(host.querySelector("textarea")!.value).toBe("draft");
+  });
+
+  it("does not cover the note that was open when Notes opens again", async () => {
+    await act(async () => row("Two").click());
+    act(() => root.render(null));
+    await act(async () => root.render(createElement(NotesWidget)));
+    expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "Two"]);
+    act(() => button("+ New Note").click());
+    expect(host.querySelector("textarea")!.value).toBe("draft");
+  });
+
+  it("is still asked about on Cancel, and gone after Discard", async () => {
+    act(() => button("Cancel").click());
+    expect(document.body.textContent).toContain("Unsaved new note");
+    await act(async () => button("Discard").click());
+    expect(loadDraft()).toBeNull();
+    act(() => button("+ New Note").click());
+    expect(host.querySelector("textarea")!.value).toBe("");
+  });
 });
 
 it("keeps the draft of a new note typed right before quitting", async () => {

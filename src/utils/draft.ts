@@ -6,7 +6,8 @@ export const unsaved = fromMain("unsaved", () => new Set<() => unknown>());
 /** Autosave for the unsaved "New Note" form, so a crash or closed widget loses nothing. */
 const KEY = "vellum_note_draft";
 
-export type NoteDraft = { title: string; content: string };
+/** `parked`: left for another note, so the form stays closed until "+ New Note". */
+export type NoteDraft = { title: string; content: string; parked?: true };
 
 export function loadDraft(): NoteDraft | null {
   try {
@@ -14,7 +15,7 @@ export function loadDraft(): NoteDraft | null {
     if (!raw) return null;
     const d = JSON.parse(raw);
     if (d && typeof d.title === "string" && typeof d.content === "string") {
-      return { title: d.title, content: d.content };
+      return { title: d.title, content: d.content, ...(d.parked === true && { parked: true }) };
     }
   } catch {
     // corrupt or storage unavailable: treat as no draft

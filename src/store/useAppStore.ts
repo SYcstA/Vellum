@@ -94,8 +94,8 @@ export interface AppState {
   toggleSettings: () => void;
 
   openNotesWithHighlight: (noteId: string) => void;
-  /** One-shot request from an app hotkey; NotesWidget consumes it. Ignored while Notes is closed. */
-  pendingNoteAction: "new" | "search" | null;
+  /** One-shot request, consumed by NotesWidget: from an app hotkey while Notes is open, or "read" a note asked for elsewhere. */
+  pendingNoteAction: "new" | "search" | "read" | null;
   requestNoteAction: (action: "new" | "search") => void;
   clearNoteAction: () => void;
   highlightedNoteId: string | null;
@@ -402,7 +402,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       toggleSettings: () => set((s) => ({ isSettingsOpen: !s.isSettingsOpen })),
 
       openNotesWithHighlight: (noteId: string) =>
-        set({ isNotesOpen: true, highlightedNoteId: noteId, noteSelectionEpoch: Date.now(), raised: { name: "notes" } }),
+        set({ isNotesOpen: true, highlightedNoteId: noteId, noteSelectionEpoch: Date.now(), pendingNoteAction: "read", raised: { name: "notes" } }),
       setActiveCategoryFilter: (filter: string) => set({ activeCategoryFilter: filter }),
       // Picking a date in the calendar focuses the To-Do list on that day: open
       // the widget and clear the category filter so the date view isn't empty.

@@ -30,7 +30,7 @@ function NotesWidget() {
   const [titleValue, setTitleValue] = useState("");
   // An unsaved New Note from a previous run/close is restored (see utils/draft.ts).
   const [initialDraft] = useState(loadDraft);
-  const [addingNote, setAddingNote] = useState(initialDraft !== null);
+  const [addingNote, setAddingNote] = useState(initialDraft !== null && !initialDraft.parked);
   const [newNoteTitle, setNewNoteTitle] = useState(initialDraft?.title ?? "");
   const [newNoteContent, setNewNoteContent] = useState(initialDraft?.content ?? "");
   const [contentValue, setContentValue] = useState("");
@@ -160,15 +160,15 @@ function NotesWidget() {
     window.addEventListener("mouseup", up);
   };
 
-  // Leaving the "New Note" form (picking another note, or Cancel) = discarding the
-  // draft. If there is anything typed, ask first and offer to save it.
+  // Cancel discards the draft. If there is anything typed, ask first and offer to save it.
   const hasDraft = addingNote && (newNoteTitle.trim() !== "" || newNoteContent.trim() !== "");
-  const [pendingLeave, setPendingLeave] = useState<{ noteId?: string } | null>(null);
+  const [askLeave, setAskLeave] = useState(false);
 
   // App hotkeys (Ctrl+N / Ctrl+F) arrive as a one-shot request from the store.
   useEffect(() => {
     if (!pendingNoteAction) return;
     if (pendingNoteAction === "new") setAddingNote(true);
+    else if (pendingNoteAction === "read") parkDraft();
     else searchRef.current?.focus();
     clearNoteAction();
   }, [pendingNoteAction]);
@@ -194,24 +194,25 @@ function NotesWidget() {
     return () => clearTimeout(t);
   }, [addingNote, newNoteTitle, newNoteContent]);
 
-  const finishLeave = (target: { noteId?: string }) => {
+  const discardDraft = () => {
     clearDraft();
     setAddingNote(false); setNewNoteTitle(""); setNewNoteContent("");
-    if (target.noteId) { setActiveNoteId(target.noteId); setHighlightedNoteId(target.noteId); }
   };
 
-  const requestLeaveDraft = (target: { noteId?: string }) => {
-    if (hasDraft) setPendingLeave(target);
-    else finishLeave(target);
+  /** Makes way for another note; "+ New Note" brings the draft back. */
+  const parkDraft = () => {
+    if (!addingNote) return;
+    saveDraft({ title: newNoteTitle, content: newNoteContent, parked: true });
+    setAddingNote(false);
   };
+  const openNote = (noteId: string) => { parkDraft(); setActiveNoteId(noteId); setHighlightedNoteId(noteId); };
 
   const handleAddNote = async () => {
     const title = newNoteTitle.trim() || "Untitled";
     const content = newNoteContent.trim() || "New note content...";
     // A failed save keeps the form and the autosaved draft: nothing is lost.
     if (!(await addNote(title, content))) return;
-    clearDraft();
-    setNewNoteTitle(""); setNewNoteContent(""); setAddingNote(false);
+    discardDraft();
   };
 
   const isLight = widgetThemeColor === "light";
@@ -240,7 +241,7 @@ function NotesWidget() {
     };
     return (
       <div key={note.id} ref={setRef} {...(dragProps || {})} {...(handleProps || {})}
-        onClick={() => requestLeaveDraft({ noteId: note.id })}
+        onClick={() => openNote(note.id)}
         className={`group flex items-center gap-1 px-2 py-1.5 rounded-lg cursor-pointer transition-all text-xs leading-relaxed ${isDragging ? "bg-zinc-800 text-white shadow-xl ring-1 ring-indigo-400/40" : isSelected ? "bg-indigo-500/20 text-indigo-600" : `${txtBody2} hover:bg-white/5`} ${isHighlighted && !isDragging ? "ring-1 ring-indigo-400/40" : ""}`}
       >
         <span className={`flex-1 truncate ${tw("text-gray-800", "text-white/70")}`}>{note.title}</span>
@@ -302,7 +303,7 @@ function NotesWidget() {
                   <div className="flex gap-2">
                     <button onClick={handleAddNote} disabled={!newNoteTitle.trim() && !newNoteContent.trim()}
                       className={`flex-1 text-xs font-medium ${tw("text-white bg-indigo-600", "text-white bg-indigo-500/40")} hover:bg-indigo-500/60 disabled:opacity-30 disabled:cursor-not-allowed transition-colors px-3 py-1.5 rounded-lg`}>Save</button>
-                    <button onClick={() => requestLeaveDraft({})}
+                    <button onClick={() => (hasDraft ? setAskLeave(true) : discardDraft())}
                       className={`text-xs ${tw("text-gray-500 hover:text-gray-800", "text-white/50 hover:text-white/80")} transition-colors px-3 py-1.5`}>Cancel</button>
                   </div>
                 </div>
@@ -357,22 +358,16 @@ function NotesWidget() {
           </div>
       </WidgetFrame>
       <ConfirmModal
-        open={pendingLeave !== null}
+        open={askLeave}
         title="Unsaved new note"
         message={`Your draft will be lost if you leave. Save it first?${newNoteTitle.trim() ? "" : ' (No title yet, it will be saved as "Untitled".)'}`}
         confirmLabel="Save note"
         confirmTone="primary"
         secondaryLabel="Discard"
         cancelLabel="Keep editing"
-        onConfirm={async () => {
-          const target = pendingLeave;
-          setPendingLeave(null);
-          if (!target) return;
-          await handleAddNote(); // saves + closes the form
-          finishLeave(target);
-        }}
-        onSecondary={() => { const t = pendingLeave; setPendingLeave(null); if (t) finishLeave(t); }}
-        onCancel={() => setPendingLeave(null)}
+        onConfirm={() => { setAskLeave(false); void handleAddNote(); }}
+        onSecondary={() => { setAskLeave(false); discardDraft(); }}
+        onCancel={() => setAskLeave(false)}
       />
       <ConfirmModal
         open={confirmDelete !== null}
