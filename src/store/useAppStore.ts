@@ -341,10 +341,11 @@ function numericNoteId(id: string): number {
 }
 
 /** Only links to single tasks are stored. A note linked to every other task with a tag counts as linked to
- *  "all tasks tagged ...", so a task that has just got that tag is linked to it too. */
+ *  "all tasks tagged ...", so a task that has just got that tag is linked to it too. Not with one other task:
+ *  nothing tells then whether the note was linked to it or to the tag, and "General" is on every task without one. */
 async function joinNotes(get: StoreGet, taskId: string, newTags: string[]): Promise<void> {
   const { tasks, noteTaskLinks } = get();
-  const others = newTags.map((tag) => tasks.filter((t) => t.id !== taskId && t.tags.includes(tag))).filter((group) => group.length > 0);
+  const others = newTags.map((tag) => tasks.filter((t) => t.id !== taskId && t.tags.includes(tag))).filter((group) => group.length > 1);
   for (const noteId of new Set(noteTaskLinks.map((l) => l.noteId))) {
     const linked = new Set(noteTaskLinks.filter((l) => l.noteId === noteId).map((l) => l.taskId));
     if (!linked.has(taskId) && others.some((group) => group.every((t) => linked.has(t.id)))) await get().linkNote(noteId, taskId);
@@ -643,8 +644,9 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       deleteTaskById: async (taskId) => {
         const task = get().tasks.find((t) => t.id === taskId);
         const numId = numericId(taskId);
-        set((s) => ({ tasks: s.tasks.filter((t) => t.id !== taskId) }));
-        try { await deleteTaskDb(numId); if (task) await logAction("TASK_DELETED", `Deleted task: "${task.text}" in [${task.tags.join(", ")}]`); } catch (err) { set((s) => ({ tasks: [...s.tasks, task!].filter(Boolean) })); }
+        const links = get().noteTaskLinks.filter((l) => l.taskId === taskId);
+        set((s) => ({ tasks: s.tasks.filter((t) => t.id !== taskId), noteTaskLinks: s.noteTaskLinks.filter((l) => l.taskId !== taskId) }));
+        try { await deleteTaskDb(numId); if (task) await logAction("TASK_DELETED", `Deleted task: "${task.text}" in [${task.tags.join(", ")}]`); } catch (err) { set((s) => ({ tasks: [...s.tasks, task!].filter(Boolean), noteTaskLinks: [...s.noteTaskLinks, ...links] })); }
         await showNewLog(get);
       },
 

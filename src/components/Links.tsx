@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { X, type LucideIcon } from "lucide-react";
+import { createPortal, flushSync } from "react-dom";
+import { ChevronDown, X, type LucideIcon } from "lucide-react";
 import { usePlacedPopup } from "../utils/popup";
 import { POPUP, useSheet } from "./Overlay";
 import { Box, choice, EMPTY, FIELD, HEADING, IconButton, RING, TAG } from "./ui";
@@ -13,13 +13,40 @@ const CHIP = `${TAG} !h-6 bg-white/5 hover:bg-white/10 transition-colors cursor-
 export type LinkedItem = { id: string; title: string; icon: LucideIcon; tone?: string; done?: boolean };
 type Actions = { onOpen: (id: string, byKeyboard: boolean) => void; onUnlink: (id: string) => void };
 
-/** The keyboard must not fall out of the window with the thing that was unlinked: on to the button that links. */
+/** The button that links, of the note or the task `e` belongs to. It is always there, so the keyboard goes to it when `e` leaves. */
+const addButton = (e: Element) => e.closest(".task, .note-links")?.querySelector<HTMLElement>("[data-add]");
 const unlinkFrom = (e: React.MouseEvent, id: string, onUnlink: Actions["onUnlink"]) => {
-  const add = e.currentTarget.closest(".task, .note-links")?.querySelector<HTMLElement>("[data-add]");
+  const add = addButton(e.currentTarget);
   onUnlink(id);
   add?.focus();
 };
 const spoken = (item: LinkedItem) => `Open ${item.title}${item.done ? " (done)" : ""}`;
+
+type Line = { box: HTMLElement; setFit: (fit: number) => void };
+const lines = new WeakMap<Element, Line>();
+const toMeasure = new Set<Line>();
+/** To-Do has a line in every row. All are read before one is written to, else the page is laid out anew for each of them.
+ *  A line whose number changes comes back at once ("+3 more" takes room too); the last round is only a brake. */
+const measure = () => {
+  for (let round = 0; toMeasure.size > 0 && round < 9; round++) {
+    const all = [...toMeasure].filter((l) => l.box.isConnected);
+    toMeasure.clear();
+    for (const { box } of all) box.style.maxWidth = "";
+    const seen = all.map(({ box }) => {
+      const items = [...box.children] as HTMLElement[], row = items.filter((e) => e.offsetTop === items[0].offsetTop), last = row[row.length - 1];
+      // No gap where the next one found no place: "+3 more" follows the last one.
+      return { fit: row.length, maxWidth: row.length < items.length ? `${last.offsetLeft + last.offsetWidth - items[0].offsetLeft + 1}px` : "" };
+    });
+    all.forEach(({ box }, i) => { box.style.maxWidth = seen[i].maxWidth; });
+    flushSync(() => all.forEach(({ setFit }, i) => setFit(seen[i].fit)));
+  }
+  toMeasure.clear();
+};
+let watch: ResizeObserver | null = null;
+const watched = () => watch ??= new ResizeObserver((entries) => {
+  for (const { target } of entries) { const line = lines.get(target); if (line) toMeasure.add(line); }
+  measure();
+});
 
 /** One line of linked things, and "+3 more" for those that find no place in it. */
 export function Linked({ items, onOpen, onUnlink, onMore, className = "" }: { items: LinkedItem[]; onMore: (by: HTMLElement) => void; className?: string } & Actions) {
@@ -27,20 +54,15 @@ export function Linked({ items, onOpen, onUnlink, onMore, className = "" }: { it
   const [fit, setFit] = useState(items.length);
   // They wrap, and only the first row of them is seen. Each gives up width down to 112 px before one goes.
   useLayoutEffect(() => {
-    const box = line.current!, all = [...box.children] as HTMLElement[];
-    const measure = () => {
-      box.style.maxWidth = "";
-      const seen = all.filter((e) => e.offsetTop === all[0].offsetTop), last = seen[seen.length - 1];
-      // No gap where the next one found no place: "+3 more" follows the last one.
-      if (seen.length < all.length) box.style.maxWidth = `${last.offsetLeft + last.offsetWidth - all[0].offsetLeft + 1}px`;
-      setFit(seen.length);
-    };
-    measure();
-    const watch = new ResizeObserver(measure);
     // The row around it too: narrowed, this line does not grow with it.
-    watch.observe(box.parentElement!);
-    watch.observe(box.parentElement!.parentElement!);
-    return () => watch.disconnect();
+    const box = line.current!, around = [box.parentElement!, box.parentElement!.parentElement!];
+    for (const e of around) { lines.set(e, { box, setFit }); watched().observe(e); }
+    return () => around.forEach((e) => watched().unobserve(e));
+  }, []);
+  useLayoutEffect(() => {
+    toMeasure.add(lines.get(line.current!.parentElement!)!);
+    // After all rows that were drawn together, and before they are seen.
+    queueMicrotask(measure);
   }, [fit, items.map((i) => i.id + i.title).join()]);
   return (
     <div className={`min-w-0 flex items-center gap-1 ${className}`}>
@@ -64,10 +86,18 @@ export function Linked({ items, onOpen, onUnlink, onMore, className = "" }: { it
   );
 }
 
+/** `by`, or the button that links where `by` takes no focus (a title) or has gone ("+3 more", once the rest fits). */
+const useHome = (by: HTMLElement) => {
+  const add = useRef(addButton(by)).current;
+  return () => (add && !(by.isConnected && by.matches("button")) ? add : by);
+};
+
 /** `top` stands in the bar with the x: at the least size the list fills the window, and nothing beside it is left to press. */
 function LinkPopup({ by, label, top, onClose, children }: { by: HTMLElement; label: string; top: ReactNode; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
-  const anchor = useRef<HTMLElement>(by.closest<HTMLElement>(".task") ?? by);
+  const task = useRef(by.closest<HTMLElement>(".task")).current;
+  const home = useHome(by);
+  const anchor = { get current() { return task ?? home(); } };
   const close = useRef(onClose);
   close.current = onClose;
   usePlacedPopup(true, anchor, panel, { minWidth: 300, minHeight: 200 }, []);
@@ -78,7 +108,7 @@ function LinkPopup({ by, label, top, onClose, children }: { by: HTMLElement; lab
     const outside = (e: MouseEvent) => { if (!panel.current!.contains(e.target as Node) && !by.contains(e.target as Node)) close.current(); };
     // A press in the text of the note stays in the page of the editor.
     const intoText = () => { if (document.activeElement?.tagName === "IFRAME") close.current(); };
-    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close.current(); by.focus(); } };
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close.current(); home().focus(); } };
     document.addEventListener("mousedown", outside);
     document.addEventListener("keydown", escape);
     window.addEventListener("blur", intoText);
@@ -97,14 +127,14 @@ function LinkPopup({ by, label, top, onClose, children }: { by: HTMLElement; lab
       if (e.target !== (e.shiftKey ? all[0] : all[all.length - 1])) return;
       if (e.shiftKey) e.preventDefault();
       onClose();
-      by.focus();
+      home().focus();
     }
   };
   return createPortal(
     <div ref={panel} role="dialog" aria-label={label} onKeyDown={onKeyDown} className={`${POPUP} flex flex-col overflow-hidden`} style={useSheet()}>
       <div className="shrink-0 p-1.5 flex items-center gap-1 border-b border-white/8">
         {top}
-        <IconButton icon={X} name="Close" small onClick={() => { onClose(); by.focus(); }} />
+        <IconButton icon={X} name="Close" small onClick={() => { onClose(); home().focus(); }} />
       </div>
       {children}
     </div>,
@@ -127,18 +157,35 @@ export type PickRow = {
 export function LinkPicker({ by, label, placeholder, groups, empty, onClose }: { by: HTMLElement; label: string; placeholder: string; groups: { name?: string; rows: PickRow[] }[]; empty: string; onClose: () => void }) {
   const [search, setSearch] = useState("");
   const { backgroundColor } = useSheet();
+  const box = useRef<HTMLDivElement>(null);
+  /** The last heading is held at the lower edge, and its rows are further down. */
+  const [held, setHeld] = useState(false);
+  const look = () => {
+    const first = box.current!.querySelector(".sticky")?.nextElementSibling;
+    setHeld(!!first && first.getBoundingClientRect().top >= box.current!.getBoundingClientRect().bottom);
+  };
+  useEffect(() => {
+    const watch = new ResizeObserver(look);
+    watch.observe(box.current!);
+    return () => watch.disconnect();
+  }, []);
+  useLayoutEffect(look, [search, groups.map((g) => g.rows.length).join()]);
   const wanted = search.trim().toLowerCase();
   const found = groups.map((g) => ({ ...g, rows: g.rows.filter((r) => `${r.text}\n${r.find ?? ""}`.toLowerCase().includes(wanted)) })).filter((g) => g.rows.length > 0);
   return (
     <LinkPopup by={by} label={label} onClose={onClose}
       top={<input data-row type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={placeholder} className={FIELD} />}>
-      <div className="min-h-0 max-h-72 overflow-y-auto px-1 pt-1 scroll-pb-9">
+      <div ref={box} onScroll={look} className={`min-h-0 max-h-72 overflow-y-auto px-1 pt-1 ${held ? "scroll-pb-9" : "fade-end"}`}>
         {found.length === 0 && <p className={EMPTY}>{groups.some((g) => g.rows.length) ? "No match." : empty}</p>}
         {found.flatMap(({ name, rows }, i) => [
           name && (
-            <h3 key={name} className={`-mx-1 ${i > 0 && i === found.length - 1 ? "sticky bottom-0 z-10 border-t border-white/8" : ""}`} style={{ backgroundColor }}>
+            <h3 key={name} className={`-mx-1 ${i > 0 && i === found.length - 1 ? `sticky bottom-0 z-10 border-t ${held ? "border-white/8" : "border-transparent"}` : ""}`} style={{ backgroundColor }}>
+              {held && i === found.length - 1 && <i className="absolute inset-x-0 bottom-full h-4 pointer-events-none" style={{ backgroundImage: `linear-gradient(transparent, ${backgroundColor})` }} />}
               {/* Goes to its first row, which can be far below. */}
-              <button onClick={(e) => e.currentTarget.parentElement!.nextElementSibling!.querySelector("input")!.focus()} className={`${HEADING} w-full h-[30px] px-3 text-left tabular-nums cursor-pointer ${RING} focus-visible:ring-inset`}>{name} ({rows.length})</button>
+              <button onClick={(e) => e.currentTarget.parentElement!.nextElementSibling!.querySelector("input")!.focus()} className={`${HEADING} w-full h-[30px] px-3 flex items-center justify-between text-left tabular-nums cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
+                {name} ({rows.length})
+                {held && i === found.length - 1 && <ChevronDown size={14} strokeWidth={1.75} className="text-white/60" aria-hidden="true" />}
+              </button>
             </h3>
           ),
           ...rows.map((r) => (
@@ -152,7 +199,8 @@ export function LinkPicker({ by, label, placeholder, groups, empty, onClose }: {
             </label>
           )),
         ])}
-        <div className="h-1" />
+        {/* No padding: a sticky heading would stand above it. */}
+        <div className="h-4" />
       </div>
     </LinkPopup>
   );
@@ -160,9 +208,10 @@ export function LinkPicker({ by, label, placeholder, groups, empty, onClose }: {
 
 /** Everything that is linked, for when the line has no room for it. */
 export function LinkedList({ by, label, items, onOpen, onUnlink, onClose }: { by: HTMLElement; label: string; items: LinkedItem[]; onClose: () => void } & Actions) {
+  const add = useRef(addButton(by)).current;
   return (
     <LinkPopup by={by} label={label} onClose={onClose} top={<h3 className={`${HEADING} flex-1 px-1.5 tabular-nums`}>{label} ({items.length})</h3>}>
-      <div className="min-h-0 max-h-72 overflow-y-auto p-1">
+      <div className="min-h-0 max-h-72 overflow-y-auto fade-end p-1 pb-4">
         {items.map((item) => (
           <div key={item.id} className="group/link relative">
             <button data-row onClick={(e) => { onOpen(item.id, e.detail === 0); onClose(); }} aria-label={spoken(item)} title={item.title} className={`${choice()} pr-8`}>
@@ -173,7 +222,7 @@ export function LinkedList({ by, label, items, onOpen, onUnlink, onClose }: { by
               onClick={(e) => {
                 const row = e.currentTarget.parentElement!, next = (row.nextElementSibling ?? row.previousElementSibling)?.querySelector<HTMLElement>("[data-row]");
                 onUnlink(item.id);
-                if (next) next.focus(); else { onClose(); by.focus(); }
+                if (next) next.focus(); else { onClose(); add?.focus(); }
               }}
               className="absolute right-1 top-[3px] opacity-0 group-hover/link:opacity-100 group-focus-within/link:opacity-100 [@media(hover:none)]:opacity-100" />
           </div>

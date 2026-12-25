@@ -14,7 +14,9 @@ vi.mock("./WidgetFrame", () => ({ default: ({ children }: { children: unknown })
 
 const scrolled: string[] = [];
 Element.prototype.scrollIntoView = function () { scrolled.push(this.getAttribute("data-task") ?? ""); };
-globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+/** What is told when something changes its size; nothing in jsdom does. */
+const resized = new Set<(e: []) => void>();
+globalThis.ResizeObserver = class { constructor(private f: (e: []) => void) {} observe() { resized.add(this.f); } unobserve() {} disconnect() { resized.delete(this.f); } } as unknown as typeof ResizeObserver;
 
 const s = () => useAppStore.getState();
 let host: HTMLDivElement;
@@ -102,6 +104,31 @@ describe("with more links than fit in one line", () => {
     await press("Unlink Pay rent");
     expect([names().includes("+1 more"), line.style.maxWidth]).toEqual([false, ""]);
   });
+
+  it("the open list goes on from + Link when +1 more goes away", async () => {
+    for (const t of ["t1", "t2", "t3"]) await s().linkNote("n1", t);
+    await show(NotesWidget);
+    await press("+1 more");
+    await press("Unlink Pay rent");
+    find("+ Link").getBoundingClientRect = () => ({ top: 100, bottom: 124, left: 200, width: 50 }) as DOMRect;
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(popup()!.style.left).toBe("200px");
+    await key("Escape");
+    expect([popup(), name(document.activeElement!)]).toEqual([null, "+ Link"]);
+  });
+
+  it("all lines are read before one is written to", async () => {
+    for (const n of ["n1", "n2"]) for (const t of ["t1", "t2", "t3"]) await s().linkNote(n, t);
+    await s().addNote("Third", "x");
+    for (const t of ["t1", "t2", "t3"]) await s().linkNote("n3", t);
+    let written = 0;
+    const read = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      written = Math.max(written, [...document.querySelectorAll<HTMLElement>("[data-task] div")].filter((e) => e.style.maxWidth).length);
+      return layout.offsetTop(this);
+    });
+    await show(ToDoWidget);
+    expect([read.mock.calls.length > 0, names().filter((n) => n === "+1 more").length, written]).toEqual([true, 2, 0]);
+  });
 });
 
 describe("the + Link list of a note", () => {
@@ -110,7 +137,7 @@ describe("the + Link list of a note", () => {
   it("holds open tasks, finished ones and tags, and says what a tag does", () => {
     expect(rows()).toEqual([
       "off Buy paint | Home", "off Write chapter | Thesis", `off Pay rent | ${s().tasks.find((t) => t.id === "t1")!.completionDate}`,
-      "off All tasks tagged Empty | No tasks yet", "off All tasks tagged Home | 2 tasks, 1 done, plus any added later", "off All tasks tagged Thesis | 1 task, plus any added later",
+      "off All tasks tagged Empty | No tasks yet", "off All tasks tagged Home | 2 tasks, 1 done, plus any added later", "off All tasks tagged Thesis | 1 task",
     ]);
     expect([...popup()!.querySelectorAll("input[type=checkbox]")].filter((e) => (e as HTMLInputElement).disabled)).toHaveLength(1);
   });
@@ -179,6 +206,20 @@ describe("a task in To-Do", () => {
     expect([popup(), s().highlightedNoteId]).toEqual([null, "n1"]);
   });
 
+  it("the keyboard stays with the task when that list closes", async () => {
+    await s().linkNote("n1", "t2");
+    await s().linkNote("n2", "t2");
+    await show(ToDoWidget);
+    const open = () => act(async () => { [...document.querySelectorAll<HTMLElement>(".task-title")].find((e) => e.textContent === "Buy paint")!.click(); });
+    await open();
+    await key("Escape");
+    expect([popup(), name(document.activeElement!)]).toEqual([null, "Link notes to Buy paint"]);
+    await open();
+    const unlink = () => act(async () => { popup()!.querySelector<HTMLElement>("[aria-label^=Unlink]")!.click(); });
+    await unlink(); await unlink();
+    expect([popup(), s().noteTaskLinks, name(document.activeElement!)]).toEqual([null, [], "Link notes to Buy paint"]);
+  });
+
   const marked = () => [...document.querySelectorAll("[data-marked]")].map((e) => e.getAttribute("data-task"));
   it("is shown and marked for a moment, whatever hid it", async () => {
     useAppStore.setState({ activeCategoryFilter: "Thesis", activeDateFilter: "2026-01-01" });
@@ -190,6 +231,30 @@ describe("a task in To-Do", () => {
     expect(s()).toMatchObject({ activeCategoryFilter: "", activeDateFilter: "", shownTask: null });
     act(() => { vi.advanceTimersByTime(2500); });
     expect(marked()).toEqual([]);
+  });
+
+  it("only the filter that hides it gives way", async () => {
+    useAppStore.setState({ activeCategoryFilter: "Thesis" });
+    await show(ToDoWidget);
+    const search = document.querySelector<HTMLInputElement>("input[placeholder='Search tasks…']")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "plants");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(document.querySelector("[data-task=t3]")).toBeNull();
+    await act(async () => s().openTask("t3"));
+    expect([marked(), search.value, s().activeCategoryFilter]).toEqual([["t3"], "", "Thesis"]);
+  });
+
+  it("is brought into view again when the window gets its size only then", async () => {
+    await show(ToDoWidget);
+    vi.useFakeTimers();
+    await act(async () => s().openTask("t3"));
+    act(() => resized.forEach((f) => f([])));
+    expect(scrolled).toEqual(["t3", "t3"]);
+    act(() => { vi.advanceTimersByTime(2500); });
+    act(() => resized.forEach((f) => f([])));
+    expect(scrolled).toHaveLength(2);
   });
 
   it("is shown too when To-Do was closed, and a filter it passes stays", async () => {

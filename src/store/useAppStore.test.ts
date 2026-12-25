@@ -120,6 +120,23 @@ describe("a note linked to tasks", () => {
     expect([linked(), stored()]).toEqual([["t1"], ["t1"]]);
   });
 
+  it("to the only task with a tag: that is a link to this task, and new ones stay out", async () => {
+    await s().addTask("Call the bank", ["General"]);
+    await s().linkNote("n1", "t4");
+    await s().addTask("Buy milk", ["General"]);
+    expect([linked(), stored()]).toEqual([["t4"], ["t4"]]);
+  });
+
+  it("goes with a deleted task, and is back when that fails", async () => {
+    await s().linkNoteToTagName("n1", "Work");
+    failWhen(/DELETE FROM Tasks/);
+    await s().deleteTaskById("t1");
+    failWhen(null);
+    expect(linked()).toEqual(["t1", "t2", "t3"]);
+    await s().deleteTaskById("t1");
+    expect([linked(), stored()]).toEqual([["t2", "t3"], ["t2", "t3"]]);
+  });
+
   it("to all tasks with a tag: a new one joins, and so does one that gets the tag later", async () => {
     await s().linkNoteToTagName("n1", "Work");
     await s().addTask("New", ["Home", "Work"]);

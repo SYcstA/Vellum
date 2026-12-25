@@ -99,7 +99,7 @@ function DatePicker({ value, onChange, placeholder = "Deadline", label = placeho
       {open && createPortal(
         <div
           ref={panelRef}
-          className={`${POPUP} !z-[9999] p-2 overflow-y-auto`}
+          className={`${POPUP} p-2 overflow-y-auto`}
           style={sheet}
           onMouseDown={(e) => e.stopPropagation()}
         >

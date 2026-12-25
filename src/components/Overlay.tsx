@@ -5,8 +5,8 @@ import { sheetStyle } from "../utils/glass";
 /** Style of what lies on top of a window. */
 export const useSheet = () => sheetStyle(useAppStore((s) => s.widgetThemeColor));
 
-/** Dropdown or date picker next to its button (see utils/popup.ts for its place). */
-export const POPUP = "glass-noise fixed z-[1000] rounded-xl";
+/** Dropdown or date picker next to its button (see utils/popup.ts for its place). It lies over the window buttons and over a Dialog. */
+export const POPUP = "glass-noise fixed z-[9999] rounded-xl";
 
 /** A question or a small form over everything. `children` scroll when there is no room; `actions` are buttons, the filled one last. */
 export function Dialog({ title, aside, onBackdrop, actions, children }: { title: string; aside?: ReactNode; onBackdrop?: () => void; actions: ReactNode; children: ReactNode }) {

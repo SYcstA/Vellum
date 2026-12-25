@@ -126,21 +126,27 @@ function ToDoWidget() {
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!shownTask) return;
-    const { setActiveCategoryFilter, clearShownTask } = useAppStore.getState();
+    const { clearShownTask } = useAppStore.getState();
     clearShownTask();
     const task = tasks.find((t) => t.id === shownTask.id);
     if (!task) return;
-    if (!matchesFilters(task)) { setActiveCategoryFilter(""); setActiveDateFilter(""); setTaskSearch(""); }
+    if (!inCategory(task)) useAppStore.getState().setActiveCategoryFilter("");
+    if (!onDate(task)) setActiveDateFilter("");
+    if (!isFound(task)) setTaskSearch("");
     if (task.completed) setCompletedExpanded(true);
     setMarked({ id: task.id, focus: shownTask.focus });
   }, [shownTask]);
   useEffect(() => {
     if (!marked) return;
-    const row = listRef.current!.querySelector(`[data-task="${marked.id}"]`);
-    row?.scrollIntoView({ block: "center" });
-    if (marked.focus) row?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+    const row = () => listRef.current!.querySelector(`[data-task="${marked.id}"]`);
+    const show = () => row()?.scrollIntoView({ block: "center" });
+    show();
+    if (marked.focus) row()?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+    // A window that opens for it gets its size only after this.
+    const watch = new ResizeObserver(show);
+    watch.observe(listRef.current!);
     const t = setTimeout(() => setMarked(null), 2000);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); watch.disconnect(); };
   }, [marked]);
 
   // A repeat hangs off its deadline, so clearing the date turns it off.
@@ -190,10 +196,10 @@ function ToDoWidget() {
   // A task matches the active filters when it satisfies BOTH the category filter
   // and the date filter (deadline OR completion falling on the picked date).
   const taskQuery = taskSearch.trim().toLowerCase();
-  const matchesFilters = (t: typeof tasks[0]) =>
-    (!activeCategoryFilter || t.tags.includes(activeCategoryFilter)) &&
-    (!activeDateFilter || t.deadlineDate === activeDateFilter || t.completionDate === activeDateFilter) &&
-    (!taskQuery || t.text.toLowerCase().includes(taskQuery) || t.tags.some((tg) => tg.toLowerCase().includes(taskQuery)));
+  const inCategory = (t: typeof tasks[0]) => !activeCategoryFilter || t.tags.includes(activeCategoryFilter);
+  const onDate = (t: typeof tasks[0]) => !activeDateFilter || t.deadlineDate === activeDateFilter || t.completionDate === activeDateFilter;
+  const isFound = (t: typeof tasks[0]) => !taskQuery || t.text.toLowerCase().includes(taskQuery) || t.tags.some((tg) => tg.toLowerCase().includes(taskQuery));
+  const matchesFilters = (t: typeof tasks[0]) => inCategory(t) && onDate(t) && isFound(t);
   const filteredPending = tasks.filter((t) => !t.completed && matchesFilters(t));
   const filteredCompleted = tasks.filter((t) => t.completed && matchesFilters(t));
 

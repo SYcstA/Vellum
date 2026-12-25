@@ -159,7 +159,7 @@ function CategoryCombobox() {
             </div>
 
             {/* Options list */}
-            <div className="min-h-0 max-h-48 overflow-y-auto p-1">
+            <div className="min-h-0 max-h-48 overflow-y-auto fade-end p-1 pb-4">
               {/* "All Categories" option */}
               <button
                 onClick={() => handleSelect("")}
