@@ -19,7 +19,7 @@ function LogWidget() {
 
   const isLight = widgetThemeColor === "light";
   const textSecondary = isLight ? "text-gray-500" : "text-white/50";
-  const textTertiary = isLight ? "text-gray-400" : "text-white/30";
+  const textTertiary = isLight ? "text-gray-600" : "text-white/30";
   const hoverBg = isLight ? "hover:bg-black/5" : "hover:bg-white/10";
 
   const [advanced, setAdvanced] = useState(false);
