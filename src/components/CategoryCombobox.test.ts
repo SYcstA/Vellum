@@ -81,12 +81,41 @@ it("says that a new name could not be saved, and keeps the old one", async () =>
 });
 
 it.each([
-  ["Work", 'Delete the tag "Work"? 1 task has no other tag and is deleted too. 2 tasks have other tags and only lose this one. This cannot be undone.', ["b", "c", "d"]],
-  ["Garden", 'Delete the tag "Garden"? 1 task has other tags and only loses this one. This cannot be undone.', ["a", "b", "c", "d"]],
-  ["Empty", 'Delete the tag "Empty"? No task has it. This cannot be undone.', ["a", "b", "c", "d"]],
+  ["Work", 'Delete the tag "Work"? 1 task has no other tag and is deleted too. 2 tasks have other tags and only lose this one.', ["b", "c", "d"]],
+  ["Garden", 'Delete the tag "Garden"? 1 task has other tags and only loses this one.', ["a", "b", "c", "d"]],
+  ["Empty", 'Delete the tag "Empty"? No task has it.', ["a", "b", "c", "d"]],
 ])("before deleting %s it tells what happens to the tasks", async (tag, text, left) => {
   await press(`Delete ${tag}`);
   expect(question()).toBe(text);
   await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Delete")!.click());
   expect(all("SELECT Title FROM Tasks ORDER BY ID").map((t) => t.Title)).toEqual(left);
+});
+
+const search = () => document.querySelector<HTMLInputElement>("[title='Search or create category']")!;
+const searchFor = (value: string) => act(() => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search(), value);
+  search().dispatchEvent(new Event("input", { bubbles: true }));
+});
+const enter = () => act(async () => { search().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+
+it("says that a new tag could not be saved, and keeps what was typed", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  searchFor("Trips");
+  failWhen(/INSERT INTO Categories/);
+  await enter();
+  failWhen(null);
+  expect([error(), search().value, s().tags.includes("Trips"), s().activeCategoryFilter]).toEqual(["Could not save.", "Trips", false, ""]);
+  searchFor("Trip");
+  expect(error()).toBeUndefined();
+  await enter();
+  expect([names().includes("Trip"), s().activeCategoryFilter]).toEqual([true, "Trip"]);
+});
+
+it("a tag that could not be deleted closes the question, so the message in To-Do can be seen", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await press("Delete Garden");
+  failWhen(/DELETE FROM Categories/);
+  await act(async () => [...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent === "Delete")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  failWhen(null);
+  expect([document.querySelector("[role=dialog]"), s().saveFailed.todo, names().includes("Garden")]).toEqual([null, "Could not save.", true]);
 });

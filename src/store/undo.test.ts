@@ -162,3 +162,37 @@ it("a next one that comes back beside a newer next one does not repeat too", asy
   const open = s().tasks.filter((t) => t.text === "Report" && !t.completed).map((t) => [t.id, t.repeat ?? null, t.repeatFrom ?? null]).sort();
   expect(open).toEqual([["t4", null, null], ["t5", "weekly", "t2"]]);
 });
+
+it("a deleted tag comes back on every task that had it, with the tasks that went with it", async () => {
+  await s().addTask("Both", ["Work", "Office"]); // Work is its main tag
+  await s().toggleTask(2, false); // a next one that follows t2, both with Office and Work
+  await start();
+  const before = await now();
+  await s().deleteCategoryAction("Work");
+  expect(s().tasks.map((t) => t.text).sort()).toEqual(["Both", "Report", "Report"]); // First and Last had no other tag
+  expect(all("SELECT ID FROM Tasks")).toHaveLength(3);
+  await s().undoDelete("todo");
+  expect(await now()).toEqual(before);
+  await start();
+  expect(await now()).toEqual(before);
+  expect(all("SELECT Detail FROM Logs ORDER BY ID").map((l) => l.Detail)).toContain('Restored tag: "Work"');
+});
+
+it("a deleted tag comes back beside a task that was deleted before or after it", async () => {
+  const before = await now();
+  for (const go of [[() => s().deleteTaskById("t2"), () => s().deleteCategoryAction("Work")], [() => s().deleteCategoryAction("Work"), () => s().deleteTaskById("t2")]]) {
+    for (const remove of go) await remove();
+    await s().undoDelete("todo");
+    expect(await now()).toEqual(before);
+  }
+});
+
+it("a tag that cannot be deleted leaves everything as it was, and no Undo", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const before = await now();
+  failWhen(/DELETE FROM Categories/);
+  await expect(s().deleteCategoryAction("Work")).rejects.toThrow();
+  failWhen(null);
+  expect(await now()).toEqual(before);
+  expect(s().deleted).toEqual({});
+});

@@ -78,7 +78,7 @@ export type Note = {
 export type SavesIn = "todo" | "notes";
 
 /** A row that can still come back: its place in the list, what puts it back in the database, and its links. */
-type Deleted = { id: string; at: number; back: Statement[]; links: { noteId: string; taskId: string }[] };
+type Deleted = { id: string; at: number; back: Statement[]; links: { noteId: string; taskId: string }[]; /** Not a row but this tag, put back on its tasks. */ tag?: string };
 
 export type TaskDraft = { title: string; tag: string; deadline: string; repeat: RepeatKind | ""; reminder: string };
 
@@ -203,6 +203,8 @@ export interface AppState {
 
   /** What To-Do or Notes has to say about its last change, if that was not saved. WidgetFrame shows it. */
   saveFailed: Partial<Record<SavesIn, string>>;
+  /** Why the last automatic copy could not be saved, until one is. */
+  copyFailed?: string;
   /** What was deleted in the last seconds, for Undo. WidgetFrame shows it. */
   deleted: Partial<Record<SavesIn, Deleted[]>>;
 
@@ -924,13 +926,14 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           const isLink = (a: { noteId: string; taskId: string }) => (b: typeof a) => a.noteId === b.noteId && a.taskId === b.taskId;
           const inPlace = <T extends { id: string }>(list: T[], found: T[]) => rows.reduceRight((l, r) => insertAt(l, r.at, found.find((x) => x.id === r.id)), list);
           set((s) => ({
-            ...(where === "todo" ? { tasks: inPlace(s.tasks, tasks) } : { notes: inPlace(s.notes, notes) }),
+            ...(where === "todo" ? { tasks: inPlace(rows.some((r) => r.tag !== undefined) ? s.tasks.map((t) => ({ ...t, tags: tasks.find((x) => x.id === t.id)?.tags ?? t.tags })) : s.tasks, tasks) } : { notes: inPlace(s.notes, notes) }),
             noteTaskLinks: [...s.noteTaskLinks, ...links.filter((l) => stored.some(isLink(l)) && !s.noteTaskLinks.some(isLink(l)))],
             tags,
           }));
           told(set, where, true);
           for (const r of rows) {
-            if (where === "todo") await logAction("TASK_RESTORED", `Restored task: "${tasks.find((t) => t.id === r.id)?.text}"`);
+            if (r.tag !== undefined) await logAction("CATEGORY_RESTORED", `Restored tag: "${r.tag}"`);
+            else if (where === "todo") await logAction("TASK_RESTORED", `Restored task: "${tasks.find((t) => t.id === r.id)?.text}"`);
             else await logAction("NOTE_RESTORED", `Restored note: "${notes.find((n) => n.id === r.id)?.title}"`);
           }
           await reviveNotes(set, get);
@@ -1052,8 +1055,16 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       deleteCategoryAction: async (name) => {
         // Confirmation is owned by the UI (custom ConfirmModal) — no native
         // OS dialog here. This action assumes the caller already confirmed.
+        const before = get();
+        let list = before.tasks;
+        // As if they were deleted one after another, so each has its place when they come back.
+        const gone = list.filter((t) => t.tags.length === 1 && t.tags[0] === name).map((t) => {
+          const at = list.indexOf(t);
+          list = list.filter((x) => x !== t);
+          return { id: t.id, at, links: linksOf(before, "taskId", t.id) };
+        });
         try {
-          await mutate(set, get, {
+          const back = await mutate(set, get, {
             // Snapshot → optimistic: drop the tag from every task. Tasks left
             // with NO tag are deleted (their note links too); multi-tag tasks
             // survive with the tag stripped. Clear any filter on it.
@@ -1069,39 +1080,21 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
               };
             },
             rollbackKeys: ["tags", "tasks", "noteTaskLinks", "activeCategoryFilter"],
-            write: async (db): Promise<number | null> => {
-              const rows = await db.select<{ ID: number }[]>(
-                "SELECT ID FROM Categories WHERE Name = ?1",
-                [name]
-              );
-              const catId = rows.length > 0 ? rows[0].ID : null;
-              if (catId != null) {
-                // Repoint primary (Category_ID) off this tag for any multi-tag task
-                // BEFORE delete, so FK CASCADE only removes truly tag-less tasks.
-                await db.execute(
-                  `UPDATE Tasks SET Category_ID = (
-                     SELECT TT.Tag_ID FROM Task_Tags TT
-                      WHERE TT.Task_ID = Tasks.ID AND TT.Tag_ID != ?1
-                      ORDER BY TT.Tag_ID LIMIT 1)
-                   WHERE Category_ID = ?1
-                     AND EXISTS (SELECT 1 FROM Task_Tags TT2 WHERE TT2.Task_ID = Tasks.ID AND TT2.Tag_ID != ?1)`,
-                  [catId]
-                );
-                await deleteCategory(catId);
-              }
-              return catId;
-            },
-            log: (catId) => ({
+            write: () => deleteCategory(name),
+            log: ({ id }) => ({
               actionType: "CATEGORY_DELETED",
               detail: `Deleted tag: "${name}" (tag-less tasks removed)`,
               entityType: "category" as const,
-              entityId: catId ?? undefined,
+              entityId: id ?? undefined,
             }),
           });
           told(set, "todo", true);
+          if (back.id !== null) offerUndo(set, "todo", [
+            ...gone.map((g) => ({ ...g, back: back.tasks.get(numericId(g.id)) ?? [] })),
+            { id: "", at: 0, links: [], back: back.tag, tag: name },
+          ]);
         } catch (err) {
-          // mutate() already restored the snapshot. Re-throw so the calling
-          // UI (ConfirmModal) can keep itself open and signal failure.
+          // mutate() already restored the snapshot.
           console.error("deleteCategoryAction failed, rolled back:", err);
           told(set, "todo", false);
           throw err;

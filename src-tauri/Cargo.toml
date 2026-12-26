@@ -31,7 +31,7 @@ serde_json = "1"
 tauri-plugin-notification = "2"
 # Free albums: checksums, and Windows' own HTTP client (both were already compiled in).
 sha2 = "0.10"
-# The others: whether a window is being dragged, and Floating mode in Alt+Tab.
-windows-sys = { version = "0.60", features = ["Win32_Networking_WinHttp", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# The others: whether a window is being dragged, Floating mode in Alt+Tab, and the window icons.
+windows-sys = { version = "0.60", features = ["Win32_Networking_WinHttp", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # Whether Windows shows notifications of Vellum; the same one as in the notification plugin.
 windows = { version = "0.62", features = ["UI_Notifications"] }

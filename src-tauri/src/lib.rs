@@ -14,6 +14,8 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 mod albums;
 mod database;
+#[cfg(windows)]
+mod icon;
 mod music;
 #[cfg(windows)]
 mod switcher;
@@ -114,9 +116,15 @@ pub fn run() {
             // Not created by the config, because only a builder takes a window.open handler.
             let config = app.config().app.windows[0].clone();
             let handle = app.handle().clone();
-            WebviewWindowBuilder::from_config(app, &config)?
+            let main = WebviewWindowBuilder::from_config(app, &config)?
                 .on_new_window(move |url, features| open_widget(&handle, &url, features))
                 .build()?;
+            #[cfg(windows)]
+            if let Ok(hwnd) = main.hwnd() {
+                icon::fit(hwnd.0);
+            }
+            #[cfg(not(windows))]
+            let _ = main;
 
             let window_visible = app
                 .get_webview_window("main")
@@ -231,6 +239,10 @@ pub fn run() {
             }
         })
         .on_window_event(|window, event| {
+            #[cfg(windows)]
+            if let (WindowEvent::ScaleFactorChanged { .. }, Ok(hwnd)) = (event, window.hwnd()) {
+                icon::fit(hwnd.0);
+            }
             if let Some(name) = window.label().strip_prefix("w-") {
                 widget_event(window, name, event);
                 return;
@@ -366,6 +378,7 @@ fn open_widget(
             #[cfg(windows)]
             if let Ok(hwnd) = window.hwnd() {
                 switcher::enlist(hwnd.0, name == "dock");
+                icon::fit(hwnd.0);
             }
             if ghost_on(app) {
                 let _ = window.set_ignore_cursor_events(true);

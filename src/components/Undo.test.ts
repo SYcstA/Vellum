@@ -52,3 +52,13 @@ it("counts what comes back together", async () => {
   await act(() => s().deleteTaskById("t2"));
   expect(message()).toBe("2 tasks deleted");
 });
+
+it("says that a tag was deleted, and how many tasks went with it", async () => {
+  await show(ToDoWidget);
+  await act(() => s().addTask("Both", ["Work", "Home"]));
+  await act(() => s().deleteCategoryAction("Home"));
+  expect(message()).toBe("Tag deleted");
+  await press("Undo");
+  await act(() => s().deleteCategoryAction("Work"));
+  expect(message()).toBe("Tag and 2 tasks deleted");
+});

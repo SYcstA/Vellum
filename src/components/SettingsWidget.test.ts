@@ -7,6 +7,9 @@ import { useAppStore } from "../store/useAppStore";
 import SettingsWidget from "./SettingsWidget";
 
 const calls = vi.hoisted(() => [] as string[]);
+const blocked = vi.hoisted(() => ({ on: false }));
+const sent = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-notification", () => ({ isPermissionGranted: async () => true, requestPermission: async () => "granted", sendNotification: sent }));
 vi.mock("@tauri-apps/plugin-sql", async () => (await import("../store/testSqlite")).pluginSql);
 const autostart = vi.hoisted(() => ({ on: false, refused: false, ignored: false }));
 vi.mock("@tauri-apps/plugin-autostart", () => {
@@ -15,9 +18,9 @@ vi.mock("@tauri-apps/plugin-autostart", () => {
 });
 vi.mock("@tauri-apps/api/core", async () => {
   const { tauriCore } = await import("../store/testSqlite");
-  return { ...tauriCore, invoke: async (cmd: string, args: unknown) => { calls.push(cmd); return tauriCore.invoke(cmd, args); } };
+  return { ...tauriCore, invoke: async (cmd: string, args: unknown) => { calls.push(cmd); if (cmd === "notifications_off") return blocked.on; return tauriCore.invoke(cmd, args); } };
 });
-const io = vi.hoisted(() => ({ pickBackup: vi.fn(), importBackup: vi.fn(), resetEverything: vi.fn(), lastDailyCopy: vi.fn(), showBackups: vi.fn() }));
+const io = vi.hoisted(() => ({ pickBackup: vi.fn(), importBackup: vi.fn(), resetEverything: vi.fn(), lastDailyCopy: vi.fn(), dailyCopy: vi.fn(async () => {}), showBackups: vi.fn() }));
 vi.mock("../store/backupIO", async (original) => {
   const real = await original<typeof import("../store/backupIO")>();
   io.resetEverything.mockImplementation(real.resetEverything);
@@ -199,5 +202,52 @@ describe("updates", () => {
     expect(host.querySelector("[role=alert]")).toBeNull();
     expect(host.querySelector("[role=status]")?.textContent).toBe("You have the latest version.");
     vi.mocked(console.error).mockRestore();
+  });
+});
+
+describe("notifications that Windows does not show", () => {
+  const BLOCKED = "Windows shows no notifications from Vellum. Turn them on in Windows Settings → System → Notifications.";
+  let host: HTMLDivElement, root: Root;
+  const alert = () => host.querySelector("[role=alert]")?.textContent;
+  const open = async (state: object) => {
+    useAppStore.setState({ remindersEnabled: false, copyFailed: undefined, ...state });
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    await act(async () => root.render(createElement(SettingsWidget)));
+  };
+  beforeEach(() => { blocked.on = true; sent.mockClear(); });
+  afterEach(() => { blocked.on = false; act(() => root.unmount()); host.remove(); });
+
+  it("the test is not sent, and says why", async () => {
+    await open({ remindersEnabled: true });
+    await press("Send test");
+    expect(alert()).toBe(BLOCKED);
+    expect(sent).not.toHaveBeenCalled();
+    blocked.on = false;
+    await press("Send test");
+    expect(alert()).toBeUndefined();
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it("the daily summary is not switched on, and says why", async () => {
+    await open({});
+    await press("Daily summary");
+    expect([alert(), useAppStore.getState().remindersEnabled]).toEqual([BLOCKED, false]);
+  });
+
+  it("a summary that is on already says it too, until they are turned on in Windows", async () => {
+    await open({ remindersEnabled: true });
+    expect(alert()).toBe(BLOCKED);
+    blocked.on = false;
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(alert()).toBeUndefined();
+  });
+
+  it("a daily copy that failed can be tried again", async () => {
+    blocked.on = false;
+    await open({ copyFailed: "disk full" });
+    expect(alert()).toBe("Today's copy could not be saved: disk full");
+    await press("Try again");
+    expect(io.dailyCopy).toHaveBeenCalledTimes(1);
   });
 });

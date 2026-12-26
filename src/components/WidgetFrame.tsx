@@ -3,6 +3,7 @@ import { Rnd } from "react-rnd";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Pin, X } from "lucide-react";
 import { useAppStore, zoomedPlaces, type SavesIn } from "../store/useAppStore";
+import { dailyCopy } from "../store/backupIO";
 import { glassStyle, pillStyle } from "../utils/glass";
 import { useSoundStore } from "../store/useSoundStore";
 import { BOTTOM, tidyLayout, unfold, type PlaceName, type Rect, type WidgetName } from "../utils/layout";
@@ -58,6 +59,15 @@ type Props = {
   children: ReactNode | ((up: boolean) => ReactNode);
 };
 
+/** What Undo brings back, in words. */
+function whatWent(name: SavesIn, deleted: { tag?: string }[] = []): string {
+  const tags = deleted.filter((d) => d.tag !== undefined).length, rows = deleted.length - tags;
+  const word = name === "todo" ? "task" : "note";
+  const counted = rows === 0 ? "" : rows === 1 ? (tags ? `1 ${word}` : word) : `${rows} ${word}s`;
+  const parts = [tags === 0 ? "" : tags === 1 ? "tag" : `${tags} tags`, counted].filter(Boolean).join(" and ");
+  return parts && `${parts[0].toUpperCase()}${parts.slice(1)} deleted`;
+}
+
 function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeight, fallback, headerExtra, style, children }: Props) {
   const stored = useAppStore((s) => zoomedPlaces(s, "dashboard")?.[place] ?? s.widgetPositions[place]);
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
@@ -69,7 +79,8 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
   const pos = useInView(own, minWidth, minHeight);
   const floating = isFloating();
   const saveFailed = useAppStore((s) => (name === "todo" || name === "notes" ? s.saveFailed[name] : undefined));
-  const deleted = useAppStore((s) => (name === "todo" || name === "notes" ? s.deleted[name]?.length ?? 0 : 0));
+  const deleted = useAppStore((s) => (name === "todo" || name === "notes" ? whatWent(name, s.deleted[name]) : ""));
+  const copyFailed = useAppStore((s) => name === "todo" && s.copyFailed !== undefined);
   const undoDelete = useAppStore((s) => s.undoDelete);
   const failed = useAppStore((s) => s.loadFailed && !s.loaded) && WITH_DATA.includes(name);
   const listOpen = useSoundStore((s) => bar && s.listOpen);
@@ -93,8 +104,9 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
         </div>
       </div>}
       {saveFailed && <Message wrong className="px-4 border-b border-white/8">{saveFailed}</Message>}
-      {deleted > 0 && <Message action={["Undo", () => void undoDelete(name as SavesIn)]} className="px-4 border-b border-white/8">
-        {name === "todo" ? (deleted > 1 ? `${deleted} tasks deleted` : "Task deleted") : (deleted > 1 ? `${deleted} notes deleted` : "Note deleted")}
+      {copyFailed && <Message wrong action={["Try again", () => void dailyCopy().catch(() => {})]} className="px-4 border-b border-white/8">Today's backup copy could not be saved.</Message>}
+      {deleted && <Message action={["Undo", () => void undoDelete(name as SavesIn)]} className="px-4 border-b border-white/8">
+        {deleted}
       </Message>}
       {failed ? <DataFailed /> : typeof children === "function" ? children(floating ? listUp : box.up) : children}
     </div>

@@ -613,14 +613,36 @@ export async function renameCategory(
 }
 
 /**
- * Delete a category by ID. Associated tasks (and, transitively, their
- * Note_Task_Tags links) are removed by SQLite via ON DELETE CASCADE — sqlx
- * enables PRAGMA foreign_keys per connection by default, so the cascade is live.
+ * Delete a tag, with the tasks that have no other (and, through ON DELETE CASCADE,
+ * their links). Returns what puts the tag back on its tasks, and each of those tasks.
  * Logging is owned by the mutate() wrapper in the store (emitted exactly once).
  */
-export async function deleteCategory(categoryId: number): Promise<void> {
+export async function deleteCategory(name: string): Promise<{ id: number | null; tag: Statement[]; tasks: Map<number, Statement[]> }> {
   const d = await getDb();
-  await d.execute("DELETE FROM Categories WHERE ID = ?1", [categoryId]);
+  const [row] = await d.select<{ ID: number }[]>("SELECT ID FROM Categories WHERE Name = ?1", [name]);
+  if (!row) return { id: null, tag: [], tasks: new Map() };
+  const has = await d.select<{ ID: number; Main: number; Others: number }[]>(
+    `SELECT ID, Category_ID = ?1 AS Main, EXISTS (SELECT 1 FROM Task_Tags WHERE Task_ID = Tasks.ID AND Tag_ID != ?1) AS Others
+     FROM Tasks WHERE Category_ID = ?1 OR ID IN (SELECT Task_ID FROM Task_Tags WHERE Tag_ID = ?1) ORDER BY ID`, [row.ID]);
+  const tasks = new Map<number, Statement[]>();
+  for (const t of has) if (!t.Others) tasks.set(t.ID, await taskBack(d, t.ID));
+  await allOrNothing([
+    // A task with another tag gets that as its main one first, or it would be deleted too.
+    [`UPDATE Tasks SET Category_ID = (SELECT Tag_ID FROM Task_Tags WHERE Task_ID = Tasks.ID AND Tag_ID != ?1 ORDER BY Tag_ID LIMIT 1)
+      WHERE Category_ID = ?1 AND EXISTS (SELECT 1 FROM Task_Tags WHERE Task_ID = Tasks.ID AND Tag_ID != ?1)`, [row.ID]],
+    ["DELETE FROM Categories WHERE ID = ?1", [row.ID]],
+  ]);
+  return {
+    id: row.ID,
+    tag: [
+      tagBack(row.ID, name),
+      ...has.filter((t) => t.Others).flatMap((t): Statement[] => [
+        [`INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) SELECT ID, ${tagId("?2", "?3")} FROM Tasks WHERE ID = ?1`, [t.ID, row.ID, name]],
+        ...(t.Main ? [[`UPDATE Tasks SET Category_ID = ${tagId("?2", "?3")} WHERE ID = ?1`, [t.ID, row.ID, name]] as Statement] : []),
+      ]),
+    ],
+    tasks,
+  };
 }
 
 /** Create a new category. Returns the generated ID. */
@@ -649,17 +671,17 @@ function insertRow(table: string, row: Row, sql: Record<string, (value: string) 
 /** Its tag may have been renamed since, or be another row with that name. */
 const tagId = (id: string, name: string) => `(SELECT ID FROM Categories WHERE ID = ${id} OR Name = ${name} ORDER BY ID = ${id} DESC LIMIT 1)`;
 
-/** Delete a task by ID. Returns what puts it back, for undoDelete. */
-export async function deleteTask(taskId: number): Promise<Statement[]> {
-  const d = await getDb();
+const tagBack = (id: number, name: string): Statement =>
+  ["INSERT INTO Categories (ID, Name) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM Categories WHERE ID = ?1 OR Name = ?2)", [id, name]];
+
+/** What puts this task back once it is deleted. */
+async function taskBack(d: Database, taskId: number): Promise<Statement[]> {
   const [row] = await d.select<Row[]>("SELECT * FROM Tasks WHERE ID = ?1", [taskId]);
   const tags = await d.select<{ ID: number; Name: string }[]>("SELECT ID, Name FROM Categories WHERE ID IN (SELECT Tag_ID FROM Task_Tags WHERE Task_ID = ?1)", [taskId]);
   const followers = await d.select<{ ID: number }[]>("SELECT ID FROM Tasks WHERE Repeat_From = ?1", [taskId]);
-  await d.execute("DELETE FROM Tasks WHERE ID = ?1", [taskId]);
-  // Log happens in the store since we already have the task data
   if (!row) return [];
   return [
-    ...tags.map((t): Statement => ["INSERT INTO Categories (ID, Name) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM Categories WHERE ID = ?1 OR Name = ?2)", [t.ID, t.Name]]),
+    ...tags.map((t) => tagBack(t.ID, t.Name)),
     insertRow("Tasks", row, {
       Category_ID: (id) => tagId(id, `?${Object.keys(row).length + 1}`),
       Repeat_From: (id) => `(SELECT ID FROM Tasks WHERE ID = ${id} AND NOT ${followed(row)})`,
@@ -669,6 +691,14 @@ export async function deleteTask(taskId: number): Promise<Statement[]> {
     ...tags.map((t): Statement => [`INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ${tagId("?2", "?3")})`, [taskId, t.ID, t.Name]]),
     ...followers.map((f): Statement => ["UPDATE Tasks SET Repeat_From = ?1 WHERE ID = ?2", [taskId, f.ID]]),
   ];
+}
+
+/** Delete a task by ID. Returns what puts it back, for undoDelete. The store writes the log: it has the task. */
+export async function deleteTask(taskId: number): Promise<Statement[]> {
+  const d = await getDb();
+  const back = await taskBack(d, taskId);
+  await d.execute("DELETE FROM Tasks WHERE ID = ?1", [taskId]);
+  return back;
 }
 
 /** Delete a note by ID. Returns what puts it back, for undoDelete, with `latest`: the last text may not be stored yet. */

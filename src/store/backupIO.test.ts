@@ -202,3 +202,12 @@ it("an import takes away what To-Do could not save before it", async () => {
   await importBackup(parseBackup(serializeBackup(empty)));
   expect(s().saveFailed).toEqual({});
 });
+
+it("a daily copy that fails is told until one succeeds", async () => {
+  disk.full = true;
+  await expect(dailyCopy()).rejects.toBe("disk full");
+  expect(s().copyFailed).toBe("disk full");
+  disk.full = false;
+  await dailyCopy();
+  expect(s().copyFailed).toBeUndefined();
+});

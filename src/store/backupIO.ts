@@ -59,13 +59,20 @@ async function saveCopy(kind: CopyKind): Promise<string> {
   return inCopies(name);
 }
 
-/** The copy of today, unless there is one. Never of an empty database: a week of those would push out the full ones. */
-export async function dailyCopy(): Promise<void> {
+/** The copy of today, unless there is one. Never of an empty database: a week of those would push out the full ones.
+ *  The main window makes it, also when Settings in its own window asks again. */
+export const dailyCopy = fromMain("dailyCopy", () => async (): Promise<void> => {
   const { tasks, notes } = useAppStore.getState();
   if (tasks.length === 0 && notes.length === 0) return;
   const last = lastCopy(await copyNames().catch(() => []), "daily");
-  if (last?.day !== localDateStr()) await saveCopy("daily");
-}
+  try {
+    if (last?.day !== localDateStr()) await saveCopy("daily");
+    useAppStore.setState({ copyFailed: undefined });
+  } catch (err) {
+    useAppStore.setState({ copyFailed: String(err) });
+    throw err;
+  }
+});
 
 /* A Settings window of its own may not look into the folder: the main window does. */
 /** When the last daily copy was made, or null. */

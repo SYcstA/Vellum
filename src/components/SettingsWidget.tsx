@@ -4,14 +4,14 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
-import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
+import { notificationsOff, TURNED_OFF } from "../utils/notify";
 import { sendReminder } from "../utils/reminderToast";
 import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
 import { X, Trash2 } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 import { parseTimePart } from "../utils/timePart";
-import { exportBackup, importBackup, lastDailyCopy, pickBackup, resetEverything, showBackups } from "../store/backupIO";
+import { dailyCopy, exportBackup, importBackup, lastDailyCopy, pickBackup, resetEverything, showBackups } from "../store/backupIO";
 import type { BackupV1 } from "../store/backup";
 import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
 import { tidyFloating } from "../utils/floatWindows";
@@ -203,7 +203,8 @@ function SettingsWidget() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [lastCopy, setLastCopy] = useState<string | null>(null);
-  useEffect(() => { void lastDailyCopy().then(setLastCopy); }, []);
+  const copyFailed = useAppStore((s) => s.copyFailed);
+  useEffect(() => { void lastDailyCopy().then(setLastCopy); }, [copyFailed]);
   /** The question before a factory reset, and the second one if there can be no copy. */
   const [resetAsk, setResetAsk] = useState<"first" | "no copy" | null>(null);
   const [resetError, setResetError] = useState("");
@@ -252,10 +253,24 @@ function SettingsWidget() {
   const lastCheck = (() => { try { return localStorage.getItem("vellum_reminder_status"); } catch { return null; } })();
 
   // Separates "Windows is not showing Vellum's toasts" from "no task qualified today".
+  /** Says so if Windows shows no notifications of Vellum: what is sent would just not appear. */
+  const blocked = async () => {
+    const off = await notificationsOff();
+    setReminderError(off ? TURNED_OFF : "");
+    if (off) setReminderInfo("");
+    return off;
+  };
+  // They may be turned off long after the summary was switched on. Coming back from Windows Settings gives a focus.
+  useEffect(() => {
+    if (!remindersEnabled) return;
+    const look = () => void notificationsOff().then((off) => setReminderError((now) => (off ? TURNED_OFF : now === TURNED_OFF ? "" : now)));
+    look();
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [remindersEnabled]);
   const handleTestNotification = async () => {
     try {
-      const ok = (await isPermissionGranted()) || (await requestPermission()) === "granted";
-      if (!ok) { setReminderError("Notifications are blocked for Vellum."); return; }
+      if (await blocked()) return;
       sendReminder({ title: "Vellum", body: "Test: your deadline reminders will look like this." });
       setReminderError("");
       setReminderInfo("Test sent. If nothing appeared: Windows Settings → System → Notifications → turn on Vellum, and switch Do Not Disturb / Focus off, or add Vellum there under Set priority notifications.");
@@ -277,8 +292,7 @@ function SettingsWidget() {
   const handleToggleReminders = async () => {
     if (remindersEnabled) { setRemindersEnabled(false); return; }
     try {
-      const ok = (await isPermissionGranted()) || (await requestPermission()) === "granted";
-      if (!ok) { setReminderError("Notifications are blocked. Allow them for Vellum in Windows Settings."); return; }
+      if (await blocked()) return;
       setReminderError("");
       setRemindersEnabled(true);
     } catch (err) {
@@ -443,6 +457,7 @@ function SettingsWidget() {
                   <span className={`${NOTE} tabular-nums`}>Last automatic copy: {lastCopy ?? "none yet"}</span>
                   <button onClick={() => showBackups().catch((err) => setBackupMsg({ ok: false, text: `The folder could not be opened: ${String(err)}` }))} className={`${QUIET} ${SMALL}`}>Open folder</button>
                 </div>
+                {copyFailed !== undefined && <Message wrong action={["Try again", () => void dailyCopy().catch(() => {})]}>{`Today's copy could not be saved: ${copyFailed}`}</Message>}
                 <p className={NOTE}>Vellum saves a copy of all data once a day and keeps the last 7.</p>
               </Group>
               {/* It opens a window: a pressed button for screen readers, not a setting. */}

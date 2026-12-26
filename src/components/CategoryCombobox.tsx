@@ -16,7 +16,6 @@ function deleteQuestion(tag: string | null, tasks: Task[]): string {
     tagged.length === 0 && "No task has it.",
     gone > 0 && (gone === 1 ? "1 task has no other tag and is deleted too." : `${gone} tasks have no other tag and are deleted too.`),
     kept > 0 && (kept === 1 ? "1 task has other tags and only loses this one." : `${kept} tasks have other tags and only lose this one.`),
-    "This cannot be undone.",
   ].filter(Boolean).join(" ");
 }
 
@@ -71,9 +70,16 @@ function CategoryCombobox() {
     setSearch("");
   };
 
+  const [createError, setCreateError] = useState("");
   const handleCreateNew = async () => {
     if (!search.trim()) return;
-    await addCategoryAction(search.trim());
+    try {
+      await addCategoryAction(search.trim());
+    } catch (err) {
+      console.error("addCategoryAction failed:", err);
+      setCreateError("Could not save.");
+      return;
+    }
     setActiveCategoryFilter(search.trim());
     setSearch("");
     setIsOpen(false);
@@ -115,12 +121,8 @@ function CategoryCombobox() {
     const target = confirmDelete;
     try {
       await deleteCategoryAction(target);
-      setConfirmDelete(null);
-    } catch (err) {
-      // Keep the modal open on failure so the user has a UI signal that
-      // something went wrong. Store's mutate() already rolled back optimistic state.
-      console.error("deleteCategoryAction failed (modal stays open):", err);
-    }
+    } catch { /* To-Do says that it was not saved, and the question would lie over that. */ }
+    setConfirmDelete(null);
   };
 
   // The list sits at the end of <body>, so Tab has to be brought back to its button.
@@ -169,7 +171,7 @@ function CategoryCombobox() {
                 ref={inputRef}
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setCreateError(""); }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && isNewCategory) {
                     e.preventDefault();
@@ -180,6 +182,7 @@ function CategoryCombobox() {
                 title="Search or create category"
                 className={FIELD}
               />
+              {createError && <p role="alert" className="px-1 pt-1.5 text-[11px] leading-snug text-red-300">{createError}</p>}
             </div>
 
             {/* Options list */}

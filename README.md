@@ -63,7 +63,7 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 - If your data cannot be opened, Vellum says that and offers **Try again** instead of showing empty lists.
 
 ### Undo
-For 8 seconds after you delete a task or a note, **Undo** brings it back with its tags and links. Deleting a tag has no Undo, but its question now says how many tasks are deleted with it.
+For 8 seconds after you delete a task, a note or a tag, **Undo** brings it back with its tags and links. A tag also brings back the tasks that were deleted with it, and its question says how many those are.
 
 ### Reminders on Their Own Day
 A **Remind on** day now also works with the daily summary off, and one that passed while Vellum or the PC was off is made up for once. The task form says when the reminder comes, and tells you if Windows has notifications of Vellum turned off.
