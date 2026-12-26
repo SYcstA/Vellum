@@ -205,6 +205,7 @@ function SettingsWidget() {
   const [resetAsk, setResetAsk] = useState<"first" | "no copy" | null>(null);
   const [resetError, setResetError] = useState("");
   const [autoStartEnabled, setAutoStartEnabled] = useState(false);
+  const [autoStartError, setAutoStartError] = useState("");
   const handleBrowseWallpaper = async () => {
     try {
       const selected = await open({
@@ -233,8 +234,10 @@ function SettingsWidget() {
       // Re-query authoritative state — never trust the optimistic flip alone.
       const actual = await isEnabled();
       setAutoStartEnabled(actual);
+      setAutoStartError(actual === autoStartEnabled ? "Could not be changed: Windows did not take it." : "");
     } catch (err) {
       console.error("Autostart toggle failed:", err);
+      setAutoStartError(`Could not be changed: ${String(err)}`);
       // Resync on failure too.
       try { setAutoStartEnabled(await isEnabled()); }
       catch (resyncErr) { console.error("Autostart resync failed:", resyncErr); }
@@ -369,6 +372,7 @@ function SettingsWidget() {
               )}
               <Group name="Startup">
                 <Switch on={autoStartEnabled} onChange={handleToggleAutoStart} row>Launch on System Startup</Switch>
+                {autoStartError && <p role="alert" className={ERROR}>{autoStartError}</p>}
               </Group>
               <Group name="Focus">
                 <Switch on={askFirst} onChange={setAskFirst} row>Ask before focusing on a task</Switch>

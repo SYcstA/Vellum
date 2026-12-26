@@ -8,7 +8,11 @@ import SettingsWidget from "./SettingsWidget";
 
 const calls = vi.hoisted(() => [] as string[]);
 vi.mock("@tauri-apps/plugin-sql", async () => (await import("../store/testSqlite")).pluginSql);
-vi.mock("@tauri-apps/plugin-autostart", () => ({ isEnabled: async () => false }));
+const autostart = vi.hoisted(() => ({ on: false, refused: false, ignored: false }));
+vi.mock("@tauri-apps/plugin-autostart", () => {
+  const set = (on: boolean) => async () => { if (autostart.refused) throw "Access is denied."; if (!autostart.ignored) autostart.on = on; };
+  return { isEnabled: async () => autostart.on, enable: set(true), disable: set(false) };
+});
 vi.mock("@tauri-apps/api/core", async () => {
   const { tauriCore } = await import("../store/testSqlite");
   return { ...tauriCore, invoke: async (cmd: string, args: unknown) => { calls.push(cmd); return tauriCore.invoke(cmd, args); } };
@@ -64,6 +68,26 @@ it("the reminder time can be set without the daily summary: tasks with a day of 
   expect(host.textContent).toContain("Works while Vellum is running");
   act(() => root.unmount());
   host.remove();
+});
+
+it("says that Launch on System Startup could not be switched, until it can", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(SettingsWidget)));
+  const state = () => [[...host.querySelectorAll("[role=switch]")].find((b) => b.textContent === "Launch on System Startup")!.getAttribute("aria-checked"), host.querySelector("[role=alert]")?.textContent];
+  autostart.refused = true;
+  await press("Launch on System Startup");
+  expect(state()).toEqual(["false", "Could not be changed: Access is denied."]);
+  Object.assign(autostart, { refused: false, ignored: true });
+  await press("Launch on System Startup");
+  expect(state()).toEqual(["false", "Could not be changed: Windows did not take it."]);
+  autostart.ignored = false;
+  await press("Launch on System Startup");
+  expect(state()).toEqual(["true", undefined]);
+  act(() => root.unmount());
+  host.remove();
+  vi.mocked(console.error).mockRestore();
 });
 
 it("Factory Reset also deletes the images chosen for albums", async () => {
