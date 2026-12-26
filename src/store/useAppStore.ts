@@ -30,6 +30,7 @@ import {
   deleteTask as deleteTaskDb,
   deleteNote as deleteNoteDb,
   createNote as createNoteDb,
+  setNoteArchivedDb,
   factoryReset,
   logAction,
   getDb,
@@ -59,6 +60,8 @@ export type Note = {
   id: string;
   title: string;
   text: string;
+  /** Put away: below the list of Notes, out of the way. */
+  archived?: boolean;
 };
 
 export type TaskDraft = { title: string; tag: string; deadline: string; repeat: RepeatKind | ""; reminder: string };
@@ -141,6 +144,9 @@ export interface AppState {
   reminderLeadDays: number;
   /** Play the reminder sound from Vellum itself, which Do Not Disturb does not mute. */
   reminderSoundInDnd: boolean;
+  /** What happens to a note once all tasks linked to it are done. */
+  notesDone: "ask" | "archive" | "keep";
+  setNotesDone: (what: "ask" | "archive" | "keep") => void;
   setRemindersEnabled: (on: boolean) => void;
   setReminderWhenClosed: (on: boolean) => void;
   setReminderTime: (time: string) => void;
@@ -158,6 +164,8 @@ export interface AppState {
   notes: Note[];
   logs: LogEntry[];
   noteTaskLinks: { noteId: string; taskId: string }[];
+  /** Notes To-Do asks about: archive them, now that their tasks are done? */
+  askArchive: string[];
   tags: string[];
   loading: boolean;
   loaded: boolean;
@@ -209,6 +217,7 @@ export interface AppState {
   /* Deletion & Creation */
   deleteTaskById: (taskId: string) => Promise<void>;
   deleteNoteById: (noteId: string) => Promise<void>;
+  setNoteArchived: (noteId: string, archived: boolean) => Promise<void>;
   /** Resolves true once the note is in the database, false if the save failed. */
   addNote: (title: string, content: string) => Promise<boolean>;
   resetAllData: () => Promise<void>;
@@ -352,6 +361,29 @@ async function joinNotes(get: StoreGet, taskId: string, newTags: string[]): Prom
   }
 }
 
+/** Is the note linked to tasks, and all of them are done? */
+export const tasksDone = ({ tasks, noteTaskLinks }: Pick<AppState, "tasks" | "noteTaskLinks">, noteId: string): boolean => {
+  const linked = new Set(noteTaskLinks.filter((l) => l.noteId === noteId).map((l) => l.taskId));
+  return linked.size > 0 && tasks.every((t) => t.completed || !linked.has(t.id));
+};
+
+/** Notes that went to the archive by themselves with this task: ticked by mistake, it brings them back. */
+const archivedWith = new Map<string, string[]>();
+async function archiveFinished(set: StoreSet, get: StoreGet, taskId: string): Promise<void> {
+  const { notes, noteTaskLinks, notesDone, setNoteArchived } = get();
+  if (notesDone === "keep") return;
+  const finished = notes.filter((n) => !n.archived && noteTaskLinks.some((l) => l.taskId === taskId && l.noteId === n.id) && tasksDone(get(), n.id)).map((n) => n.id);
+  if (finished.length === 0) return;
+  if (notesDone === "ask") { set((s) => ({ askArchive: [...new Set([...s.askArchive, ...finished])] })); return; }
+  for (const id of finished) await setNoteArchived(id, true);
+  archivedWith.set(taskId, finished);
+}
+async function restoreWith(get: StoreGet, taskId: string): Promise<void> {
+  const ids = archivedWith.get(taskId) ?? [];
+  archivedWith.delete(taskId);
+  for (const id of ids) if (get().notes.some((n) => n.id === id && n.archived)) await get().setNoteArchived(id, false);
+}
+
 export const useAppStore = shared("useAppStore", () => create<AppState>()(
   persist(
     (set, get) => ({
@@ -409,6 +441,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       setGhostShortcut: (accelerator) => set({ ghostShortcut: accelerator }),
       setNoteNewKey: (accelerator) => set({ noteNewKey: accelerator }),
       setNoteSearchKey: (accelerator) => set({ noteSearchKey: accelerator }),
+      notesDone: "ask" as const,
+      setNotesDone: (what) => set({ notesDone: what }),
       setRemindersEnabled: (on) => set({ remindersEnabled: on }),
       setReminderWhenClosed: (on) => set({ reminderWhenClosed: on }),
       setReminderTime: (time) => set({ reminderTime: time }),
@@ -456,6 +490,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       notes: [],
       logs: [],
       noteTaskLinks: [],
+      askArchive: [],
       tags: [],
       loading: false,
       loaded: false,
@@ -529,6 +564,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
                 noteTaskLinks: s.noteTaskLinks.filter((l) => l.taskId !== removedId),
               }));
             }
+            await (currentlyCompleted ? restoreWith(get, `t${taskId}`) : archiveFinished(set, get, `t${taskId}`));
           } catch (err) {
             console.error("Finishing or reopening the task failed, reloading:", err);
             await get().loadData();
@@ -658,6 +694,18 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         await showNewLog(get);
       },
 
+      setNoteArchived: async (noteId, archived) => {
+        const note = get().notes.find((n) => n.id === noteId);
+        if (!note) return;
+        const show = (on: boolean) => set((s) => ({ notes: s.notes.map((n) => (n.id === noteId ? { ...n, archived: on } : n)) }));
+        show(archived);
+        try {
+          await setNoteArchivedDb(numericNoteId(noteId), archived);
+          await logAction(archived ? "NOTE_ARCHIVED" : "NOTE_RESTORED", `${archived ? "Archived" : "Restored"} note: "${note.title}"`);
+        } catch (err) { console.error("Archiving the note failed:", err); show(!archived); }
+        await showNewLog(get);
+      },
+
       addNote: async (title, content) => {
         const state = get();
         const maxId = state.notes.reduce((max, n) => Math.max(max, numericNoteId(n.id)), 0);
@@ -678,7 +726,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         // True blank slate — wipe every data slice AND any filter state that
         // could still reference vanished categories/dates.
         set((s) => ({
-          tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [],
+          tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [], askArchive: [],
           highlightedNoteId: null,
           activeCategoryFilter: "",
           activeDateFilter: "",
@@ -838,6 +886,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         ghostShortcut: state.ghostShortcut,
         noteNewKey: state.noteNewKey,
         noteSearchKey: state.noteSearchKey,
+        notesDone: state.notesDone,
         remindersEnabled: state.remindersEnabled,
         reminderWhenClosed: state.reminderWhenClosed,
         reminderTime: state.reminderTime,

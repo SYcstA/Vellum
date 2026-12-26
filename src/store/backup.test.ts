@@ -21,7 +21,7 @@ const sample = () => ({
     { Task_ID: 9, Tag_ID: 4 },
     { Task_ID: 9, Tag_ID: 1 },
   ],
-  notes: [{ ID: 2, Title: "Ideas", Content: "<p>hi</p>", Position: 2 }],
+  notes: [{ ID: 2, Title: "Ideas", Content: "<p>hi</p>", Position: 2, Archived: 1 }],
   noteTaskTags: [{ Note_ID: 2, Task_ID: 7 }],
   logs: [
     { Timestamp: "2026-11-01 09:00:00", Action_Type: "TASK_ADDED", Detail: "x", Entity_Type: "task", Entity_ID: 7 },
@@ -111,6 +111,15 @@ describe("parseBackup rejects bad input", () => {
   it("reads a v0.3 backup, which has no repeat fields, as not repeating", () => {
     const parsed = parseBackup(tampered((o) => { for (const t of o.tasks) { delete t.Repeat; delete t.Repeat_From; } }));
     expect(parsed.tasks.map((t) => [t.Repeat, t.Repeat_From])).toEqual([[null, null], [null, null]]);
+  });
+
+  it("reads a backup from before the archive as notes that are not archived", () => {
+    expect(parseBackup(tampered((o) => { delete o.notes[0].Archived; })).notes[0].Archived).toBe(0);
+  });
+
+  it("rejects an Archived that is neither 0 nor 1", () => {
+    expect(() => parseBackup(tampered((o) => { o.notes[0].Archived = 7; }))).toThrow(/notes\[0\]\.Archived/);
+    expect(() => parseBackup(tampered((o) => { o.notes[0].Archived = "yes"; }))).toThrow(/Archived/);
   });
 
   it("rejects an unknown Repeat", () => {

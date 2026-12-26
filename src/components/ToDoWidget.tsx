@@ -3,17 +3,18 @@ import { useAppStore } from "../store/useAppStore";
 import { localDateStr, useLocalToday } from "../utils/date";
 import { REPEAT_KINDS, repeatKind, repeatLabel, type RepeatKind } from "../utils/repeat";
 import { repeatOnSave } from "../utils/repeatForm";
-import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat } from "lucide-react";
+import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat, Archive } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
 import ConfirmModal from "./ConfirmModal";
 import CategoryCombobox from "./CategoryCombobox";
 import DatePicker from "./DatePicker";
+import ArchiveDialog from "./ArchiveDialog";
 import FocusDialog, { startFromTask } from "./FocusDialog";
 import type { FocusTask } from "../utils/focusTimer";
 import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
-import { Linked, LinkedList, LinkPicker, type LinkedItem } from "./Links";
+import { Linked, LinkedList, LinkPicker, type LinkedItem, type PickRow } from "./Links";
 import { Dialog, useSheet } from "./Overlay";
 import { Box, choice, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, PLAIN, RING, Select, SMALL, SOFT, TAG } from "./ui";
 import WidgetFrame from "./WidgetFrame";
@@ -112,7 +113,11 @@ function ToDoWidget() {
   const handleEditKeyDown = (e: React.KeyboardEvent) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setEditingTaskId(null); setEditValue(""); } };
   const linkedNotes = (taskId: string): LinkedItem[] => {
     const ids = new Set(noteTaskLinks.filter((l) => l.taskId === taskId).map((l) => l.noteId));
-    return notes.filter((n) => ids.has(n.id)).map((n) => ({ id: n.id, title: n.title, icon: FileText }));
+    return notes.filter((n) => ids.has(n.id)).map((n) => ({ id: n.id, title: n.title, icon: n.archived ? Archive : FileText }));
+  };
+  const noteRow = (n: typeof notes[0], taskId: string): PickRow => {
+    const linked = noteTaskLinks.some((l) => l.taskId === taskId && l.noteId === n.id);
+    return { id: n.id, text: n.title, linked, toggle: () => void (linked ? unlinkNote : linkNote)(n.id, taskId) };
   };
   const handleTaskClick = (taskId: string, by: HTMLElement) => {
     const linked = linkedNotes(taskId);
@@ -391,15 +396,14 @@ function ToDoWidget() {
 
       <ConfirmModal open={confirmDelete !== null} title="Delete Task" message={`Are you sure you want to delete: "${confirmDelete?.taskTitle}"?`} onConfirm={async () => { if (confirmDelete) { await deleteTaskById(confirmDelete.taskId); setConfirmDelete(null); }}} onCancel={() => setConfirmDelete(null)} />
 
+      <ArchiveDialog />
+
       {focusOn && <FocusDialog {...focusOn} onClose={() => setFocusOn(null)} />}
 
       {list && (list.all
         ? <LinkedList by={list.by} label="Linked notes" items={linkedNotes(list.taskId)} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, list.taskId)} onClose={() => setList(null)} />
         : <LinkPicker by={list.by} label="Link notes" placeholder="Search notes…" empty="No notes yet." onClose={() => setList(null)}
-            groups={[{ rows: notes.map((n) => {
-              const linked = noteTaskLinks.some((l) => l.taskId === list.taskId && l.noteId === n.id);
-              return { id: n.id, text: n.title, linked, toggle: () => void (linked ? unlinkNote : linkNote)(n.id, list.taskId) };
-            }) }]} />)}
+            groups={[{ rows: notes.filter((n) => !n.archived).map((n) => noteRow(n, list.taskId)) }, { name: "Archived", rows: notes.filter((n) => n.archived).map((n) => noteRow(n, list.taskId)) }]} />)}
     </>
   );
 }

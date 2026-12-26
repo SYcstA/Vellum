@@ -98,7 +98,9 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Heading of a group.** `HEADING`, as an `h3`. Something that belongs to the whole group stands on the right in the same line: its value, or its one or two `SMALL` buttons. In a window full of settings that line is often the whole group.
 
-**Rows.** Checkbox or icon, then text (one line 13 or 12 px, second line 11 px at 60%), then what can be done, 24 px each. The current one `bg-white/10` and `text-indigo-200`, 500; hover `bg-white/5`; `rounded-lg`, 8 px beyond the text on both sides (`-mx-2 px-2`). No background of their own at rest. Actions show on hover and on `focus-within`, and always where there is no hover: `opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100`. What tells something (a star, a link count) is always there. A finished or left-out row goes to 60%. The actions lie over the end of the text, which fades out under them (`.task-title`, only its first line; `.song`): space is never kept free for buttons nobody sees. A free song is one name (`songName`) of at most two lines, without a second line. A drag handle stands in the margin left of the row, with the row's highlight 4 px further out around it, and is a `span`: the drag library starts nothing from a `button`.
+**Rows.** Checkbox or icon, then text (one line 13 or 12 px, second line 11 px at 60%), then what can be done, 24 px each. The current one `bg-white/10` and `text-indigo-200`, 500; hover `bg-white/5`; `rounded-lg`, 8 px beyond the text on both sides (`-mx-2 px-2`). No background of their own at rest. Actions show on hover and on `focus-within`, and always where there is no hover: `opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100`. What tells something (a star, a link count) is always there. A finished or left-out row goes to 60%. The actions lie over the end of the text, which fades out under them (`.task-title`, only its first line; `.song`): space is never kept free for buttons nobody sees. A free song is one name (`songName`) of at most two lines, without a second line. A drag handle stands in the margin left of the row, with the row's highlight 4 px further out around it, and is a `span`: the drag library starts nothing from a `button`. Tasks and notes have the same one.
+
+**Put away.** What is done or archived stands below its list under one line that opens it, "Completed (3)", "Archived (2)": closed at first, its rows at 60%, never draggable. If one of them is open or asked for, it opens by itself.
 
 **Log.** One quiet heading per day, then the text with its time on the right and the kind below it. Only done (emerald) and deleted (red) have a colour.
 
@@ -118,7 +120,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Scrolling.** `fade-end` on everything that runs to a fixed edge or to the end of the window, dialogs and the note text included: its last 16 px fade out instead of being cut. It goes on the box that scrolls, with 16 px padding below its content; a line that never scrolls (a heading, a `summary`) stays out of it.
 
-**Logo.** `logo.svg`, a white V on an indigo square, is the only drawing of it: the app icon, the README and the 40 px mark at the top of the Dashboard. The same on every theme. `logo-small.svg` is its bolder version for icons up to 24 px. After a change: `python scripts/icons.py`.
+**Logo.** `logo.svg`, a white V on an indigo square, is the only drawing of it: the app icon, the README and the 40 px mark at the top of the Dashboard. The same on every theme. `logo-small.svg` is its bolder version for icons up to 24 px and the tray (`tray.png`). After a change: `python scripts/icons.py`.
 
 **First start.** One dialog, one question per page: Dashboard or Floating, two large choices with a drawing and no marked one, a press goes on; then the music. The bar with the buttons is called "Dock" in every text.
 

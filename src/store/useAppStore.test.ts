@@ -178,3 +178,75 @@ describe("a note linked to tasks", () => {
     expect(s()).toMatchObject({ isToDoOpen: true, raised: { name: "todo" }, shownTask: { id: "t2", focus: false } });
   });
 });
+
+describe("a note whose linked tasks are all done", () => {
+  const archived = () => s().notes.filter((n) => n.archived).map((n) => n.id);
+  const stored = () => all("SELECT ID FROM Notes WHERE Archived = 1").map((r) => `n${r.ID}`);
+  beforeEach(async () => {
+    useAppStore.setState({ notesDone: "ask", askArchive: [] });
+    await s().addNote("Trip", "x");
+    await s().addNote("Other", "y");
+    await s().linkNote("n1", "t1");
+    await s().linkNote("n1", "t3");
+  });
+
+  it("is asked about after the last one, not before", async () => {
+    await s().toggleTask(1, false);
+    expect(s().askArchive).toEqual([]);
+    await s().toggleTask(3, false);
+    expect(s().askArchive).toEqual(["n1"]);
+    expect(archived()).toEqual([]);
+  });
+
+  it("is not asked about while a repeating task goes on", async () => {
+    await s().linkNote("n2", "t2");
+    await s().toggleTask(2, false);
+    expect(s().askArchive).toEqual([]);
+  });
+
+  it("is not asked about when it is in the archive already, nor when the task is reopened", async () => {
+    await s().setNoteArchived("n1", true);
+    await s().toggleTask(1, false);
+    await s().toggleTask(3, false);
+    await s().setNoteArchived("n1", false);
+    await s().toggleTask(3, true);
+    expect(s().askArchive).toEqual([]);
+  });
+
+  it("goes to the archive by itself if the user wants that, and comes back with a task ticked by mistake", async () => {
+    s().setNotesDone("archive");
+    await s().toggleTask(1, false);
+    await s().toggleTask(3, false);
+    expect([s().askArchive, archived(), stored()]).toEqual([[], ["n1"], ["n1"]]);
+    expect(s().logs.some((l) => l.actionType === "NOTE_ARCHIVED")).toBe(true);
+    await s().toggleTask(3, true);
+    expect([archived(), stored()]).toEqual([[], []]);
+  });
+
+  it("a note the user archived does not come back with a reopened task", async () => {
+    s().setNotesDone("archive");
+    await s().toggleTask(1, false);
+    await s().setNoteArchived("n1", true);
+    await s().toggleTask(1, true);
+    expect(archived()).toEqual(["n1"]);
+  });
+
+  it("stays where it is if the user never wants to be asked", async () => {
+    s().setNotesDone("keep");
+    await s().toggleTask(1, false);
+    await s().toggleTask(3, false);
+    expect([s().askArchive, archived()]).toEqual([[], []]);
+  });
+
+  it("is back in the list when archiving fails", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    failWhen(/SET Archived/);
+    await s().setNoteArchived("n1", true);
+    expect([archived(), stored()]).toEqual([[], []]);
+  });
+
+  it("remembers the choice", () => {
+    s().setNotesDone("archive");
+    expect(JSON.parse(localStorage.getItem("productivity-app-storage")!).state.notesDone).toBe("archive");
+  });
+});

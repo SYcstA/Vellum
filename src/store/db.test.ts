@@ -32,6 +32,27 @@ describe("upgrade from v0.3", () => {
   });
 });
 
+describe("archived notes", () => {
+  it("an older database gets the column, with every note still in the list", async () => {
+    exec("CREATE TABLE Notes (ID INTEGER PRIMARY KEY AUTOINCREMENT, Title TEXT NOT NULL DEFAULT 'Untitled', Content TEXT NOT NULL, Position INTEGER)");
+    exec("INSERT INTO Notes VALUES (4,'Ideas','<p>x</p>',2)");
+    await db.initSchema();
+    await db.initSchema();
+    expect(all("SELECT * FROM Notes")).toEqual([{ ID: 4, Title: "Ideas", Content: "<p>x</p>", Position: 2, Archived: 0 }]);
+    expect(await db.fetchNotes()).toEqual([{ id: "n4", title: "Ideas", text: "<p>x</p>", archived: false }]);
+  });
+
+  it("stay archived through a backup and its import", async () => {
+    await db.initSchema();
+    await db.createNote("Kept", "a");
+    const { noteId } = await db.createNote("Put away", "b");
+    await db.setNoteArchivedDb(noteId, true);
+    const dump = await db.dumpTables();
+    await db.replaceAllTables(dump);
+    expect((await db.fetchNotes()).map((n) => [n.title, n.archived])).toEqual([["Kept", false], ["Put away", true]]);
+  });
+});
+
 describe("repeating tasks", () => {
   let id: number;
   beforeEach(async () => {

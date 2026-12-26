@@ -138,6 +138,13 @@ export async function initSchema(): Promise<void> {
     }
   }
 
+  // v0.5.2: notes that are put away.
+  try {
+    await d.execute("ALTER TABLE Notes ADD COLUMN Archived INTEGER NOT NULL DEFAULT 0");
+  } catch {
+    // Column already exists — ignore
+  }
+
   // Phase 2: indexes for the new read paths (calendar sync, bidirectional links,
   // category cascade, and reverse-chronological log reads).
   await d.execute("CREATE INDEX IF NOT EXISTS idx_ntt_task ON Note_Task_Tags(Task_ID)");
@@ -219,14 +226,21 @@ async function getOrCreateCategoryId(d: Database, name: string): Promise<number>
 /** Fetch all notes */
 export async function fetchNotes(): Promise<Note[]> {
   const d = await getDb();
-  const rows = await d.select<{ ID: number; Title: string; Content: string }[]>(
-    "SELECT ID, Title, Content FROM Notes ORDER BY Position, ID"
+  const rows = await d.select<{ ID: number; Title: string; Content: string; Archived: number }[]>(
+    "SELECT ID, Title, Content, Archived FROM Notes ORDER BY Position, ID"
   );
   return rows.map((r) => ({
     id: `n${r.ID}`,
     title: r.Title,
     text: r.Content,
+    archived: r.Archived === 1,
   }));
+}
+
+/** Put a note into the archive, or take it out again */
+export async function setNoteArchivedDb(noteId: number, archived: boolean): Promise<void> {
+  const d = await getDb();
+  await d.execute("UPDATE Notes SET Archived = ?1 WHERE ID = ?2", [archived ? 1 : 0, noteId]);
 }
 
 /** Fetch all note-task link pairs */
@@ -695,7 +709,7 @@ export async function dumpTables(): Promise<BackupTables> {
       "SELECT ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position, Repeat, Repeat_From FROM Tasks ORDER BY ID"
     ),
     d.select<BackupTables["taskTags"]>("SELECT Task_ID, Tag_ID FROM Task_Tags ORDER BY Task_ID, Tag_ID"),
-    d.select<BackupTables["notes"]>("SELECT ID, Title, Content, Position FROM Notes ORDER BY ID"),
+    d.select<BackupTables["notes"]>("SELECT ID, Title, Content, Position, Archived FROM Notes ORDER BY ID"),
     d.select<BackupTables["noteTaskTags"]>(
       "SELECT Note_ID, Task_ID FROM Note_Task_Tags ORDER BY Note_ID, Task_ID"
     ),
@@ -737,8 +751,8 @@ export async function replaceAllTables(b: BackupTables): Promise<void> {
   }
   for (const n of b.notes) {
     await d.execute(
-      "INSERT INTO Notes (ID, Title, Content, Position) VALUES (?1, ?2, ?3, ?4)",
-      [n.ID, n.Title, n.Content, n.Position]
+      "INSERT INTO Notes (ID, Title, Content, Position, Archived) VALUES (?1, ?2, ?3, ?4, ?5)",
+      [n.ID, n.Title, n.Content, n.Position, n.Archived]
     );
   }
   for (const r of b.noteTaskTags) {

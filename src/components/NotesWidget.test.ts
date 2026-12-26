@@ -153,10 +153,13 @@ it("keeps the draft of a new note typed right before quitting", async () => {
   expect(loadDraft()).toEqual({ title: "", content: "draft" });
 });
 
-it("opens a note from the list with the keyboard: Enter, and Space where that does not lift it", async () => {
+it("opens a note from the list with the keyboard: Enter and Space", async () => {
   const press = (key: string, title: string) => act(async () => { row(title).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
   await press("Enter", "Two");
   expect(editorOf()).toBe("Two");
+  await press(" ", "One");
+  expect(editorOf()).toBe("One");
+  await press("Enter", "Two");
   const search = host.querySelector<HTMLInputElement>("input[placeholder^='Search notes']")!;
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "one");
   act(() => { search.dispatchEvent(new Event("input", { bubbles: true })); });
@@ -175,4 +178,48 @@ it("leaves the title alone after Escape", async () => {
   act(() => { title.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   await act(async () => title.blur());
   expect([title.value, editNoteTitle.mock.calls]).toEqual(["One", []]);
+});
+
+const named = (name: string) => host.querySelector<HTMLElement>(`[aria-label="${name}"]`)!;
+
+it("moves notes by a handle like the one of To-Do; a click on it opens the note", async () => {
+  // From a <button> the drag library starts no drag, neither by mouse nor by keyboard.
+  const handle = named("Move Two");
+  expect([handle.closest("button"), handle.tabIndex, handle.title]).toEqual([null, 0, "Drag to reorder"]);
+  expect(row("Two").hasAttribute("data-rfd-drag-handle-draggable-id")).toBe(false);
+  await act(async () => handle.click());
+  expect(editorOf()).toBe("Two");
+});
+
+describe("the archive", () => {
+  const setNoteArchived = vi.fn(async (id: string, archived: boolean) => {
+    useAppStore.setState((s) => ({ notes: s.notes.map((n) => (n.id === id ? { ...n, archived } : n)) }));
+  });
+  const section = () => [...host.querySelectorAll("button")].find((b) => b.textContent!.startsWith("Archived ("));
+  const names = () => [...host.querySelectorAll<HTMLElement>("[role=button] .truncate")].map((e) => e.textContent);
+  beforeEach(() => act(() => useAppStore.setState({ setNoteArchived })));
+
+  it("takes a note out of the list, and gives it back", async () => {
+    expect(section()).toBeUndefined();
+    await act(async () => named("Archive Two").click());
+    expect([names(), section()!.textContent, section()!.getAttribute("aria-expanded")]).toEqual([["One"], "Archived (1)", "false"]);
+    act(() => section()!.click());
+    expect(names()).toEqual(["One", "Two"]);
+    expect(host.querySelector("[aria-label='Move Two']")).toBeNull();
+    await act(async () => named("Restore Two").click());
+    expect([names(), section()]).toEqual([["One", "Two"], undefined]);
+  });
+
+  it("shows the note that is open, also when a task opens it", async () => {
+    await act(async () => named("Archive One").click());
+    expect([names(), editorOf()]).toEqual([["Two", "One"], "One"]);
+  });
+
+  it("is searched too", async () => {
+    await act(async () => named("Archive Two").click());
+    const search = host.querySelector<HTMLInputElement>("input[placeholder^='Search notes']")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "two");
+    act(() => { search.dispatchEvent(new Event("input", { bubbles: true })); });
+    expect([host.textContent!.includes("No match."), section()!.textContent]).toEqual([false, "Archived (1)"]);
+  });
 });

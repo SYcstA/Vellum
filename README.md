@@ -36,8 +36,17 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 
 ## What's New in v0.5.2
 
-- **New icon:** a white V on indigo that stays readable at the size of the taskbar and the tray. The Dashboard shows the same mark.
+### New Icon
+- A white V on indigo that stays readable at the size of the taskbar and the tray. The Dashboard shows the same mark.
 - After an update, the installer has Windows draw the icons again, so shortcuts do not keep the old one.
+
+### Archive for Notes
+- When all tasks linked to a note are done, Vellum asks whether to archive it. Uncheck **Ask every time** and your answer holds from then on; **Settings → Notes** changes it: **Ask**, **Archive** or **Keep**.
+- Archive any note yourself with the button next to its name. Archived notes stand below the list, can still be opened, searched and linked, and come back with one press.
+- Notes are moved by the same dotted handle as tasks.
+
+### Tray Icon
+A left click opens Vellum right away. A right click opens the menu: show or hide, Ghost Mode, Quit.
 
 ---
 

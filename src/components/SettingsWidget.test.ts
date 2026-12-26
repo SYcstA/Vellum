@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { freshSqlite } from "../store/testSqlite";
 import { initSchema } from "../store/db";
+import { useAppStore } from "../store/useAppStore";
 import SettingsWidget from "./SettingsWidget";
 
 const calls = vi.hoisted(() => [] as string[]);
@@ -11,6 +12,18 @@ vi.mock("@tauri-apps/plugin-autostart", () => ({ isEnabled: async () => false })
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async (cmd: string) => { calls.push(cmd); }, convertFileSrc: (s: string) => s }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+it("says what happens to a note when its linked tasks are done", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(SettingsWidget)));
+  const choices = [...(host.querySelector("[aria-label='When linked tasks are done']")?.querySelectorAll("button") ?? [])];
+  expect(choices.map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["Ask", "true"], ["Archive", "false"], ["Keep", "false"]]);
+  await act(async () => choices[1].click());
+  expect(useAppStore.getState().notesDone).toBe("archive");
+  act(() => root.unmount());
+  host.remove();
+});
 
 it("Factory Reset also deletes the images chosen for albums", async () => {
   freshSqlite();

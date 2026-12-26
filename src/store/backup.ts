@@ -19,7 +19,7 @@ export type BackupV1 = {
     Repeat_From: number | null;
   }[];
   taskTags: { Task_ID: number; Tag_ID: number }[];
-  notes: { ID: number; Title: string; Content: string; Position: number | null }[];
+  notes: { ID: number; Title: string; Content: string; Position: number | null; /** 1: in the archive. */ Archived: number }[];
   noteTaskTags: { Note_ID: number; Task_ID: number }[];
   logs: {
     Timestamp: string;
@@ -58,7 +58,7 @@ const SHAPES: Record<keyof BackupTables, Shape> = {
     Repeat: "optStrOrNull", Repeat_From: "optIntOrNull",
   },
   taskTags: { Task_ID: "int", Tag_ID: "int" },
-  notes: { ID: "int", Title: "str", Content: "str", Position: "intOrNull" },
+  notes: { ID: "int", Title: "str", Content: "str", Position: "intOrNull", Archived: "optIntOrNull" },
   noteTaskTags: { Note_ID: "int", Task_ID: "int" },
   logs: {
     Timestamp: "str", Action_Type: "str", Detail: "str",
@@ -123,6 +123,10 @@ export function parseBackup(json: string): BackupV1 {
     t.Repeat ??= null;
     t.Repeat_From ??= null;
   }
+  b.notes.forEach((n, i) => {
+    n.Archived ??= 0;
+    if (n.Archived !== 0 && n.Archived !== 1) fail(`notes[${i}].Archived must be 0 or 1.`);
+  });
 
   const idSet = (table: "categories" | "tasks" | "notes") => {
     const ids = new Set<number>();

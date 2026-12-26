@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useRef, useEffect, useCallback } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { noteContentToHtml, stripHtml } from "../utils/notes";
-import { Circle, CircleCheck, X } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronRight, Circle, CircleCheck, GripVertical, X } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 // TinyMCE is ~1.4 MB: load it only when a note is first opened.
 const RichTextEditor = lazy(() => import("./RichTextEditor"));
@@ -11,7 +11,7 @@ import { loadDraft, saveDraft, clearDraft, unsaved } from "../utils/draft";
 import WidgetFrame from "./WidgetFrame";
 import { useSheet } from "./Overlay";
 import { Linked, LinkedList, LinkPicker, type LinkedItem, type PickRow } from "./Links";
-import { EMPTY, FIELD, IconButton, LARGE, MAIN, PLAIN, RING, SMALL, SOFT } from "./ui";
+import { EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, PLAIN, RING, SMALL, SOFT } from "./ui";
 
 function NotesWidget() {
   const notes = useAppStore((s) => s.notes);
@@ -29,6 +29,7 @@ function NotesWidget() {
   const unlinkNote = useAppStore((s) => s.unlinkNote);
   const openTask = useAppStore((s) => s.openTask);
   const deleteNoteById = useAppStore((s) => s.deleteNoteById);
+  const setNoteArchived = useAppStore((s) => s.setNoteArchived);
   const addNote = useAppStore((s) => s.addNote);
   const reorderNotes = useAppStore((s) => s.reorderNotes);
   const light = useAppStore((s) => s.widgetThemeColor === "light");
@@ -66,10 +67,14 @@ function NotesWidget() {
 
   // Manual search over note title + plain-text (HTML-stripped) content.
   const noteQuery = noteSearch.trim().toLowerCase();
-  const filteredNotes = noteQuery
+  const found = noteQuery
     ? notes.filter((n) => n.title.toLowerCase().includes(noteQuery) || stripHtml(n.text).toLowerCase().includes(noteQuery))
     : notes;
-  const canReorderNotes = noteQuery === "" && notes.length > 1;
+  const filteredNotes = found.filter((n) => !n.archived), filteredArchived = found.filter((n) => n.archived);
+  const canReorderNotes = noteQuery === "" && filteredNotes.length > 1;
+  const [archivedExpanded, setArchivedExpanded] = useState(false);
+  // The note that is open is always in sight, also when it has just been archived.
+  useEffect(() => { if (selectedNote?.archived) setArchivedExpanded(true); }, [selectedNote?.id, selectedNote?.archived, noteSelectionEpoch]);
 
   const onNotesDragEnd = (result: DropResult) => {
     if (!result.destination || result.destination.index === result.source.index) return;
@@ -248,14 +253,22 @@ function NotesWidget() {
     return (
       <div key={note.id} ref={setRef} {...dragProps} style={{ ...dragProps?.style, ...(isDragging && sheet) }}
         className={`group relative flex items-center rounded-lg transition-colors ${isSelected ? "bg-white/10" : "hover:bg-white/5"}`}>
-        {/* The whole row drags; Space lifts it, Enter opens it. */}
-        <div role="button" tabIndex={0} {...handleProps} onClick={() => openNote(note.id)} onKeyDown={(e) => { if (!e.defaultPrevented && (e.key === "Enter" || (e.key === " " && !handleProps))) { e.preventDefault(); openNote(note.id); } }}
+        <div role="button" tabIndex={0} onClick={() => openNote(note.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openNote(note.id); } }}
           aria-current={isSelected || undefined} title={note.title}
-          className={`flex-1 min-w-0 h-[30px] px-2 flex items-center rounded-lg cursor-pointer text-[13px] group-hover:pr-7 group-focus-within:pr-7 [@media(hover:none)]:pr-7 ${RING} focus-visible:ring-inset ${isSelected ? "font-medium text-indigo-200" : "text-white/80"}`}>
+          className={`flex-1 min-w-0 h-[30px] pl-3 pr-2 flex items-center rounded-lg cursor-pointer text-[13px] group-hover:pr-[52px] group-focus-within:pr-[52px] [@media(hover:none)]:pr-[52px] @max-[110px]:!pr-7 ${RING} focus-visible:ring-inset ${isSelected ? "font-medium text-indigo-200" : note.archived ? "text-white/60" : "text-white/80"}`}>
           <span className="flex-1 truncate">{note.title}</span>
         </div>
-        <IconButton icon={X} name={`Delete ${note.title}`} title="Delete note" small size={13} tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ noteId: note.id, noteTitle: note.title })}
-          className="absolute right-[3px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100" />
+        {/* In the margin, as in To-Do. It reaches over the first letters, so a click on it opens the note too. */}
+        {handleProps && (
+          <span {...handleProps} onClick={() => openNote(note.id)} aria-label={`Move ${note.title}`} title="Drag to reorder"
+            className={`absolute inset-y-0 left-0 w-6 pl-px flex items-center rounded-lg cursor-grab active:cursor-grabbing text-white/60 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity ${RING} focus-visible:ring-inset`}>
+            <GripVertical size={11} strokeWidth={1.75} />
+          </span>
+        )}
+        <div className="absolute right-[3px] flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+          <IconButton icon={note.archived ? ArchiveRestore : Archive} name={`${note.archived ? "Restore" : "Archive"} ${note.title}`} title={note.archived ? "Restore note" : "Archive note"} small size={13} onClick={() => void setNoteArchived(note.id, !note.archived)} className="@max-[110px]:hidden" />
+          <IconButton icon={X} name={`Delete ${note.title}`} title="Delete note" small size={13} tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ noteId: note.id, noteTitle: note.title })} />
+        </div>
       </div>
     );
   };
@@ -271,9 +284,9 @@ function NotesWidget() {
                 </button>
                 <input ref={searchRef} type="text" value={noteSearch} onChange={(e) => setNoteSearch(e.target.value)} placeholder="Search notes…" className={FIELD} />
               </div>
-              <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] fade-end pl-2 pb-4">
-              {notes.length === 0 && <p className={EMPTY}>No notes.</p>}
-              {notes.length > 0 && filteredNotes.length === 0 && <p className={EMPTY}>No match.</p>}
+              <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pb-4">
+              {!noteQuery && filteredNotes.length === 0 && <p className={`${EMPTY} pl-1`}>No notes.</p>}
+              {noteQuery && found.length === 0 && <p className={`${EMPTY} pl-1`}>No match.</p>}
               {/* Drag-reorder only on the full (unsearched) list — reordering a
                   filtered subset is ambiguous. While searching, render plain. */}
               {canReorderNotes ? (
@@ -297,6 +310,16 @@ function NotesWidget() {
                 </DragDropContext>
               ) : (
                 filteredNotes.map((note) => renderNoteItem(note))
+              )}
+              {/* As Completed in To-Do: collapsible, never draggable. */}
+              {filteredArchived.length > 0 && (
+                <div className="mt-2">
+                  <button onClick={() => setArchivedExpanded(!archivedExpanded)} aria-expanded={archivedExpanded} title="Archived notes" className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-1.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
+                    <ChevronRight size={16} strokeWidth={1.75} className={`shrink-0 text-white/60 transition-transform duration-150 motion-reduce:transition-none ${archivedExpanded ? "rotate-90" : ""}`} />
+                    <span className="truncate tabular-nums">Archived ({filteredArchived.length})</span>
+                  </button>
+                  {archivedExpanded && filteredArchived.map((note) => renderNoteItem(note))}
+                </div>
               )}
               </div>
             </div>

@@ -185,6 +185,8 @@ function SettingsWidget() {
     else tidyDashboard();
   };
 
+  const notesDone = useAppStore((s) => s.notesDone);
+  const setNotesDone = useAppStore((s) => s.setNotesDone);
   const remindersEnabled = useAppStore((s) => s.remindersEnabled);
   const setRemindersEnabled = useAppStore((s) => s.setRemindersEnabled);
   const reminderTime = useAppStore((s) => s.reminderTime);
@@ -366,6 +368,10 @@ function SettingsWidget() {
               </Group>
               <Group name="Focus">
                 <Switch on={askFirst} onChange={setAskFirst} row>Ask before focusing on a task</Switch>
+              </Group>
+              <Group name="Notes">
+                <p className="text-xs text-white/90">When linked tasks are done</p>
+                <Tabs label="When linked tasks are done" value={notesDone} onChange={setNotesDone} options={[["ask", "Ask"], ["archive", "Archive"], ["keep", "Keep"]]} />
               </Group>
               <Group name="Shortcuts">
                 <div className="space-y-2.5">
