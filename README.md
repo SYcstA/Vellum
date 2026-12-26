@@ -11,7 +11,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Rust](https://img.shields.io/badge/Rust-1.0-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Zustand](https://img.shields.io/badge/Zustand-5-433E38?style=for-the-badge&logo=react&logoColor=white)](https://github.com/pmndrs/zustand)
-[![Version](https://img.shields.io/badge/version-0.5.1-6366f1?style=for-the-badge)](https://github.com/SYcstA/Vellum/releases)
+[![Version](https://img.shields.io/badge/version-0.5.2-6366f1?style=for-the-badge)](https://github.com/SYcstA/Vellum/releases)
 
 </div>
 
@@ -31,6 +31,13 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 *The Vellum dashboard — frameless, centered, glass.*
 
 </div>
+
+---
+
+## What's New in v0.5.2
+
+- **New icon:** a white V on indigo that stays readable at the size of the taskbar and the tray. The Dashboard shows the same mark.
+- After an update, the installer has Windows draw the icons again, so shortcuts do not keep the old one.
 
 ---
 
@@ -205,7 +212,7 @@ Flip a single toggle in Settings to launch Vellum silently in the background on 
 
 ## Installation
 
-1. Head to the [**Releases page**](https://github.com/SYcstA/Vellum/releases) and grab the latest `Vellum_0.5.1_x64-setup.exe`.
+1. Head to the [**Releases page**](https://github.com/SYcstA/Vellum/releases) and grab the latest `Vellum_0.5.2_x64-setup.exe`.
 2. Run the installer (NSIS). Windows may warn you — see [Unsigned installer](#unsigned-installer-and-windows-warnings) below.
 3. Launch Vellum from the Start menu or pin it to the taskbar.
 
@@ -235,7 +242,7 @@ npm install
 npm run tauri dev
 
 # Build a production installer (.exe + NSIS bundle)
-# Output: src-tauri/target/release/bundle/nsis/Vellum_0.5.1_x64-setup.exe
+# Output: src-tauri/target/release/bundle/nsis/Vellum_0.5.2_x64-setup.exe
 npm run tauri build
 ```
 

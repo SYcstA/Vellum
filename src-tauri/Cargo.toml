@@ -1,6 +1,6 @@
 [package]
 name = "vellum"
-version = "0.5.1"
+version = "0.5.2"
 description = "A Tauri App"
 authors = ["YcstA"]
 edition = "2021"

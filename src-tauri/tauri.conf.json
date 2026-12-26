@@ -1,6 +1,6 @@
 {
   "productName": "Vellum",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "identifier": "com.osvaldo.vellum",
   "build": {
     "beforeDevCommand": "npm run dev",
