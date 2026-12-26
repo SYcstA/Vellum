@@ -45,6 +45,15 @@ describe("an import", () => {
     expect([s().tasks.map((t) => t.text), s().notes.map((n) => n.title)]).toEqual([["Report"], ["Ideas"]]);
   });
 
+  it("whose data cannot be read afterwards does not leave the old lists, whose IDs are other rows now", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    failWhen(/SELECT Tasks\.ID/);
+    expect(await importBackup(other())).toMatch(/^C:\/data\/backups/);
+    expect(s()).toMatchObject({ loaded: false, loadFailed: true });
+    failWhen(null);
+    err.mockRestore();
+  });
+
   it("puts what was still being typed into the safety copy", async () => {
     const save = () => s().saveNoteContent(1, "new text");
     unsaved.add(save);

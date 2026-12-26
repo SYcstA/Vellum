@@ -39,6 +39,8 @@ function ToDoWidget() {
   const activeCategoryFilter = useAppStore((s) => s.activeCategoryFilter);
   const activeDateFilter = useAppStore((s) => s.activeDateFilter);
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
+  const loaded = useAppStore((s) => s.loaded);
+  const loadFailed = useAppStore((s) => s.loadFailed);
   const sheet = useSheet();
 
   const todayStr = useLocalToday();
@@ -284,7 +286,7 @@ function ToDoWidget() {
   return (
     <>
       <WidgetFrame name="todo" title="To-Do" minWidth={320} minHeight={280} fallback={{ x: 50, y: 50, width: 420, height: 400 }}
-        headerExtra={<button onClick={() => setShowAddForm(!showAddForm)} className={`${SOFT} ${SMALL}`}>{showAddForm ? "Close" : "New"}</button>}>
+        headerExtra={(loaded || !loadFailed) && <button onClick={() => setShowAddForm(!showAddForm)} className={`${SOFT} ${SMALL}`}>{showAddForm ? "Close" : "New"}</button>}>
         {/* With the form open the fixed part can be higher than the window: then everything scrolls. */}
         <div className={`flex-1 min-h-0 flex flex-col ${showAddForm ? "overflow-y-auto fade-end" : ""}`}>
           <div className="shrink-0 px-4 py-3 space-y-2 border-b border-white/8">
@@ -325,7 +327,7 @@ function ToDoWidget() {
           </div>
           <div ref={listRef} className={`flex-1 ${showAddForm ? "min-h-32" : "min-h-0"} overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pt-1.5 pb-4`}>
             {filteredPending.length === 0 && filteredCompleted.length === 0 ? (
-              <p className={`${EMPTY} pl-3 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks in [${activeCategoryFilter}].` : "No tasks yet. Click '+ New' to add one!"}</p>
+              loaded && <p className={`${EMPTY} pl-3 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks in [${activeCategoryFilter}].` : "No tasks yet. Click '+ New' to add one!"}</p>
             ) : (
               <>
                 {/* Pending: drag-reorder when no filter active; otherwise static. */}

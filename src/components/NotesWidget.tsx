@@ -33,6 +33,7 @@ function NotesWidget() {
   const addNote = useAppStore((s) => s.addNote);
   const reorderNotes = useAppStore((s) => s.reorderNotes);
   const light = useAppStore((s) => s.widgetThemeColor === "light");
+  const loaded = useAppStore((s) => s.loaded);
   const sheet = useSheet();
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -300,7 +301,7 @@ function NotesWidget() {
                 <input ref={searchRef} type="text" value={noteSearch} onChange={(e) => setNoteSearch(e.target.value)} placeholder="Search notes…" className={FIELD} />
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pb-4">
-              {!noteQuery && filteredNotes.length === 0 && <p className={`${EMPTY} pl-1`}>No notes.</p>}
+              {loaded && !noteQuery && filteredNotes.length === 0 && <p className={`${EMPTY} pl-1`}>No notes.</p>}
               {noteQuery && found.length === 0 && <p className={`${EMPTY} pl-1`}>No match.</p>}
               {/* Drag-reorder only on the full (unsearched) list — reordering a
                   filtered subset is ambiguous. While searching, render plain. */}

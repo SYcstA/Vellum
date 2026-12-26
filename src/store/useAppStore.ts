@@ -5,6 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type Database from "@tauri-apps/plugin-sql";
 import { shared, type WidgetName } from "./shared";
 import {
+  initSchema,
+  markSeeded,
   fetchTasks,
   fetchNotes,
   fetchLogs,
@@ -171,6 +173,8 @@ export interface AppState {
   tags: string[];
   loading: boolean;
   loaded: boolean;
+  /** The data could not be opened or read: with `loaded` false the lists are empty for that reason only. */
+  loadFailed: boolean;
   /** Goes up when all data was replaced: an ID a widget still holds may be another row now. */
   dataEpoch: number;
   /** A task To-Do has to show; `focus` puts the keyboard on it. A new object each time, and null once it is shown. */
@@ -184,6 +188,8 @@ export interface AppState {
   setTaskDraft: (draft: TaskDraft | null) => void;
 
   /* Actions */
+  /** Open the database and load everything; again after it failed. */
+  openData: () => Promise<void>;
   loadData: () => Promise<void>;
   addTask: (title: string, tags: string[], deadlineDate?: string, reminderDate?: string, repeat?: string) => Promise<void>;
   toggleTask: (taskId: number, currentlyCompleted: boolean) => Promise<void>;
@@ -502,11 +508,25 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       tags: [],
       loading: false,
       loaded: false,
+      loadFailed: false,
       dataEpoch: 0,
       ghost: false,
       taskDraft: null,
       // A copy: an object made in a widget window would keep its page in memory.
       setTaskDraft: (draft) => set({ taskDraft: draft && { ...draft } }),
+
+      openData: async () => {
+        set({ loading: true });
+        try {
+          await initSchema();
+          await markSeeded();
+        } catch (err) {
+          console.error("Database init failed:", err);
+          set({ loading: false, loadFailed: true });
+          return;
+        }
+        await get().loadData();
+      },
 
       loadData: async () => {
         set({ loading: true });
@@ -514,10 +534,10 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           const [tasks, notes, noteTaskLinks, tags] = await Promise.all([
             fetchTasks(), fetchNotes(), fetchNoteTaskLinks(), fetchAllTags(),
           ]);
-          set({ tasks, notes, noteTaskLinks, tags, loaded: true, loading: false });
+          set({ tasks, notes, noteTaskLinks, tags, loaded: true, loadFailed: false, loading: false });
         } catch (err) {
           console.error("Failed to load data from SQLite:", err);
-          set({ loading: false });
+          set({ loading: false, loadFailed: true });
         }
       },
 
@@ -744,6 +764,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         // could still reference vanished categories/dates.
         set((s) => ({
           tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [], askArchive: [], autoArchived: [],
+          loaded: true, loadFailed: false,
           highlightedNoteId: null,
           activeCategoryFilter: "",
           activeDateFilter: "",

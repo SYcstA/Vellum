@@ -21,7 +21,6 @@ import { placeDashboard, settleDashboard, useWindowBoundaryGuard } from "./utils
 import { tidyLayout, untouched, type Rect } from "./utils/layout";
 import { useDashboardWidgets, type Widget } from "./utils/widgets";
 import { DEFAULT_GHOST_SHORTCUT, LEGACY_GHOST_SHORTCUT } from "./utils/shortcut";
-import { initSchema, markSeeded } from "./store/db";
 import { useDeadlineReminders } from "./utils/useDeadlineReminders";
 import { useFocusTimer } from "./utils/useFocusTimer";
 import { useDisplayMode } from "./utils/useDisplayMode";
@@ -49,7 +48,6 @@ function App() {
   const loading = useAppStore((s) => s.loading);
   const loaded = useAppStore((s) => s.loaded);
   const [visible, setVisible] = useState(false);
-  const loadData = useAppStore((s) => s.loadData);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const wallpaperPath = useAppStore((s) => s.wallpaperPath);
   const setWidgetPosition = useAppStore((s) => s.setWidgetPosition);
@@ -71,13 +69,7 @@ function App() {
 
   useEffect(() => {
     async function boot() {
-      try {
-        await initSchema();
-        await markSeeded();
-        await loadData();
-      } catch (err) {
-        console.error("Database init failed:", err);
-      }
+      await useAppStore.getState().openData();
       // Re-apply the user's saved Ghost-Mode hotkey (Rust registers the default
       // on startup; this overrides it if the user rebound the combo). The old
       // Alt+G default migrates to the new default.
@@ -92,7 +84,7 @@ function App() {
       }
     }
     boot();
-  }, [loadData]);
+  }, []);
 
   // First launch: 95% of the monitor's work area, centered. Bypasses Windows'
   // frameless-maximize snap-back bugs entirely and leaves a glass margin

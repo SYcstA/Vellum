@@ -54,12 +54,13 @@ async function applyBackup(backup: BackupV1): Promise<string> {
 export const importBackup = fromMain("importBackup", () => async (backup: BackupV1): Promise<string> => {
   const reload = async () => {
     await useAppStore.getState().loadData();
-    useAppStore.setState((s) => ({ dataEpoch: s.dataEpoch + 1 }));
+    // Not read: then the lists still hold what is gone, and its IDs.
+    useAppStore.setState((s) => ({ dataEpoch: s.dataEpoch + 1, loaded: !s.loadFailed }));
   };
   try {
     const safetyPath = await applyBackup(backup);
     await reload();
-    await useAppStore.getState().refreshLogs();
+    await useAppStore.getState().refreshLogs().catch((err) => console.error("Refreshing the log failed:", err));
     useFocusStore.getState().reset(); // its task ID may now be another task
     // IDs changed: drop selections/filters that may point at rows that no longer exist.
     useAppStore.setState({ highlightedNoteId: null, askArchive: [], autoArchived: [], activeCategoryFilter: "", activeDateFilter: "" });

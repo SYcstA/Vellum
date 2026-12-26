@@ -91,6 +91,19 @@ it("remembers the Sound widget and the reminder sound choice", () => {
   expect(JSON.parse(localStorage.getItem("productivity-app-storage")!).state).toMatchObject({ isSoundOpen: true, reminderSoundInDnd: true });
 });
 
+it.each([["be opened", /CREATE TABLE/], ["be read", /SELECT Tasks\.ID/]])("data that cannot %s is not taken for empty, and can be tried again", async (_what, broken) => {
+  const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  useAppStore.setState({ loaded: false, tasks: [] });
+  failWhen(broken);
+  await s().openData();
+  expect(s()).toMatchObject({ loaded: false, loadFailed: true, loading: false });
+  failWhen(null);
+  await s().openData();
+  expect(s()).toMatchObject({ loaded: true, loadFailed: false, loading: false });
+  expect(s().tasks).toHaveLength(3);
+  err.mockRestore();
+});
+
 it("a factory reset tells the widgets that every ID is void", async () => {
   const { dataEpoch } = s();
   await s().resetAllData();

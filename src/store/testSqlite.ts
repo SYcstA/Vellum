@@ -42,7 +42,10 @@ export const pluginSql = {
         const r = raw.prepare(sql).run(...params);
         return { rowsAffected: Number(r.changes), lastInsertId: Number(r.lastInsertRowid) };
       },
-      select: async (sql: string, params: unknown[] = []) => raw.prepare(sql).all(...params).map((r: object) => ({ ...r })),
+      select: async (sql: string, params: unknown[] = []) => {
+        if (failOn?.test(sql)) throw new Error("disk full");
+        return raw.prepare(sql).all(...params).map((r: object) => ({ ...r }));
+      },
     }),
   },
 };

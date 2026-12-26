@@ -8,6 +8,7 @@ import { useSoundStore } from "../store/useSoundStore";
 import { BOTTOM, tidyLayout, unfold, type PlaceName, type Rect, type WidgetName } from "../utils/layout";
 import { clampWidgetPosition, useInView } from "../utils/window";
 import { close, setPin } from "./floatingActions";
+import DataFailed from "./DataFailed";
 import { IconButton } from "./ui";
 
 /** True in a window that holds a single widget (Floating mode). */
@@ -20,6 +21,9 @@ export function dragWindow(e: MouseEvent) {
   if (e.button !== 0 || e.detail !== 1 || (e.target as Element).closest(BUTTONS)) return;
   getCurrentWindow().startDragging().catch((err) => console.error("startDragging failed:", err));
 }
+
+/** The windows that show what is in the database. */
+const WITH_DATA: WidgetName[] = ["todo", "notes", "calendar", "log"];
 
 const BUTTONS = "button, input, select, textarea, a, label";
 
@@ -64,6 +68,7 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
   const own = stored ?? fallback ?? tidyLayout(window.innerWidth, window.innerHeight, [place])[place]!;
   const pos = useInView(own, minWidth, minHeight);
   const floating = isFloating();
+  const failed = useAppStore((s) => s.loadFailed && !s.loaded) && WITH_DATA.includes(name);
   const listOpen = useSoundStore((s) => bar && s.listOpen);
   const listUp = useSoundStore((s) => s.listUp);
   const box = listOpen ? unfold(pos, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight - BOTTOM }) : { ...pos, up: false };
@@ -84,7 +89,7 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
           {floating && <WindowButtons name={name} />}
         </div>
       </div>}
-      {typeof children === "function" ? children(floating ? listUp : box.up) : children}
+      {failed ? <DataFailed /> : typeof children === "function" ? children(floating ? listUp : box.up) : children}
     </div>
   );
 

@@ -106,7 +106,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Tags.** `TAG` with a tint: tag `text-indigo-300 bg-indigo-500/15`, date `text-white/60 bg-white/5`, due `amber`, overdue `red`, done `emerald`. One that takes a click is 24 px high.
 
-**Empty.** `EMPTY`: one short line, in the place of the list. No icon.
+**Empty.** `EMPTY`: one short line, in the place of the list. No icon. Only when `loaded` is true: data that could not be opened gets `DataFailed` from `WidgetFrame`, never an empty text.
 
 **Dialog.** `Dialog`, or `ConfirmModal` for a question. 380 px wide, title, content, buttons at the bottom right with the filled one last. Never a dialog in a dialog, except the question before deleting.
 
