@@ -48,11 +48,10 @@ it("the edit dialog says it too, not for a day that has passed, and not without 
   expect(note()).toBeNull();
 });
 
-it("says nothing when the Windows task is there to wake Vellum, which only the daily summary has", async () => {
-  act(() => useAppStore.setState({ reminderWhenClosed: true }));
+it("says nothing when the Windows task is there to wake Vellum, with or without the daily summary", async () => {
   await press("Edit task details");
   expect(note()).toBe(RUNNING);
-  act(() => useAppStore.setState({ remindersEnabled: true }));
+  act(() => useAppStore.setState({ reminderWhenClosed: true }));
   expect(note()).toBeNull();
 });
 

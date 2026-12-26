@@ -6,12 +6,13 @@ import { initSchema } from "../store/db";
 import { useAppStore } from "../store/useAppStore";
 import { useDeadlineReminders } from "./useDeadlineReminders";
 
-const tauri = vi.hoisted(() => ({ off: false, hidden: false, calls: [] as string[] }));
+const tauri = vi.hoisted(() => ({ off: false, hidden: false, calls: [] as string[], tasks: [] as unknown[] }));
 const toasts = vi.hoisted(() => [] as string[]);
 vi.mock("@tauri-apps/plugin-sql", async () => (await import("../store/testSqlite")).pluginSql);
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (cmd: string, args: unknown) => {
     tauri.calls.push(cmd);
+    if (cmd === "set_reminder_task") tauri.tasks.push(args);
     return cmd === "notifications_off" ? tauri.off : cmd === "launched_for_reminder" ? tauri.hidden : tauriCore.invoke(cmd, args);
   },
   convertFileSrc: (path: string) => path,
@@ -42,7 +43,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   localStorage.clear();
   toasts.length = 0;
-  Object.assign(tauri, { off: false, hidden: false, calls: [] });
+  Object.assign(tauri, { off: false, hidden: false, calls: [], tasks: [] });
   at("2026-12-24T08:58");
   freshSqlite();
   await initSchema();
@@ -166,4 +167,13 @@ it("the next one of a repeating task does not come for a day that was over when 
   at("2026-12-25T09:00");
   await wait(MINUTE);
   expect(toasts).toEqual(["Reminder: Water the plants"]);
+});
+
+it("the Windows task for a closed Vellum is there without the daily summary, and moves with the time", async () => {
+  useAppStore.setState({ reminderWhenClosed: true });
+  await start();
+  await act(async () => useAppStore.setState({ reminderTime: "10:30" }));
+  await act(async () => useAppStore.setState({ remindersEnabled: true }));
+  await act(async () => useAppStore.setState({ remindersEnabled: false }));
+  expect(tauri.tasks).toEqual([{ enabled: true, time: "09:00" }, { enabled: true, time: "10:30" }]);
 });

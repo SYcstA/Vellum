@@ -99,9 +99,9 @@ export function useDeadlineReminders(): void {
   // Errors are expected in dev builds, so they are only logged.
   useEffect(() => {
     if (!whenClosed) return; // toggling it off already deleted the task
-    invoke("set_reminder_task", { enabled: enabled && whenClosed, time })
+    invoke("set_reminder_task", { enabled: true, time })
       .catch((err) => console.debug("Reminder task not updated:", err));
-  }, [enabled, whenClosed, time]);
+  }, [whenClosed, time]);
 
   // Started by the scheduled task: once the data is loaded and the check has run,
   // give the toast a moment to be handed to Windows, then quit.

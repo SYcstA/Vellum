@@ -6,7 +6,7 @@ import { notificationsOff, TURNED_OFF } from "../utils/notify";
 /** Under "Remind on": what can keep the reminder of that day from coming. Nothing if it will. */
 export default function ReminderNote({ date }: { date: string }) {
   const time = useAppStore((s) => s.reminderTime);
-  const wakes = useAppStore((s) => s.remindersEnabled && s.reminderWhenClosed);
+  const wakes = useAppStore((s) => s.reminderWhenClosed);
   const [off, setOff] = useState(false);
   useEffect(() => { if (date) void notificationsOff().then(setOff); }, [date]);
 

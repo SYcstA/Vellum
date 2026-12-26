@@ -66,7 +66,7 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 For 8 seconds after you delete a task, a note or a tag, **Undo** brings it back with its tags and links. A tag also brings back the tasks that were deleted with it, and its question says how many those are.
 
 ### Reminders on Their Own Day
-A **Remind on** day now also works with the daily summary off, and one that passed while Vellum or the PC was off is made up for once. The task form says when the reminder comes, and tells you if Windows has notifications of Vellum turned off.
+A **Remind on** day now also works with the daily summary off, and one that passed while Vellum or the PC was off is made up for once. With **Settings → Deadline Reminder → Also remind when Vellum is closed** it comes after Quit too, also without the summary. The task form says when the reminder comes, and tells you if Windows has notifications of Vellum turned off.
 
 ### Check for Updates
 **Settings** ends with the version you have and a **Check for updates** button. Vellum asks GitHub only when you press it, never by itself.

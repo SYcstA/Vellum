@@ -262,12 +262,12 @@ function SettingsWidget() {
   };
   // They may be turned off long after the summary was switched on. Coming back from Windows Settings gives a focus.
   useEffect(() => {
-    if (!remindersEnabled) return;
+    if (!remindersEnabled && !reminderWhenClosed) return;
     const look = () => void notificationsOff().then((off) => setReminderError((now) => (off ? TURNED_OFF : now === TURNED_OFF ? "" : now)));
     look();
     window.addEventListener("focus", look);
     return () => window.removeEventListener("focus", look);
-  }, [remindersEnabled]);
+  }, [remindersEnabled, reminderWhenClosed]);
   const handleTestNotification = async () => {
     try {
       if (await blocked()) return;
@@ -434,18 +434,20 @@ function SettingsWidget() {
                         days
                       </div>
                     </div>
-                    <Switch on={reminderWhenClosed} onChange={handleToggleWhenClosed} row>Also remind when Vellum is closed</Switch>
-                    <Switch on={reminderSoundInDnd} onChange={setReminderSoundInDnd} row>Play sound in Do Not Disturb</Switch>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={NOTE}>Last notification: {lastSent ?? "none yet"}</span>
-                      <button onClick={handleTestNotification} className={`${QUIET} ${SMALL}`}>Send test</button>
-                    </div>
+                    <p className={NOTE}>Last summary: {lastSent ?? "none yet"}</p>
                     {lastCheck && <p className={NOTE}>Last check: {lastCheck}</p>}
                   </>
                 )}
+                {/* Also for tasks with a "Remind on" day, which come without the summary. */}
+                <Switch on={reminderWhenClosed} onChange={handleToggleWhenClosed} row>Also remind when Vellum is closed</Switch>
+                <Switch on={reminderSoundInDnd} onChange={setReminderSoundInDnd} row>Play sound in Do Not Disturb</Switch>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-white/90">See and hear a reminder</span>
+                  <button onClick={handleTestNotification} className={`${QUIET} ${SMALL}`}>Send test</button>
+                </div>
                 {reminderInfo && <p role="status" className="text-[11px] leading-snug text-white/90">{reminderInfo}</p>}
                 <p className={NOTE}>
-                  Time is 24-hour: hour on the left, minute on the right. One toast a day for tasks due or past due. Tasks with a "Remind on" day come at this time too, also without the summary. {remindersEnabled && reminderWhenClosed ? "A Windows scheduled task wakes Vellum in the background at that time, even after Quit." : "Works while Vellum is running (the tray counts)."}
+                  Time is 24-hour: hour on the left, minute on the right. One toast a day for tasks due or past due. Tasks with a "Remind on" day come at this time too, also without the summary. {reminderWhenClosed ? "A Windows scheduled task wakes Vellum in the background at that time, even after Quit." : "Works while Vellum is running (the tray counts)."}
                 </p>
                 {reminderError && <p role="alert" className={ERROR}>{reminderError}</p>}
               </Group>

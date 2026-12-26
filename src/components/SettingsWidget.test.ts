@@ -70,7 +70,12 @@ it("the reminder time can be set without the daily summary: tasks with a day of 
   await act(async () => root.render(createElement(SettingsWidget)));
   expect(host.querySelector<HTMLInputElement>("[aria-label=Hour]")!.disabled).toBe(false);
   expect(host.textContent).toContain('Tasks with a "Remind on" day come at this time too, also without the summary.');
-  // The Windows task goes with the summary.
+  // So do these, with the summary off.
+  expect(host.textContent).toContain("A Windows scheduled task wakes Vellum");
+  const names = [...host.querySelectorAll("[role=switch]")].map((b) => b.textContent);
+  expect(names).toEqual(expect.arrayContaining(["Also remind when Vellum is closed", "Play sound in Do Not Disturb"]));
+  expect(host.textContent).toContain("Send test");
+  await press("Also remind when Vellum is closed");
   expect(host.textContent).toContain("Works while Vellum is running");
   act(() => root.unmount());
   host.remove();
