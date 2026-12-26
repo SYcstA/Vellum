@@ -1,6 +1,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSqlite } from "../store/testSqlite";
 import { initSchema } from "../store/db";
 import { useAppStore } from "../store/useAppStore";
@@ -26,6 +26,9 @@ vi.mock("../store/backupIO", async (original) => {
   return { ...real, ...io };
 });
 vi.mock("@tauri-apps/plugin-fs", () => ({ BaseDirectory: {}, mkdir: async () => {}, readDir: async () => [], remove: async () => {}, writeTextFile: async () => {}, rename: async () => {} }));
+const openUrl = vi.hoisted(() => vi.fn(async (_url: string) => {}));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.5.3" }));
 vi.mock("@tauri-apps/api/path", () => ({ appDataDir: async () => "app", join: async (...parts: string[]) => parts.join("/") }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -143,5 +146,53 @@ describe("copies", () => {
     await press("Factory Reset");
     await press("Delete Everything");
     expect(host.querySelector("[role=alert]")!.textContent).toBe("Factory Reset failed, nothing was deleted: disk full");
+  });
+});
+
+describe("updates", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  const fetched = vi.fn();
+  beforeEach(async () => {
+    vi.stubGlobal("fetch", fetched.mockReset());
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    await act(async () => root.render(createElement(SettingsWidget)));
+  });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  const latest = (tag_name: string) => fetched.mockResolvedValue({ ok: true, json: async () => ({ tag_name }) });
+
+  it("shows the version at the end, and asks nobody by itself", () => {
+    expect([...host.querySelectorAll("h3")].pop()!.textContent).toBe("Vellum 0.5.3");
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("says that this is the latest version", async () => {
+    latest("v0.5.3");
+    await press("Check for updates");
+    expect(host.querySelector("[role=status]")?.textContent).toBe("You have the latest version.");
+    expect(fetched).toHaveBeenCalledOnce();
+  });
+
+  it("names a newer version and opens its page in the browser", async () => {
+    latest("v0.10.0");
+    await press("Check for updates");
+    expect(host.querySelector("[role=status]")?.textContent).toBe("Version 0.10.0 is available.");
+    expect(openUrl).not.toHaveBeenCalled();
+    await press("Open download page");
+    expect(openUrl.mock.calls).toEqual([["https://github.com/SYcstA/Vellum/releases/latest"]]);
+  });
+
+  it("says when it could not be checked, until it can", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetched.mockRejectedValue(new TypeError("Failed to fetch"));
+    await press("Check for updates");
+    expect(host.querySelector("[role=alert]")?.textContent).toBe("Could not check for updates. Try again later.");
+    expect(host.textContent).not.toContain("latest version");
+    latest("v0.5.3");
+    await press("Check for updates");
+    expect(host.querySelector("[role=alert]")).toBeNull();
+    expect(host.querySelector("[role=status]")?.textContent).toBe("You have the latest version.");
+    vi.mocked(console.error).mockRestore();
   });
 });

@@ -1,6 +1,8 @@
 import { useState, useEffect, type ReactNode } from "react";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { open } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
 import { sendReminder } from "../utils/reminderToast";
@@ -14,8 +16,9 @@ import type { BackupV1 } from "../store/backup";
 import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
 import { tidyFloating } from "../utils/floatWindows";
 import { tidyDashboard } from "../utils/widgets";
+import { newerVersion, RELEASE_PAGE } from "../utils/update";
 import { SIZES } from "../utils/zoom";
-import { HEADING, IconButton, NUMBER, percent, PLAIN, QUIET, Slider, SMALL, SOFT, SOFT_DANGER, Switch, Tabs } from "./ui";
+import { HEADING, IconButton, Message, NUMBER, percent, PLAIN, QUIET, Slider, SMALL, SOFT, SOFT_DANGER, Switch, Tabs } from "./ui";
 import WidgetFrame, { isFloating } from "./WidgetFrame";
 
 /** `aside` is what the whole group is about: its value, or its one or two buttons. */
@@ -334,6 +337,20 @@ function SettingsWidget() {
     }
   };
 
+  const [version, setVersion] = useState("");
+  useEffect(() => { getVersion().then(setVersion, (err) => console.error("getVersion failed:", err)); }, []);
+  /** What the last check said: a newer version, or null for none. */
+  const [update, setUpdate] = useState<"not asked" | "checking" | "failed" | { newer: string | null }>("not asked");
+  const handleCheckUpdate = async () => {
+    setUpdate("checking");
+    try {
+      setUpdate({ newer: await newerVersion(version) });
+    } catch (err) {
+      console.error("Update check failed:", err);
+      setUpdate("failed");
+    }
+  };
+
   // Wallpaper, tidying and see-through widgets belong to the Dashboard.
   const inFloating = displayMode === "floating" || isFloating();
   return (
@@ -430,6 +447,12 @@ function SettingsWidget() {
               <Group name="Danger Zone">
                 <button onClick={() => setResetAsk("first")} className={`${SOFT_DANGER} ${SMALL} !bg-red-500/15 hover:!bg-red-500/25`}><Trash2 size={13} strokeWidth={1.75} />Factory Reset — Delete All Data</button>
                 {resetError && <p role="alert" className={ERROR}>{resetError}</p>}
+              </Group>
+              <Group name={`Vellum ${version}`} aside={<button onClick={handleCheckUpdate} disabled={!version || update === "checking"} className={`${QUIET} ${SMALL}`}>Check for updates</button>}>
+                {update === "failed" ? <Message wrong>Could not check for updates. Try again later.</Message>
+                  : typeof update !== "object" ? null
+                  : update.newer ? <Message action={["Open download page", () => { openUrl(RELEASE_PAGE).catch((err) => console.error("openUrl failed:", err)); }]}>{`Version ${update.newer} is available.`}</Message>
+                  : <Message>You have the latest version.</Message>}
               </Group>
             </div>
           </div>
