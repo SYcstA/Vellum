@@ -2,6 +2,8 @@
   "name": "vellum",
   "private": true,
   "version": "0.5.2",
+  "description": "A desktop workspace for Windows: tasks, notes, calendar, focus timer and sound, as one dashboard or as floating widgets",
+  "license": "MIT",
   "author": "YcstA",
   "type": "module",
   "scripts": {
