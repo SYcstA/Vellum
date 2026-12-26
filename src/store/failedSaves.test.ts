@@ -186,3 +186,24 @@ it("typed text is kept while the database is still waiting, and no longer once i
   expect(localStorage.getItem("vellum_unsaved_notes")).toBeNull();
   expect(note()).toEqual({ Title: "Ideas", Content: "typed" });
 });
+
+it("a note that is still being saved is not called unsaved by another change", async () => {
+  let go = () => {};
+  holdWhen(/SET Content/, new Promise((r) => { go = r; }));
+  const saving = s().saveNoteContent(1, "typed");
+  await vi.advanceTimersByTimeAsync(0);
+  await s().setNoteArchived("n2", true);
+  expect(s().saveFailed.notes).toBeUndefined();
+  go();
+  await saving;
+  expect([s().saveFailed.notes, note(), localStorage.getItem("vellum_unsaved_notes")]).toEqual([undefined, { Title: "Ideas", Content: "typed" }, null]);
+});
+
+it("text that failed is still tried again after another change of the same note is saved", async () => {
+  failWhen(/SET Content/);
+  await s().saveNoteContent(1, "typed");
+  await s().editNoteTitle(1, "Plans");
+  failWhen(null);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect([s().saveFailed.notes, note(), localStorage.getItem("vellum_unsaved_notes")]).toEqual([undefined, { Title: "Plans", Content: "typed" }, null]);
+});

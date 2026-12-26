@@ -399,10 +399,12 @@ async function joinNotes(get: StoreGet, taskId: string, newTags: string[]): Prom
   }
 }
 
-/** Notes whose title or text the database did not take, with what they should be. Kept over a restart too. */
+/** Notes whose title or text is not in the database yet, with what they should be. Kept over a restart too. */
 const KEPT_KEY = "vellum_unsaved_notes";
 const RETRY_MS = 5000;
 const kept = new Map<number, { title: string; text: string }>();
+/** Those of them that the database did not take: they are tried again. The others are being written right now. */
+const failing = new Set<number>();
 let retry: ReturnType<typeof setTimeout> | undefined;
 
 function storeKept(): void {
@@ -413,24 +415,24 @@ function storeKept(): void {
 }
 function keepNote(set: StoreSet, get: StoreGet, id: number): void {
   const note = get().notes.find((n) => numericNoteId(n.id) === id);
-  if (note) kept.set(id, { title: note.title, text: note.text });
+  if (note) { kept.set(id, { title: note.title, text: note.text }); failing.add(id); }
   storeKept();
   tryLater(set, get);
 }
 function tryLater(set: StoreSet, get: StoreGet): void {
   clearTimeout(retry);
-  if (kept.size > 0) retry = setTimeout(() => void saveKept(set, get), RETRY_MS);
+  if (failing.size > 0) retry = setTimeout(() => void saveKept(set, get), RETRY_MS);
 }
 async function saveKept(set: StoreSet, get: StoreGet): Promise<void> {
-  if (kept.size === 0) return;
-  for (const id of [...kept.keys()]) {
+  if (failing.size === 0) return;
+  for (const id of [...failing]) {
     const now = () => get().notes.find((n) => numericNoteId(n.id) === id);
     const note = now();
     if (!note) continue; // not read yet
     try {
       await updateNote(id, note.title, note.text);
       // Not if it was typed on meanwhile, and that failed.
-      if (now()?.text === note.text && now()?.title === note.title) kept.delete(id);
+      if (now()?.text === note.text && now()?.title === note.title) { kept.delete(id); failing.delete(id); }
     } catch (err) {
       console.error("Saving the note failed again:", err);
       keepNote(set, get, id);
@@ -443,18 +445,18 @@ async function saveKept(set: StoreSet, get: StoreGet): Promise<void> {
 /** Keeps the note while it is written: Vellum may be quit while the database is still waiting. */
 async function writeNote(set: StoreSet, get: StoreGet, id: number, write: () => Promise<unknown>): Promise<void> {
   const note = get().notes.find((n) => numericNoteId(n.id) === id);
-  const more = kept.has(id); // something else of this note is still to be written
   const mine = { title: note?.title ?? "", text: note?.text ?? "" };
   if (note) kept.set(id, mine);
   storeKept();
   await write();
-  if (!more && kept.get(id) === mine) forgetKept(id);
+  // Not if it was typed on meanwhile, or if something else of it failed before.
+  if (kept.get(id) === mine && !failing.has(id)) forgetKept(id);
   await saveKept(set, get); // it works again
 }
 /** The notes of the database, with what it did not take of them. */
 function withKept(notes: Note[]): Note[] {
   if (kept.size === 0) {
-    try { for (const [id, note] of JSON.parse(localStorage.getItem(KEPT_KEY) ?? "[]")) kept.set(id, note); } catch { /* unreadable: nothing to add */ }
+    try { for (const [id, note] of JSON.parse(localStorage.getItem(KEPT_KEY) ?? "[]")) { kept.set(id, note); failing.add(id); } } catch { /* unreadable: nothing to add */ }
   }
   return notes.map((n) => ({ ...n, ...kept.get(numericNoteId(n.id)) }));
 }
@@ -462,13 +464,13 @@ function withKept(notes: Note[]): Note[] {
 export const keptOf = (id: number) => kept.get(id);
 /** When these notes are gone, or all data is. */
 export function forgetKept(id?: number): void {
-  if (id === undefined) kept.clear(); else kept.delete(id);
+  if (id === undefined) { kept.clear(); failing.clear(); } else { kept.delete(id); failing.delete(id); }
   storeKept();
 }
 
 /** After every change: did the database take it? */
 function told(set: StoreSet, where: SavesIn, ok: boolean): void {
-  const text = where === "notes" && kept.size > 0 ? "Could not save. Vellum keeps your text and tries again." : ok ? undefined : "Could not save.";
+  const text = where === "notes" && failing.size > 0 ? "Could not save. Vellum keeps your text and tries again." : ok ? undefined : "Could not save.";
   set((s) => (s.saveFailed[where] === text ? s : { saveFailed: { ...s.saveFailed, [where]: text } }));
 }
 
