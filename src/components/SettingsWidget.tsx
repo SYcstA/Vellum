@@ -312,7 +312,7 @@ function SettingsWidget() {
       const safetyPath = await importBackup(backup);
       setBackupMsg({ ok: true, text: `Imported. Previous data saved to ${safetyPath}` });
     } catch (err) {
-      setBackupMsg({ ok: false, text: `Import failed: ${String(err)}. Data may be incomplete; restore from the backups folder in the app data directory.` });
+      setBackupMsg({ ok: false, text: `Import failed, nothing was changed: ${String(err)}` });
     } finally {
       setBackupBusy(false);
     }

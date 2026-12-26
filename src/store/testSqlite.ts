@@ -13,6 +13,26 @@ export const all = (sql: string): any[] => raw.prepare(sql).all().map((r: object
 /** Statements matching this throw; null turns it off. */
 export const failWhen = (pattern: RegExp | null): void => { failOn = pattern; };
 
+/** Stand-in for the command in src-tauri/src/database.rs, which the page calls through `invoke`. */
+export const runTransaction = async ({ statements }: { statements: [string, unknown[]][] }): Promise<void> => {
+  raw.exec("BEGIN");
+  try {
+    for (const [sql, values] of statements) {
+      if (failOn?.test(sql)) throw new Error("disk full");
+      raw.prepare(sql).run(...values);
+    }
+    raw.exec("COMMIT");
+  } catch (err) {
+    raw.exec("ROLLBACK");
+    throw err;
+  }
+};
+/** Stand-in for @tauri-apps/api/core. */
+export const tauriCore = {
+  invoke: async (cmd: string, args: any) => (cmd === "run_transaction" ? runTransaction(args) : null),
+  convertFileSrc: (path: string) => path,
+};
+
 /** Stand-in for @tauri-apps/plugin-sql. */
 export const pluginSql = {
   default: {

@@ -4,6 +4,7 @@ import { initSchema } from "./db";
 import { useAppStore } from "./useAppStore";
 
 vi.mock("@tauri-apps/plugin-sql", async () => (await import("./testSqlite")).pluginSql);
+vi.mock("@tauri-apps/api/core", async () => (await import("./testSqlite")).tauriCore);
 
 const s = () => useAppStore.getState();
 const rows = () => s().tasks.map((t) => [t.id, t.completed, t.deadlineDate]);

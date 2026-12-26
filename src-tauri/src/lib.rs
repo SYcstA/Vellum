@@ -13,6 +13,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 mod albums;
+mod database;
 mod music;
 #[cfg(windows)]
 mod switcher;
@@ -282,6 +283,7 @@ pub fn run() {
             set_reminder_task,
             set_focus_alarm,
             list_audio,
+            database::run_transaction,
             albums::download_song,
             albums::cancel_download,
             albums::remove_songs,

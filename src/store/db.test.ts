@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { all, exec, failWhen, freshSqlite } from "./testSqlite";
 
 vi.mock("@tauri-apps/plugin-sql", async () => (await import("./testSqlite")).pluginSql);
+vi.mock("@tauri-apps/api/core", async () => (await import("./testSqlite")).tauriCore);
 
 /** v0.3 tables, before the repeat columns. */
 const V03_TASKS = `CREATE TABLE Tasks (ID INTEGER PRIMARY KEY AUTOINCREMENT, Category_ID INTEGER NOT NULL, Title TEXT NOT NULL,
@@ -50,6 +51,34 @@ describe("archived notes", () => {
     const dump = await db.dumpTables();
     await db.replaceAllTables(dump);
     expect((await db.fetchNotes()).map((n) => [n.title, n.archived])).toEqual([["Kept", false], ["Put away", true]]);
+  });
+});
+
+describe("replacing or deleting everything", () => {
+  beforeEach(async () => {
+    await db.initSchema();
+    const { taskId } = await db.createTask("Report", ["Work", "Office"], "2026-12-21");
+    const { noteId } = await db.createNote("Ideas", "<p>x</p>");
+    await db.linkNoteToTask(noteId, taskId);
+  });
+
+  it.each([
+    ["an import", /INSERT INTO Notes/, () => ({ categories: [], tasks: [], taskTags: [], notes: [{ ID: 1, Title: "New", Content: "", Position: 1, Archived: 0 }], noteTaskTags: [], logs: [] })],
+    ["an import, at its very last row", /INSERT INTO Logs/, () => ({ categories: [], tasks: [], taskTags: [], notes: [], noteTaskTags: [], logs: [{ Timestamp: "", Action_Type: "", Detail: "", Entity_Type: null, Entity_ID: null }] })],
+    ["a factory reset", /DELETE FROM Tasks/, null],
+  ])("%s that fails halfway changes nothing", async (_what, broken, backup) => {
+    const before = await db.dumpTables();
+    failWhen(broken);
+    await expect(backup ? db.replaceAllTables(backup()) : db.factoryReset()).rejects.toThrow("disk full");
+    failWhen(null);
+    expect(await db.dumpTables()).toEqual(before);
+    expect(before.tasks).toHaveLength(1);
+  });
+
+  it("a factory reset leaves no row, and starts to count from 1 again", async () => {
+    await db.factoryReset();
+    expect(Object.values(await db.dumpTables())).toEqual([[], [], [], [], [], []]);
+    expect((await db.createTask("First", ["Work"])).taskId).toBe(1);
   });
 });
 

@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import Database from "@tauri-apps/plugin-sql";
 import type { Task, Note, LogEntry } from "./useAppStore";
 import type { BackupTables } from "./backup";
@@ -23,6 +24,16 @@ export const getDb = fromMain("getDb", () => async (): Promise<Database> => {
   }
   return db;
 });
+
+type Statement = [sql: string, values: (string | number | null)[]];
+/** Every statement or none, also when Vellum ends before the last one (src-tauri/src/database.rs). Main window only. */
+async function allOrNothing(statements: Statement[]): Promise<void> {
+  await getDb();
+  await invoke("run_transaction", { db: dbUrl(import.meta.env.DEV), statements });
+}
+
+/** The last one resets the AUTOINCREMENT counters: new rows start from ID 1 again, or after the highest one put in with its ID. */
+const EMPTY_ALL = ["Note_Task_Tags", "Task_Tags", "Logs", "Notes", "Tasks", "Categories", "sqlite_sequence"].map((table): Statement => [`DELETE FROM ${table}`, []]);
 
 export async function initSchema(): Promise<void> {
   const d = await getDb();
@@ -651,16 +662,9 @@ export async function fetchLogs(): Promise<LogEntry[]> {
   }));
 }
 
-/** Factory reset: delete all data from all tables */
+/** Factory reset: delete all data from all tables. If it fails nothing has changed. */
 export async function factoryReset(): Promise<void> {
-  const d = await getDb();
-  await d.execute("DELETE FROM Note_Task_Tags");
-  await d.execute("DELETE FROM Logs");
-  await d.execute("DELETE FROM Notes");
-  await d.execute("DELETE FROM Tasks");
-  await d.execute("DELETE FROM Categories");
-  // Reset AUTOINCREMENT counters so next records start from id=1 again.
-  try { await d.execute("DELETE FROM sqlite_sequence"); } catch {}
+  await allOrNothing(EMPTY_ALL);
   // Keep `vellum_seeded` set so markSeeded() does NOT repopulate placeholders
   // on the next launch — true blank slate.
   localStorage.setItem("vellum_seeded", "true");
@@ -721,47 +725,27 @@ export async function dumpTables(): Promise<BackupTables> {
 }
 
 /**
- * Replace ALL data with a backup, keeping IDs so links stay valid.
- * Caller must have run `parseBackup` first (nothing is validated here) and
- * should have exported the current data: this is NOT atomic (see the
- * atomicity caveat in useAppStore.ts), so a mid-way failure leaves a
- * partial DB that only that pre-import export can repair.
+ * Replace ALL data with a backup, keeping IDs so links stay valid. If it fails
+ * nothing has changed. Caller must have run `parseBackup` first (nothing is validated here).
  */
 export async function replaceAllTables(b: BackupTables): Promise<void> {
-  const d = await getDb();
-  for (const t of ["Note_Task_Tags", "Task_Tags", "Logs", "Notes", "Tasks", "Categories"]) {
-    await d.execute(`DELETE FROM ${t}`);
-  }
-  // Reset AUTOINCREMENT counters; the explicit-ID inserts below re-seed them
-  // to each table's max ID, so rows added after import never collide.
-  try { await d.execute("DELETE FROM sqlite_sequence"); } catch {}
-
-  for (const c of b.categories) {
-    await d.execute("INSERT INTO Categories (ID, Name) VALUES (?1, ?2)", [c.ID, c.Name]);
-  }
-  // By ID, so a task exists before the one that follows it points at it.
-  for (const t of [...b.tasks].sort((x, y) => x.ID - y.ID)) {
-    await d.execute(
+  await allOrNothing([
+    ...EMPTY_ALL,
+    ...b.categories.map((c): Statement => ["INSERT INTO Categories (ID, Name) VALUES (?1, ?2)", [c.ID, c.Name]]),
+    // By ID, so a task exists before the one that follows it points at it.
+    ...[...b.tasks].sort((x, y) => x.ID - y.ID).map((t): Statement => [
       "INSERT INTO Tasks (ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position, Repeat, Repeat_From) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-      [t.ID, t.Category_ID, t.Title, t.Deadline_Date, t.Completion_Date, t.Reminder_Date, t.Status, t.Position, t.Repeat, t.Repeat_From]
-    );
-  }
-  for (const r of b.taskTags) {
-    await d.execute("INSERT INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ?2)", [r.Task_ID, r.Tag_ID]);
-  }
-  for (const n of b.notes) {
-    await d.execute(
+      [t.ID, t.Category_ID, t.Title, t.Deadline_Date, t.Completion_Date, t.Reminder_Date, t.Status, t.Position, t.Repeat, t.Repeat_From],
+    ]),
+    ...b.taskTags.map((r): Statement => ["INSERT INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ?2)", [r.Task_ID, r.Tag_ID]]),
+    ...b.notes.map((n): Statement => [
       "INSERT INTO Notes (ID, Title, Content, Position, Archived) VALUES (?1, ?2, ?3, ?4, ?5)",
-      [n.ID, n.Title, n.Content, n.Position, n.Archived]
-    );
-  }
-  for (const r of b.noteTaskTags) {
-    await d.execute("INSERT INTO Note_Task_Tags (Note_ID, Task_ID) VALUES (?1, ?2)", [r.Note_ID, r.Task_ID]);
-  }
-  for (const l of b.logs) {
-    await d.execute(
+      [n.ID, n.Title, n.Content, n.Position, n.Archived],
+    ]),
+    ...b.noteTaskTags.map((r): Statement => ["INSERT INTO Note_Task_Tags (Note_ID, Task_ID) VALUES (?1, ?2)", [r.Note_ID, r.Task_ID]]),
+    ...b.logs.map((l): Statement => [
       "INSERT INTO Logs (Timestamp, Action_Type, Detail, Entity_Type, Entity_ID) VALUES (?1, ?2, ?3, ?4, ?5)",
-      [l.Timestamp, l.Action_Type, l.Detail, l.Entity_Type, l.Entity_ID]
-    );
-  }
+      [l.Timestamp, l.Action_Type, l.Detail, l.Entity_Type, l.Entity_ID],
+    ]),
+  ]);
 }

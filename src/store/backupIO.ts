@@ -3,6 +3,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { BaseDirectory, mkdir, readDir, readTextFile, remove, writeTextFile } from "@tauri-apps/plugin-fs";
 import { appDataDir, join } from "@tauri-apps/api/path";
 import { backupFileName, backupsToDelete, parseBackup, preImportFileName, serializeBackup, type BackupV1 } from "./backup";
+import { saveTyped } from "../utils/draft";
 import { dumpTables, replaceAllTables } from "./db";
 import { fromMain } from "./shared";
 import { useAppStore } from "./useAppStore";
@@ -14,11 +15,17 @@ const SAFETY_DIR = "backups";
 /** How many automatic pre-import copies to keep; older ones are deleted. */
 const KEEP_SAFETY_COPIES = 5;
 
+/** Everything as the text of a backup, with what is still being typed. */
+async function currentData(): Promise<string> {
+  await saveTyped();
+  return serializeBackup(await dumpTables());
+}
+
 /** Ask for a location and write the current data there. Returns the path, or null if cancelled. */
 export async function exportBackup(): Promise<string | null> {
   const path = await save({ defaultPath: backupFileName(), filters: FILTERS });
   if (!path) return null;
-  await writeTextFile(path, serializeBackup(await dumpTables()));
+  await writeTextFile(path, await currentData());
   return path;
 }
 
@@ -31,19 +38,19 @@ export async function pickBackup(): Promise<{ path: string; backup: BackupV1 } |
 
 /**
  * Save a safety copy of the current data, then replace everything with `backup`.
- * Returns the safety copy's path. If the safety copy cannot be written nothing
- * is replaced (the error propagates).
+ * Returns the safety copy's path. If either cannot be done nothing is replaced
+ * (the error propagates).
  */
 async function applyBackup(backup: BackupV1): Promise<string> {
   await mkdir(SAFETY_DIR, { baseDir: BaseDirectory.AppData, recursive: true });
   const name = preImportFileName();
-  await writeTextFile(`${SAFETY_DIR}/${name}`, serializeBackup(await dumpTables()), { baseDir: BaseDirectory.AppData });
+  await writeTextFile(`${SAFETY_DIR}/${name}`, await currentData(), { baseDir: BaseDirectory.AppData });
   await pruneSafetyCopies();
   await replaceAllTables(backup);
   return join(await appDataDir(), SAFETY_DIR, name);
 }
 
-/** Apply a backup and reload the stores. The main window does it: a Settings window closed halfway would leave half the data. */
+/** Apply a backup and reload the stores. The main window does it, as a Settings window can be closed halfway. An error means that nothing was replaced. */
 export const importBackup = fromMain("importBackup", () => async (backup: BackupV1): Promise<string> => {
   const reload = async () => {
     await useAppStore.getState().loadData();
