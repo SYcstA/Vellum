@@ -1,10 +1,11 @@
 """Make every app icon in src-tauri/icons from logo.svg.
 
-Up to 24 px the bolder logo-small.svg is used, so that the V stays readable in
-the taskbar and the tray. Needs Pillow and `npm ci`. Run: python scripts/icons.py
+Up to 24 px, and for the tray (tray.png), the bolder logo-small.svg is used, so
+that the V stays readable when small. Needs Pillow and `npm ci`. Run: python scripts/icons.py
 """
 import io
 import pathlib
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -13,9 +14,10 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ICONS = ROOT / "src-tauri" / "icons"
-# Tauri takes the first layer for the window and the tray: 32 px stays in front.
+# Tauri takes the first layer for the window: 32 px stays in front.
 LAYERS = [32, 16, 20, 24, 40, 48, 64, 256]
 SMALL = 24
+TRAY = 32  # Windows shrinks it to 16 px on a screen at 100%
 
 
 def tauri_icon(*args: str) -> subprocess.Popen:
@@ -43,6 +45,7 @@ def main() -> None:
             tauri_icon("logo.svg", "--ios-color", "#615fff"),
             tauri_icon("logo.svg", "-p", sizes(False), "-o", temp),
             tauri_icon("logo-small.svg", "-p", sizes(True), "-o", temp),
+            tauri_icon("logo-small.svg", "-p", str(TRAY), "-o", f"{temp}/tray"),
         ]
         if any([run.wait() for run in runs]):
             raise SystemExit("tauri icon failed")
@@ -50,6 +53,7 @@ def main() -> None:
         for size in LAYERS:
             with Image.open(pathlib.Path(temp) / f"{size}x{size}.png") as image:
                 layers.append(layer(image.convert("RGBA")))
+        shutil.copy(pathlib.Path(temp) / "tray" / f"{TRAY}x{TRAY}.png", ICONS / "tray.png")
     offset, directory = 6 + 16 * len(layers), b""
     for size, data in zip(LAYERS, layers):
         directory += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(data), offset)

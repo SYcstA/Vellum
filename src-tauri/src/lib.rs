@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{NewWindowFeatures, NewWindowResponse},
     Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl,
     WebviewWindowBuilder, WindowEvent, Wry,
@@ -67,19 +67,7 @@ pub fn run() {
         if args.iter().any(|a| a == AUTOSTART) {
             return;
         }
-        if ask_floating(app, "show") {
-            return;
-        }
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
-            if let Some(toggle_mi) = app.try_state::<ToggleMenuItem>() {
-                if let Ok(toggle) = toggle_mi.0.lock() {
-                    let _ = toggle.set_text("Hide Dashboard");
-                }
-            }
-        }
+        show_vellum(app);
     }));
 
     builder
@@ -186,53 +174,47 @@ pub fn run() {
                 eprintln!("Ghost-Mode hotkey registration failed: {err}");
             }
 
-            let mut tray_builder = TrayIconBuilder::new()
+            let _tray = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Vellum");
-            if let Some(icon) = app.default_window_icon().cloned() {
-                tray_builder = tray_builder.icon(icon);
-            }
-            let _tray = tray_builder
-                .on_menu_event(move |app, event| {
-                    if let Some(toggle_mi) = app.try_state::<ToggleMenuItem>() {
-                        if let Ok(toggle) = toggle_mi.0.lock() {
-                            match event.id.as_ref() {
-                                "toggle" if ask_floating(app, "toggle") => {}
-                                "toggle" => {
-                                    if let Some(window) = app.get_webview_window("main") {
-                                        // Treat a minimized window as "not shown" — on Windows a
-                                        // minimized window still reports is_visible() == true, which
-                                        // would otherwise make "Show" hide it (i.e. do nothing).
-                                        let minimized = window.is_minimized().unwrap_or(false);
-                                        let shown = window.is_visible().unwrap_or(false) && !minimized;
-                                        if shown {
-                                            let _ = window.hide();
-                                            let _ = toggle.set_text("Show Dashboard");
-                                        } else {
-                                            let _ = window.unminimize();
-                                            let _ = window.show();
-                                            let _ = window.set_focus();
-                                            let _ = toggle.set_text("Hide Dashboard");
-                                        }
-                                    }
-                                }
-                                "ghost" => {
-                                    apply_ghost_mode(app, !ghost_on(app));
-                                }
-                                "quit" => {
-                                    // The page stores what is still being typed, then
-                                    // calls kill_app. Quit without it if it can't.
-                                    let _ = app.emit_to("main", "quit", ());
-                                    let app = app.clone();
-                                    std::thread::spawn(move || {
-                                        std::thread::sleep(std::time::Duration::from_secs(2));
-                                        kill_app(app);
-                                    });
-                                }
-                                _ => {}
+                // The left button opens Vellum, the right one the menu.
+                .show_menu_on_left_click(false)
+                .tooltip("Vellum")
+                // The bolder drawing: Windows shows it at 16 to 32 px.
+                .icon(tauri::include_image!("icons/tray.png"))
+                .on_tray_icon_event(|tray, event| {
+                    if opens_vellum(&event) {
+                        show_vellum(tray.app_handle());
+                    }
+                })
+                .on_menu_event(move |app, event| match event.id.as_ref() {
+                    "toggle" if ask_floating(app, "toggle") => {}
+                    "toggle" => {
+                        // Treat a minimized window as "not shown": on Windows a
+                        // minimized window still reports is_visible() == true, which
+                        // would otherwise make "Show" hide it (i.e. do nothing).
+                        match app.get_webview_window("main") {
+                            Some(window)
+                                if window.is_visible().unwrap_or(false)
+                                    && !window.is_minimized().unwrap_or(false) =>
+                            {
+                                let _ = window.hide();
+                                update_tray_text(app.clone(), "Show Dashboard".into());
                             }
+                            _ => show_vellum(app),
                         }
                     }
+                    "ghost" => apply_ghost_mode(app, !ghost_on(app)),
+                    "quit" => {
+                        // The page stores what is still being typed, then
+                        // calls kill_app. Quit without it if it can't.
+                        let _ = app.emit_to("main", "quit", ());
+                        let app = app.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_secs(2));
+                            kill_app(app);
+                        });
+                    }
+                    _ => {}
                 })
                 .build(app)?;
 
@@ -430,6 +412,35 @@ fn ask_floating(app: &tauri::AppHandle, what: &str) -> bool {
         let _ = app.emit_to("main", "floating", what);
     }
     on
+}
+
+/// Does this event on the tray icon bring Vellum up? The right button opens the menu.
+fn opens_vellum(event: &TrayIconEvent) -> bool {
+    matches!(
+        event,
+        TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        }
+    )
+}
+
+/// Bring Vellum to the front: the widgets in Floating mode, else the dashboard.
+fn show_vellum(app: &tauri::AppHandle) {
+    // The user is here, so a reminder-only process must stay.
+    if let Some(state) = app.try_state::<ReminderExitCancelled>() {
+        state.0.store(true, Ordering::SeqCst);
+    }
+    if ask_floating(app, "show") {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        update_tray_text(app.clone(), "Hide Dashboard".into());
+    }
 }
 
 fn floating_on(app: &tauri::AppHandle) -> bool {
@@ -687,7 +698,9 @@ fn set_focus_alarm(app: tauri::AppHandle, delay_ms: Option<u64>) {
 /// Did the Windows scheduled task start this process (so it should stay hidden)?
 #[tauri::command]
 fn launched_for_reminder(app: tauri::AppHandle) -> bool {
-    app.try_state::<ReminderLaunch>().map(|r| r.0).unwrap_or(false)
+    app.try_state::<ReminderLaunch>()
+        .map(|r| r.0)
+        .unwrap_or(false)
 }
 
 /// Did Windows start this process at sign-in (so it should wait in the tray)?
@@ -943,6 +956,31 @@ mod tests {
     }
 
     #[test]
+    fn only_a_left_click_on_the_tray_icon_opens_vellum() {
+        let click = |button, button_state| TrayIconEvent::Click {
+            id: "tray".into(),
+            position: Default::default(),
+            rect: Default::default(),
+            button,
+            button_state,
+        };
+        assert!(opens_vellum(&click(
+            MouseButton::Left,
+            MouseButtonState::Up
+        )));
+        // The press comes before the release: once per click is enough.
+        assert!(!opens_vellum(&click(
+            MouseButton::Left,
+            MouseButtonState::Down
+        )));
+        // The right button is for the menu.
+        assert!(!opens_vellum(&click(
+            MouseButton::Right,
+            MouseButtonState::Up
+        )));
+    }
+
+    #[test]
     fn a_test_copy_leaves_the_windows_entries_alone() {
         assert!(owns_windows_entries("com.osvaldo.vellum"));
         assert!(!owns_windows_entries("com.vellum.floattest"));
@@ -1001,7 +1039,10 @@ mod tests {
     #[test]
     fn widget_titles_tell_the_windows_apart() {
         let titles: Vec<_> = WIDGETS.iter().map(|n| widget_title(n)).collect();
-        assert_eq!(titles[..3], ["Vellum - To-Do", "Vellum - Calendar", "Vellum - Notes"]);
+        assert_eq!(
+            titles[..3],
+            ["Vellum - To-Do", "Vellum - Calendar", "Vellum - Notes"]
+        );
         assert_eq!(titles[7], "Vellum");
     }
 
