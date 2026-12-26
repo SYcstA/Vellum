@@ -169,7 +169,12 @@ describe("updates", () => {
 
   it("says that this is the latest version", async () => {
     latest("v0.5.3");
+    const shown: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function () { shown.push(this.textContent); };
     await press("Check for updates");
+    // The button is the last line of Settings, so its answer comes below the edge.
+    expect(shown).toEqual(["You have the latest version."]);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
     expect(host.querySelector("[role=status]")?.textContent).toBe("You have the latest version.");
     expect(fetched).toHaveBeenCalledOnce();
   });

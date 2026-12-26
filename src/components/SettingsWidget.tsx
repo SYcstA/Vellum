@@ -1,4 +1,4 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode, useRef } from "react";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -341,6 +341,9 @@ function SettingsWidget() {
   useEffect(() => { getVersion().then(setVersion, (err) => console.error("getVersion failed:", err)); }, []);
   /** What the last check said: a newer version, or null for none. */
   const [update, setUpdate] = useState<"not asked" | "checking" | "failed" | { newer: string | null }>("not asked");
+  const answer = useRef<HTMLDivElement>(null);
+  // It comes below the last line, out of sight.
+  useEffect(() => { if (update !== "not asked" && update !== "checking") answer.current?.scrollIntoView?.({ block: "nearest" }); }, [update]);
   const handleCheckUpdate = async () => {
     setUpdate("checking");
     try {
@@ -449,10 +452,9 @@ function SettingsWidget() {
                 {resetError && <p role="alert" className={ERROR}>{resetError}</p>}
               </Group>
               <Group name={`Vellum ${version}`} aside={<button onClick={handleCheckUpdate} disabled={!version || update === "checking"} className={`${QUIET} ${SMALL}`}>Check for updates</button>}>
-                {update === "failed" ? <Message wrong>Could not check for updates. Try again later.</Message>
-                  : typeof update !== "object" ? null
+                {update !== "not asked" && update !== "checking" && <div ref={answer}>{update === "failed" ? <Message wrong>Could not check for updates. Try again later.</Message>
                   : update.newer ? <Message action={["Open download page", () => { openUrl(RELEASE_PAGE).catch((err) => console.error("openUrl failed:", err)); }]}>{`Version ${update.newer} is available.`}</Message>
-                  : <Message>You have the latest version.</Message>}
+                  : <Message>You have the latest version.</Message>}</div>}
               </Group>
             </div>
           </div>
