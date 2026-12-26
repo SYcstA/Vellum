@@ -62,3 +62,17 @@ it("tells that Windows shows no notifications of Vellum", async () => {
   await press("Edit task details");
   expect(note()).toBe("Windows shows no notifications from Vellum. Turn them on in Windows Settings → System → Notifications.");
 });
+
+it("promises nothing for today once today's time is over", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const today = localDateStr();
+  act(() => useAppStore.setState((s) => ({ tasks: [{ ...s.tasks[0], reminderDate: today }] })));
+  vi.setSystemTime(new Date(`${today}T08:59:00`));
+  await press("Edit task details");
+  expect(note()).toBe(RUNNING);
+  await press("Cancel");
+  vi.setSystemTime(new Date(`${today}T09:00:00`));
+  await press("Edit task details");
+  expect(note()).toBeNull();
+  vi.useRealTimers();
+});

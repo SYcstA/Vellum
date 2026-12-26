@@ -1,4 +1,5 @@
 /** JSON backup format for Vellum. Pure: no Tauri / DB access here. */
+import { localDateStr } from "../utils/date";
 import { isRepeat } from "../utils/repeat";
 
 export type BackupV1 = {
@@ -208,23 +209,27 @@ export function copyFileName(kind: CopyKind, now: Date = new Date()): string {
 /** Name for the automatic safety export taken just before an import. */
 export const preImportFileName = (now?: Date): string => copyFileName("pre-import", now);
 
-/** Of a folder listing, only the copies of this kind, oldest first: names sort chronologically. */
-const copiesOf = (names: string[], kind: CopyKind): string[] =>
-  names.filter((n) => new RegExp(`^vellum-${kind}-\\d{8}-\\d{6}\\.json$`).test(n)).sort();
+const dayOfCopy = (name: string): string => name.replace(/^.*-(\d{4})(\d\d)(\d\d)-\d{6}\.json$/, "$1-$2-$3");
+/** Of a folder listing, only the copies of this kind, oldest first: names sort chronologically.
+ *  Those of a day after `today` are from when the clock was wrong, and count as the oldest. */
+function copiesOf(names: string[], kind: CopyKind, today: string): string[] {
+  const copies = names.filter((n) => new RegExp(`^vellum-${kind}-\\d{8}-\\d{6}\\.json$`).test(n)).sort();
+  const early = (n: string) => dayOfCopy(n) > today;
+  return [...copies.filter(early), ...copies.filter((n) => !early(n))];
+}
 
 /**
  * From a folder listing, the copies of one kind that fall outside the newest
  * `keep` (always at least 1). Other files are never listed.
  */
-export function backupsToDelete(names: string[], keep: number, kind: CopyKind = "pre-import"): string[] {
-  const copies = copiesOf(names, kind);
+export function backupsToDelete(names: string[], keep: number, kind: CopyKind = "pre-import", today = localDateStr()): string[] {
+  const copies = copiesOf(names, kind, today);
   const extra = copies.length - Math.max(1, keep);
   return extra > 0 ? copies.slice(0, extra) : [];
 }
 
 /** The newest copy of a kind, and when it was made (local time). */
-export function lastCopy(names: string[], kind: CopyKind): { name: string; day: string; time: string } | undefined {
-  const name = copiesOf(names, kind).pop();
-  const at = name?.match(/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d\.json$/);
-  return name && at ? { name, day: `${at[1]}-${at[2]}-${at[3]}`, time: `${at[4]}:${at[5]}` } : undefined;
+export function lastCopy(names: string[], kind: CopyKind, today = localDateStr()): { name: string; day: string; time: string } | undefined {
+  const name = copiesOf(names, kind, today).pop();
+  return name ? { name, day: dayOfCopy(name), time: name.replace(/^.*-(\d\d)(\d\d)\d\d\.json$/, "$1:$2") } : undefined;
 }

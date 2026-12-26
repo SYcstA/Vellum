@@ -152,3 +152,13 @@ it("a delete that fails leaves the row in its place, and nothing to undo", async
   expect(await now()).toEqual(before);
   expect(s().deleted).toEqual({});
 });
+
+it("a next one that comes back beside a newer next one does not repeat too", async () => {
+  await s().toggleTask(2, false); // makes t4
+  await s().deleteTaskById("t4");
+  await s().toggleTask(2, true);
+  await s().toggleTask(2, false); // makes t5
+  await s().undoDelete("todo");
+  const open = s().tasks.filter((t) => t.text === "Report" && !t.completed).map((t) => [t.id, t.repeat ?? null, t.repeatFrom ?? null]).sort();
+  expect(open).toEqual([["t4", null, null], ["t5", "weekly", "t2"]]);
+});

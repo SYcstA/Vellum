@@ -38,6 +38,10 @@ describe("upgrade from v0.3", () => {
     exec("INSERT INTO Categories VALUES (3,'Work')");
     for (const [id, day] of [[1, "2026-12-20"], [2, "2026-12-21"], [3, "2026-12-22"]]) exec(`INSERT INTO Tasks VALUES (${id},3,'x',NULL,NULL,'pending',1,'${day}')`);
     localStorage.setItem("vellum_last_reminder", "2026-12-21");
+    // Failed the first time: then the next start does it.
+    failWhen(/UPDATE Tasks SET Reminded_Date/);
+    await db.initSchema().catch(() => {});
+    failWhen(null);
     await db.initSchema();
     localStorage.removeItem("vellum_last_reminder");
     expect(all("SELECT Reminded_Date AS d FROM Tasks").map((t) => t.d)).toEqual(["2026-12-20", "2026-12-21", null]);
@@ -70,7 +74,7 @@ describe("replacing or deleting everything", () => {
     await db.initSchema();
     const { taskId } = await db.createTask("Report", ["Work", "Office"], "2026-12-21");
     const { noteId } = await db.createNote("Ideas", "<p>x</p>");
-    await db.linkNoteToTask(noteId, taskId);
+    await db.linkNoteToTask(noteId, taskId!);
   });
 
   it.each([
@@ -98,7 +102,7 @@ describe("repeating tasks", () => {
   beforeEach(async () => {
     await db.initSchema();
     await db.createTask("Other", ["Work"], "2026-12-30");
-    id = (await db.createTask("Weekly report", ["Work", "Office"], "2026-12-21", "2026-12-19", "weekly")).taskId;
+    id = (await db.createTask("Weekly report", ["Work", "Office"], "2026-12-21", "2026-12-19", "weekly")).taskId!;
     const { noteId } = await db.createNote("Template", "<p>x</p>");
     await db.linkNoteToTask(noteId, id);
   });

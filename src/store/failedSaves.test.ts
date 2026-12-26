@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { all, failWhen, freshSqlite } from "./testSqlite";
+import { all, failWhen, freshSqlite, holdWhen } from "./testSqlite";
 import { dumpTables, initSchema } from "./db";
 import { useAppStore } from "./useAppStore";
 import { saveTyped } from "../utils/draft";
@@ -165,4 +165,24 @@ describe("the text and title of a note that cannot be saved", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(all("SELECT Content FROM Notes").map((n) => n.Content)).toEqual(["new", "new"]);
   });
+});
+
+it("a task that is stored is not called unsaved when only reading its number fails", async () => {
+  failWhen(/^SELECT MAX/);
+  expect(await s().addTask("Third", ["Home"])).toBe(true);
+  failWhen(null);
+  expect(s().saveFailed.todo).toBeUndefined();
+  expect(s().tasks.map((t) => [t.id, t.text])).toEqual([["t1", "Report"], ["t2", "Second"], ["t3", "Third"]]);
+});
+
+it("typed text is kept while the database is still waiting, and no longer once it is stored", async () => {
+  let go = () => {};
+  holdWhen(/UPDATE Notes/, new Promise((r) => { go = r; }));
+  const saving = s().saveNoteContent(1, "typed");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(JSON.parse(localStorage.getItem("vellum_unsaved_notes") ?? "[]")).toEqual([[1, { title: "Ideas", text: "typed" }]]);
+  go();
+  await saving;
+  expect(localStorage.getItem("vellum_unsaved_notes")).toBeNull();
+  expect(note()).toEqual({ Title: "Ideas", Content: "typed" });
 });

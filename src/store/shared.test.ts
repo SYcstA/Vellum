@@ -8,7 +8,7 @@ import FREE_ALBUMS from "../assets/albums.json";
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const invoke = vi.fn(async (_cmd: string, _args?: unknown): Promise<unknown> => null);
 vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (p: string) => p }));
-const load = vi.fn(async (_url: string) => ({ execute: vi.fn(async () => {}), select: vi.fn(async () => []) }));
+const load = vi.fn(async (_url: string) => ({ execute: vi.fn(async () => {}), select: vi.fn(async (sql: string): Promise<unknown[]> => (sql.includes("json_group_array") ? [{ notes: "[]" }] : [])) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@tauri-apps/plugin-sql", () => ({ default: { load } }));
 vi.mock("@tauri-apps/plugin-fs", () => ({

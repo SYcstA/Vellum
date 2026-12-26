@@ -159,8 +159,11 @@ export async function initSchema(): Promise<void> {
 
   // v0.5.3: the reminder day that was shown, so it is never shown twice. The daily summary has had those until its last day.
   try {
-    await d.execute("ALTER TABLE Tasks ADD COLUMN Reminded_Date TEXT");
-    await d.execute("UPDATE Tasks SET Reminded_Date = Reminder_Date WHERE Reminder_Date <= ?1", [localStorage.getItem(LAST_SUMMARY)]);
+    // Together: with the column there, the next start would leave out the second.
+    await allOrNothing([
+      ["ALTER TABLE Tasks ADD COLUMN Reminded_Date TEXT", []],
+      ["UPDATE Tasks SET Reminded_Date = Reminder_Date WHERE Reminder_Date <= ?1", [localStorage.getItem(LAST_SUMMARY)]],
+    ]);
   } catch {
     // Column already exists — ignore
   }
@@ -321,7 +324,7 @@ export async function fetchAllTags(): Promise<string[]> {
 /**
  * Create a new task with >=1 tag and optional deadline. tags[0] becomes the
  * primary (Category_ID); ALL tags are mirrored into Task_Tags.
- * Returns the generated task ID.
+ * Returns the generated task ID, or undefined if the task is stored but its ID could not be read.
  */
 export async function createTask(
   title: string,
@@ -329,7 +332,7 @@ export async function createTask(
   deadlineDate?: string,
   reminderDate?: string,
   repeat?: string
-): Promise<{ taskId: number }> {
+): Promise<{ taskId: number | undefined }> {
   const d = await getDb();
   const cleanTags = Array.from(new Set(tags.map((t) => t.trim()).filter(Boolean)));
   if (cleanTags.length === 0) cleanTags.push("General");
@@ -344,9 +347,9 @@ export async function createTask(
     ...cleanTags.map((name): Statement => ["INSERT INTO Task_Tags (Task_ID, Tag_ID) SELECT (SELECT MAX(ID) FROM Tasks), ID FROM Categories WHERE Name = ?1", [name]]),
   ]);
 
-  const lastRows = await d.select<{ ID: number }[]>("SELECT MAX(ID) as ID FROM Tasks WHERE Title = ?1", [title]);
+  const lastRows = await d.select<{ ID: number }[]>("SELECT MAX(ID) as ID FROM Tasks WHERE Title = ?1", [title]).catch(() => []);
   await logAction("TASK_CREATED", `Created task: "${title}" in [${cleanTags.join(", ")}]`);
-  return { taskId: lastRows[0].ID };
+  return { taskId: lastRows[0]?.ID };
 }
 
 /** Add a single tag to a task (creates the category if missing). */
@@ -634,6 +637,8 @@ export async function createCategory(
 }
 
 type Row = Record<string, string | number | null>;
+/** Does another task already follow the one this row followed? */
+const followed = (row: Row) => `EXISTS (SELECT 1 FROM Tasks WHERE Repeat_From = ${Number(row.Repeat_From ?? -1)})`;
 /** Puts a deleted row back with every column it had. `sql` says how a column gets its value, if not as it was. */
 function insertRow(table: string, row: Row, sql: Record<string, (value: string) => string> = {}, ...more: string[]): Statement {
   const columns = Object.keys(row);
@@ -657,7 +662,9 @@ export async function deleteTask(taskId: number): Promise<Statement[]> {
     ...tags.map((t): Statement => ["INSERT INTO Categories (ID, Name) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM Categories WHERE ID = ?1 OR Name = ?2)", [t.ID, t.Name]]),
     insertRow("Tasks", row, {
       Category_ID: (id) => tagId(id, `?${Object.keys(row).length + 1}`),
-      Repeat_From: (id) => `(SELECT ID FROM Tasks WHERE ID = ${id})`,
+      Repeat_From: (id) => `(SELECT ID FROM Tasks WHERE ID = ${id} AND NOT ${followed(row)})`,
+      // The task it followed may have been finished again since: only its newer next one goes on repeating.
+      Repeat: (value) => `CASE WHEN ${followed(row)} THEN NULL ELSE ${value} END`,
     }, tags.find((t) => t.ID === row.Category_ID)?.Name ?? ""),
     ...tags.map((t): Statement => [`INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ${tagId("?2", "?3")})`, [taskId, t.ID, t.Name]]),
     ...followers.map((f): Statement => ["UPDATE Tasks SET Repeat_From = ?1 WHERE ID = ?2", [taskId, f.ID]]),
@@ -759,24 +766,26 @@ export async function logAction(
   }
 }
 
+/** What a backup holds of each table: its name, columns and order. */
+const DUMP: Record<keyof BackupTables, [table: string, columns: string, order: string]> = {
+  categories: ["Categories", "ID, Name", "ID"],
+  tasks: ["Tasks", "ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position, Repeat, Repeat_From, Reminded_Date", "ID"],
+  taskTags: ["Task_Tags", "Task_ID, Tag_ID", "Task_ID, Tag_ID"],
+  notes: ["Notes", "ID, Title, Content, Position, Archived", "ID"],
+  noteTaskTags: ["Note_Task_Tags", "Note_ID, Task_ID", "Note_ID, Task_ID"],
+  logs: ["Logs", "Timestamp, Action_Type, Detail, Entity_Type, Entity_ID", "ID"],
+};
+
 /** Snapshot every table verbatim (IDs included) for a JSON backup. */
 export async function dumpTables(): Promise<BackupTables> {
   const d = await getDb();
-  const [categories, tasks, taskTags, notes, noteTaskTags, logs] = await Promise.all([
-    d.select<BackupTables["categories"]>("SELECT ID, Name FROM Categories ORDER BY ID"),
-    d.select<BackupTables["tasks"]>(
-      "SELECT ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position, Repeat, Repeat_From, Reminded_Date FROM Tasks ORDER BY ID"
-    ),
-    d.select<BackupTables["taskTags"]>("SELECT Task_ID, Tag_ID FROM Task_Tags ORDER BY Task_ID, Tag_ID"),
-    d.select<BackupTables["notes"]>("SELECT ID, Title, Content, Position, Archived FROM Notes ORDER BY ID"),
-    d.select<BackupTables["noteTaskTags"]>(
-      "SELECT Note_ID, Task_ID FROM Note_Task_Tags ORDER BY Note_ID, Task_ID"
-    ),
-    d.select<BackupTables["logs"]>(
-      "SELECT Timestamp, Action_Type, Detail, Entity_Type, Entity_ID FROM Logs ORDER BY ID"
-    ),
-  ]);
-  return { categories, tasks, taskTags, notes, noteTaskTags, logs };
+  // One statement, so all of it is from one moment: a task that is added meanwhile is in every table or in none.
+  const parts = Object.entries(DUMP).map(([key, [table, columns, order]]) => {
+    const pairs = columns.split(", ").map((c) => `'${c}', ${c}`).join(", ");
+    return `(SELECT json_group_array(json_object(${pairs})) FROM (SELECT * FROM ${table} ORDER BY ${order})) AS ${key}`;
+  });
+  const [row] = await d.select<Record<keyof BackupTables, string>[]>(`SELECT ${parts.join(", ")}`);
+  return Object.fromEntries(Object.entries(row).map(([key, json]) => [key, JSON.parse(json)])) as unknown as BackupTables;
 }
 
 /**

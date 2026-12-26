@@ -5,7 +5,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { appDataDir, join } from "@tauri-apps/api/path";
 import { localDateStr } from "../utils/date";
 import { backupFileName, backupsToDelete, copyFileName, lastCopy, parseBackup, serializeBackup, type BackupV1, type CopyKind } from "./backup";
-import { saveTyped } from "../utils/draft";
+import { loadDraft, saveTyped } from "../utils/draft";
 import { dumpTables, replaceAllTables } from "./db";
 import { fromMain } from "./shared";
 import { forgetKept, keptOf, useAppStore } from "./useAppStore";
@@ -19,11 +19,13 @@ const COPIES = import.meta.env.DEV ? "backups/dev" : "backups";
 /** How many copies to keep; older ones are deleted. */
 const KEEP: Record<CopyKind, number> = { "pre-import": 5, daily: 7, "before-reset": 5 };
 
-/** Everything as the text of a backup, with what is still being typed or could not be saved: only the main window knows that. */
-const currentData = fromMain("currentData", () => async (): Promise<string> => {
+/** Everything as the text of a backup, `withDraft` also the new note that was not added yet, with what is still being typed or could not be saved: only the main window knows that. */
+const currentData = fromMain("currentData", () => async (withDraft = false): Promise<string> => {
   await saveTyped();
   const tables = await dumpTables();
   const notes = tables.notes.map((n) => { const kept = keptOf(n.ID); return kept ? { ...n, Title: kept.title, Content: kept.text } : n; });
+  const draft = withDraft ? loadDraft() : null;
+  if (draft) notes.push({ ID: notes.reduce((max, n) => Math.max(max, n.ID), 0) + 1, Title: draft.title, Content: draft.content, Position: null, Archived: 0 });
   return serializeBackup({ ...tables, notes });
 });
 
@@ -51,7 +53,7 @@ async function saveCopy(kind: CopyKind): Promise<string> {
   await mkdir(COPIES, { ...APP_DATA, recursive: true });
   const name = copyFileName(kind), part = `${COPIES}/vellum-${kind}.part`;
   // It gets its name only when it is whole: Vellum may end while it writes.
-  await writeTextFile(part, await currentData(), APP_DATA);
+  await writeTextFile(part, await currentData(kind === "before-reset"), APP_DATA); // a reset deletes the draft too
   await rename(part, `${COPIES}/${name}`, { oldPathBaseDir: BaseDirectory.AppData, newPathBaseDir: BaseDirectory.AppData });
   await pruneCopies(kind);
   return inCopies(name);
@@ -100,6 +102,7 @@ export const importBackup = fromMain("importBackup", () => async (backup: Backup
   };
   try {
     const safetyPath = await applyBackup(backup);
+    useAppStore.setState({ saveFailed: {} }); // that was about the old data
     await reload();
     await useAppStore.getState().refreshLogs().catch((err) => console.error("Refreshing the log failed:", err));
     useFocusStore.getState().reset(); // its task ID may now be another task

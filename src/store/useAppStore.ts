@@ -438,6 +438,17 @@ async function saveKept(set: StoreSet, get: StoreGet): Promise<void> {
   tryLater(set, get);
   told(set, "notes", true);
 }
+/** Keeps the note while it is written: Vellum may be quit while the database is still waiting. */
+async function writeNote(set: StoreSet, get: StoreGet, id: number, write: () => Promise<unknown>): Promise<void> {
+  const note = get().notes.find((n) => numericNoteId(n.id) === id);
+  const more = kept.has(id); // something else of this note is still to be written
+  const mine = { title: note?.title ?? "", text: note?.text ?? "" };
+  if (note) kept.set(id, mine);
+  storeKept();
+  await write();
+  if (!more && kept.get(id) === mine) forgetKept(id);
+  await saveKept(set, get); // it works again
+}
 /** The notes of the database, with what it did not take of them. */
 function withKept(notes: Note[]): Note[] {
   if (kept.size === 0) {
@@ -662,6 +673,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         set({ tasks: [...state.tasks, { id: tempId, text: title, tags: cleanTags, completed: false, deadlineDate: deadlineDate || undefined, reminderDate: reminderDate || undefined, repeat: repeat || undefined }], tags: mergedTags });
         try {
           const result = await createTask(title, cleanTags, deadlineDate, reminderDate, repeat);
+          if (result.taskId === undefined) { await get().loadData(); return true; } // stored: adding it again would double it
           const realId = `t${result.taskId}`;
           set((s) => ({
             tasks: s.tasks.map((t) => (t.id === tempId ? { ...t, id: realId } : t)),
@@ -828,8 +840,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       editNoteTitle: async (noteId, newTitle) => {
         set((s) => ({ notes: s.notes.map((n) => (numericNoteId(n.id) === noteId ? { ...n, title: newTitle } : n)) }));
         try {
-          await updateNoteTitle(noteId, newTitle);
-          await saveKept(set, get);
+          await writeNote(set, get, noteId, () => updateNoteTitle(noteId, newTitle));
           told(set, "notes", true);
         } catch (err) {
           console.error("Failed to save note title:", err);
@@ -844,8 +855,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         const prevLen = before ? stripHtml(before.text).length : 0;
         set((s) => ({ notes: s.notes.map((n) => (numericNoteId(n.id) === noteId ? { ...n, text: content } : n)) }));
         try {
-          await updateNoteContent(noteId, content);
-          await saveKept(set, get); // it works again
+          await writeNote(set, get, noteId, () => updateNoteContent(noteId, content));
           told(set, "notes", true);
           // Advanced-log delta: plain-text length change (avoids dumping HTML).
           const newLen = stripHtml(content).length;

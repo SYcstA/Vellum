@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { failWhen, freshSqlite } from "./testSqlite";
+import { afterNextRead, exec, failWhen, freshSqlite } from "./testSqlite";
 
 /** The app data folder. */
 const files = vi.hoisted(() => new Map<string, string>());
@@ -22,7 +22,7 @@ import { parseBackup, serializeBackup } from "./backup";
 import { dailyCopy, importBackup, lastDailyCopy, resetEverything, showBackups } from "./backupIO";
 import { dumpTables, initSchema } from "./db";
 import { useAppStore } from "./useAppStore";
-import { saveTyped, unsaved } from "../utils/draft";
+import { saveDraft, saveTyped, unsaved } from "../utils/draft";
 
 const s = () => useAppStore.getState();
 const empty = { categories: [], tasks: [], taskTags: [], notes: [], noteTaskTags: [], logs: [] };
@@ -156,4 +156,49 @@ describe("a factory reset", () => {
     expect([(await dumpTables()).tasks, s().tasks]).toEqual([[], []]);
     vi.restoreAllMocks();
   });
+});
+
+describe("the copies, when the clock moves", () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const days = () => named("daily-2").map((f) => f.slice(-20, -12));
+
+  it("are one a day after it went back a day", async () => {
+    for (let day = 20; day <= 26; day++) { vi.setSystemTime(new Date(2026, 11, day, 8)); await dailyCopy(); }
+    for (let hour = 9; hour < 17; hour++) { vi.setSystemTime(new Date(2026, 11, 25, hour)); await dailyCopy(); }
+    expect(days()).toEqual(["20261220", "20261221", "20261222", "20261223", "20261224", "20261225", "20261226"]);
+  });
+
+  it("of days that have yet to come go first, and are not called the last one", async () => {
+    for (let day = 1; day <= 7; day++) { vi.setSystemTime(new Date(2027, 11, day, 8)); await dailyCopy(); }
+    vi.setSystemTime(new Date(2026, 11, 26, 9, 5));
+    await dailyCopy();
+    vi.setSystemTime(new Date(2026, 11, 26, 10, 5));
+    await dailyCopy();
+    expect(days()).toEqual(["20261226", "20271202", "20271203", "20271204", "20271205", "20271206", "20271207"]);
+    expect(await lastDailyCopy()).toBe("2026-12-26 09:05");
+  });
+});
+
+it("a copy is one moment of the database, also when a task is added while it is made", async () => {
+  afterNextRead(() => exec("INSERT INTO Tasks (ID, Category_ID, Title, Status) VALUES (2, 1, 'Later', 'pending'); INSERT INTO Task_Tags VALUES (2, 1)"));
+  const copy = parseBackup(serializeBackup(await dumpTables()));
+  expect(copy.tasks.map((t) => t.Title)).toEqual(["Report"]);
+  expect((await dumpTables()).tasks).toHaveLength(2);
+});
+
+it("a factory reset saves the new note that was still being typed, with the rest", async () => {
+  saveDraft({ title: "Draft", content: "<p>not added yet</p>" });
+  await resetEverything();
+  expect(read(named("before-reset")[0]).notes.map((n) => [n.ID, n.Title, n.Content])).toEqual([[1, "Ideas", "old text"], [2, "Draft", "<p>not added yet</p>"]]);
+});
+
+it("an import takes away what To-Do could not save before it", async () => {
+  vi.spyOn(console, "error").mockImplementationOnce(() => {});
+  failWhen(/INSERT INTO Tasks/);
+  await s().addTask("Lost", ["Work"]);
+  failWhen(null);
+  expect(s().saveFailed.todo).toBeTruthy();
+  await importBackup(parseBackup(serializeBackup(empty)));
+  expect(s().saveFailed).toEqual({});
 });
