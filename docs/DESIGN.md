@@ -108,7 +108,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Empty.** `EMPTY`: one short line, in the place of the list. No icon. Only when `loaded` is true: data that could not be opened gets `DataFailed` from `WidgetFrame`, never an empty text.
 
-**Message.** `Message`: one line of 11 px about the last change in a window, under its header or in its dialog, red (`wrong`) for "Could not save.", with one `SMALL` button at the right if something can be done about it. `WidgetFrame` shows the one in `saveFailed` of To-Do and Notes by itself; the next change that is saved takes it away. What was typed stays where it is.
+**Message.** `Message`: one line of 11 px about the last change in a window, under its header or in its dialog, red (`wrong`) for "Could not save.", with one `SMALL` button at the right if something can be done about it. `WidgetFrame` shows the one in `saveFailed` of To-Do and Notes by itself; the next change that is saved takes it away. What was typed stays where it is. After deleting a task or a note it shows "Task deleted" with "Undo" for 8 seconds in the same place.
 
 **Dialog.** `Dialog`, or `ConfirmModal` for a question. 380 px wide, title, content, buttons at the bottom right with the filled one last. Never a dialog in a dialog, except the question before deleting.
 

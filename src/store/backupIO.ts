@@ -85,6 +85,7 @@ export const showBackups = fromMain("showBackups", () => async (): Promise<void>
  */
 async function applyBackup(backup: BackupV1): Promise<string> {
   const copy = await saveCopy("pre-import");
+  useAppStore.setState({ deleted: {} }); // an Undo must not put old rows into the new data
   await replaceAllTables(backup);
   forgetKept();
   return copy;

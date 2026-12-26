@@ -26,7 +26,7 @@ export const getDb = fromMain("getDb", () => async (): Promise<Database> => {
   return db;
 });
 
-type Statement = [sql: string, values: (string | number | null)[]];
+export type Statement = [sql: string, values: (string | number | null)[]];
 /** Every statement or none, also when Vellum ends before the last one (src-tauri/src/database.rs). Main window only. */
 async function allOrNothing(statements: Statement[]): Promise<void> {
   await getDb();
@@ -633,17 +633,51 @@ export async function createCategory(
   return { catId };
 }
 
-/** Delete a task by ID */
-export async function deleteTask(taskId: number): Promise<void> {
+type Row = Record<string, string | number | null>;
+/** Puts a deleted row back with every column it had. `sql` says how a column gets its value, if not as it was. */
+function insertRow(table: string, row: Row, sql: Record<string, (value: string) => string> = {}, ...more: string[]): Statement {
+  const columns = Object.keys(row);
+  const values = columns.map((c, i) => sql[c]?.(`?${i + 1}`) ?? `?${i + 1}`);
+  // OR IGNORE: it is there already when only reading it back failed.
+  return [`INSERT OR IGNORE INTO ${table} (${columns.join(", ")}) VALUES (${values.join(", ")})`, [...Object.values(row), ...more]];
+}
+/** Its tag may have been renamed since, or be another row with that name. */
+const tagId = (id: string, name: string) => `(SELECT ID FROM Categories WHERE ID = ${id} OR Name = ${name} ORDER BY ID = ${id} DESC LIMIT 1)`;
+
+/** Delete a task by ID. Returns what puts it back, for undoDelete. */
+export async function deleteTask(taskId: number): Promise<Statement[]> {
   const d = await getDb();
+  const [row] = await d.select<Row[]>("SELECT * FROM Tasks WHERE ID = ?1", [taskId]);
+  const tags = await d.select<{ ID: number; Name: string }[]>("SELECT ID, Name FROM Categories WHERE ID IN (SELECT Tag_ID FROM Task_Tags WHERE Task_ID = ?1)", [taskId]);
+  const followers = await d.select<{ ID: number }[]>("SELECT ID FROM Tasks WHERE Repeat_From = ?1", [taskId]);
   await d.execute("DELETE FROM Tasks WHERE ID = ?1", [taskId]);
   // Log happens in the store since we already have the task data
+  if (!row) return [];
+  return [
+    ...tags.map((t): Statement => ["INSERT INTO Categories (ID, Name) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM Categories WHERE ID = ?1 OR Name = ?2)", [t.ID, t.Name]]),
+    insertRow("Tasks", row, {
+      Category_ID: (id) => tagId(id, `?${Object.keys(row).length + 1}`),
+      Repeat_From: (id) => `(SELECT ID FROM Tasks WHERE ID = ${id})`,
+    }, tags.find((t) => t.ID === row.Category_ID)?.Name ?? ""),
+    ...tags.map((t): Statement => [`INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ${tagId("?2", "?3")})`, [taskId, t.ID, t.Name]]),
+    ...followers.map((f): Statement => ["UPDATE Tasks SET Repeat_From = ?1 WHERE ID = ?2", [taskId, f.ID]]),
+  ];
 }
 
-/** Delete a note by ID */
-export async function deleteNote(noteId: number): Promise<void> {
+/** Delete a note by ID. Returns what puts it back, for undoDelete, with `latest`: the last text may not be stored yet. */
+export async function deleteNote(noteId: number, latest?: { title: string; text: string }): Promise<Statement[]> {
   const d = await getDb();
+  const [row] = await d.select<Row[]>("SELECT * FROM Notes WHERE ID = ?1", [noteId]);
   await d.execute("DELETE FROM Notes WHERE ID = ?1", [noteId]);
+  return row ? [insertRow("Notes", { ...row, ...(latest && { Title: latest.title, Content: latest.text }) })] : [];
+}
+
+/** Put back what was deleted, and those of its links whose other end is there. */
+export async function undoDelete(rows: Statement[], links: { noteId: number; taskId: number }[]): Promise<void> {
+  await allOrNothing([
+    ...rows,
+    ...links.map((l): Statement => ["INSERT OR IGNORE INTO Note_Task_Tags (Note_ID, Task_ID) SELECT Notes.ID, Tasks.ID FROM Notes, Tasks WHERE Notes.ID = ?1 AND Tasks.ID = ?2", [l.noteId, l.taskId]]),
+  ]);
 }
 
 /**

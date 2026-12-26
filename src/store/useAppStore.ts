@@ -33,11 +33,13 @@ import {
   createCategory,
   deleteTask as deleteTaskDb,
   deleteNote as deleteNoteDb,
+  undoDelete as undoDeleteDb,
   createNote as createNoteDb,
   setNoteArchivedDb,
   factoryReset,
   logAction,
   getDb,
+  type Statement,
 } from "./db";
 import { unsaved } from "../utils/draft";
 import { stripHtml } from "../utils/notes";
@@ -74,6 +76,9 @@ export type Note = {
 
 /** The windows that change data. */
 export type SavesIn = "todo" | "notes";
+
+/** A row that can still come back: its place in the list, what puts it back in the database, and its links. */
+type Deleted = { id: string; at: number; back: Statement[]; links: { noteId: string; taskId: string }[] };
 
 export type TaskDraft = { title: string; tag: string; deadline: string; repeat: RepeatKind | ""; reminder: string };
 
@@ -198,6 +203,8 @@ export interface AppState {
 
   /** What To-Do or Notes has to say about its last change, if that was not saved. WidgetFrame shows it. */
   saveFailed: Partial<Record<SavesIn, string>>;
+  /** What was deleted in the last seconds, for Undo. WidgetFrame shows it. */
+  deleted: Partial<Record<SavesIn, Deleted[]>>;
 
   /* Actions */
   /** Open the database and load everything; again after it failed. */
@@ -241,6 +248,8 @@ export interface AppState {
   /* Deletion & Creation */
   deleteTaskById: (taskId: string) => Promise<void>;
   deleteNoteById: (noteId: string) => Promise<void>;
+  /** Bring back all of `deleted`, the way it was. */
+  undoDelete: (where: SavesIn) => Promise<void>;
   setNoteArchived: (noteId: string, archived: boolean, from?: SavesIn) => Promise<void>;
   /** The question about them is answered. */
   clearAskArchive: () => void;
@@ -449,6 +458,22 @@ function told(set: StoreSet, where: SavesIn, ok: boolean): void {
   set((s) => (s.saveFailed[where] === text ? s : { saveFailed: { ...s.saveFailed, [where]: text } }));
 }
 
+const UNDO_MS = 8000;
+const undoTimers: Partial<Record<SavesIn, ReturnType<typeof setTimeout>>> = {};
+function forgetDeleted(set: StoreSet, where: SavesIn): void {
+  set((s) => { const { [where]: _, ...deleted } = s.deleted; return { deleted }; });
+}
+/** Several deleted within the time come back together, and the time starts again with each. */
+function offerUndo(set: StoreSet, where: SavesIn, rows: Deleted[]): void {
+  set((s) => ({ deleted: { ...s.deleted, [where]: [...(s.deleted[where] ?? []), ...rows] } }));
+  clearTimeout(undoTimers[where]);
+  undoTimers[where] = setTimeout(() => forgetDeleted(set, where), UNDO_MS);
+}
+/** The links of a row that is about to be deleted, also those that went with their other end a moment ago. */
+const linksOf = ({ noteTaskLinks, deleted }: AppState, end: "taskId" | "noteId", id: string) =>
+  [...noteTaskLinks, ...(deleted[end === "taskId" ? "notes" : "todo"] ?? []).flatMap((d) => d.links)].filter((l) => l[end] === id);
+const insertAt = <T>(list: T[], at: number, item: T | undefined): T[] => (item ? [...list.slice(0, at), item, ...list.slice(at)] : list);
+
 /** Is the note linked to tasks, and all of them are done? */
 export const tasksDone = ({ tasks, noteTaskLinks }: Pick<AppState, "tasks" | "noteTaskLinks">, noteId: string): boolean => {
   const linked = new Set(noteTaskLinks.filter((l) => l.noteId === noteId).map((l) => l.taskId));
@@ -588,6 +613,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       loaded: false,
       loadFailed: false,
       saveFailed: {},
+      deleted: {},
       dataEpoch: 0,
       ghost: false,
       taskDraft: null,
@@ -837,15 +863,18 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       deleteTaskById: async (taskId) => {
         const task = get().tasks.find((t) => t.id === taskId);
         const numId = numericId(taskId);
-        const links = get().noteTaskLinks.filter((l) => l.taskId === taskId);
+        const at = get().tasks.findIndex((t) => t.id === taskId);
+        const links = linksOf(get(), "taskId", taskId);
+        const shown = get().noteTaskLinks.filter((l) => l.taskId === taskId);
         set((s) => ({ tasks: s.tasks.filter((t) => t.id !== taskId), noteTaskLinks: s.noteTaskLinks.filter((l) => l.taskId !== taskId) }));
         try {
-          await deleteTaskDb(numId);
+          const back = await deleteTaskDb(numId);
           told(set, "todo", true);
+          if (back.length > 0) offerUndo(set, "todo", [{ id: taskId, at, back, links }]);
           if (task) await logAction("TASK_DELETED", `Deleted task: "${task.text}" in [${task.tags.join(", ")}]`);
         } catch (err) {
           console.error("Deleting the task failed:", err);
-          set((s) => ({ tasks: [...s.tasks, task!].filter(Boolean), noteTaskLinks: [...s.noteTaskLinks, ...links] }));
+          set((s) => ({ tasks: insertAt(s.tasks, at, task), noteTaskLinks: [...s.noteTaskLinks, ...shown] }));
           told(set, "todo", false);
         }
         await showNewLog(get);
@@ -854,17 +883,50 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       deleteNoteById: async (noteId) => {
         const note = get().notes.find((n) => n.id === noteId);
         const numId = numericNoteId(noteId);
-        const links = get().noteTaskLinks.filter((l) => l.noteId === noteId);
+        const at = get().notes.findIndex((n) => n.id === noteId);
+        const links = linksOf(get(), "noteId", noteId);
+        const shown = get().noteTaskLinks.filter((l) => l.noteId === noteId);
         set((s) => ({ notes: s.notes.filter((n) => n.id !== noteId), noteTaskLinks: s.noteTaskLinks.filter((l) => l.noteId !== noteId), highlightedNoteId: s.highlightedNoteId === noteId ? null : s.highlightedNoteId }));
         try {
-          await deleteNoteDb(numId);
+          const back = await deleteNoteDb(numId, note);
           forgetKept(numId);
           told(set, "notes", true);
+          if (back.length > 0) offerUndo(set, "notes", [{ id: noteId, at, back, links }]);
           if (note) await logAction("NOTE_DELETED", `Deleted note: "${note.title}"`);
         } catch (err) {
           console.error("Deleting the note failed:", err);
-          set((s) => ({ notes: [...s.notes, note!].filter(Boolean), noteTaskLinks: [...s.noteTaskLinks, ...links] }));
+          set((s) => ({ notes: insertAt(s.notes, at, note), noteTaskLinks: [...s.noteTaskLinks, ...shown] }));
           told(set, "notes", false);
+        }
+        await showNewLog(get);
+      },
+
+      undoDelete: async (where) => {
+        const rows = get().deleted[where];
+        if (!rows) return;
+        forgetDeleted(set, where); // a second click has nothing to do
+        const links = rows.flatMap((r) => r.links);
+        try {
+          // The last one first: it was deleted after the others.
+          await undoDeleteDb([...rows].reverse().flatMap((r) => r.back), links.map((l) => ({ noteId: numericNoteId(l.noteId), taskId: numericId(l.taskId) })));
+          const [tasks, notes, stored, tags] = await Promise.all([fetchTasks(), fetchNotes(), fetchNoteTaskLinks(), fetchAllTags()]);
+          const isLink = (a: { noteId: string; taskId: string }) => (b: typeof a) => a.noteId === b.noteId && a.taskId === b.taskId;
+          const inPlace = <T extends { id: string }>(list: T[], found: T[]) => rows.reduceRight((l, r) => insertAt(l, r.at, found.find((x) => x.id === r.id)), list);
+          set((s) => ({
+            ...(where === "todo" ? { tasks: inPlace(s.tasks, tasks) } : { notes: inPlace(s.notes, notes) }),
+            noteTaskLinks: [...s.noteTaskLinks, ...links.filter((l) => stored.some(isLink(l)) && !s.noteTaskLinks.some(isLink(l)))],
+            tags,
+          }));
+          told(set, where, true);
+          for (const r of rows) {
+            if (where === "todo") await logAction("TASK_RESTORED", `Restored task: "${tasks.find((t) => t.id === r.id)?.text}"`);
+            else await logAction("NOTE_RESTORED", `Restored note: "${notes.find((n) => n.id === r.id)?.title}"`);
+          }
+          await reviveNotes(set, get);
+        } catch (err) {
+          console.error("Undoing the delete failed:", err);
+          offerUndo(set, where, rows);
+          told(set, where, false);
         }
         await showNewLog(get);
       },
@@ -902,6 +964,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       },
 
       resetAllData: async () => {
+        set({ deleted: {} });
         await factoryReset();
         forgetKept();
         // True blank slate — wipe every data slice AND any filter state that

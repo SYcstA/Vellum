@@ -74,6 +74,16 @@ it("drops the text of a deleted note", async () => {
   expect(saveNoteContent).not.toHaveBeenCalled();
 });
 
+it("keeps the last letters of a note that is deleted, for Undo", async () => {
+  const deleted: string[] = [];
+  const deleteNoteById = async () => { deleted.push(`after ${saveNoteContent.mock.calls.length} save`); };
+  await act(async () => useAppStore.setState({ deleteNoteById }));
+  act(() => type.body("<p>x</p>"));
+  act(() => host.querySelector<HTMLButtonElement>("[aria-label='Delete One']")!.click());
+  await act(async () => button("Delete").click());
+  expect([deleted, saveNoteContent.mock.calls]).toEqual([["after 1 save"], [[1, "<p>x</p>"]]]);
+});
+
 it.each([[0, "typed"], [600, "being saved"]])("quits only after the text is stored: %i ms after the last key it is %s", async (ms) => {
   let stored = () => {};
   saveNoteContent.mockImplementationOnce(() => new Promise<void>((resolve) => { stored = resolve; }));

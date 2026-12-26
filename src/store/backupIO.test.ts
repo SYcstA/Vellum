@@ -72,6 +72,13 @@ describe("an import", () => {
     err.mockRestore();
   });
 
+  it("leaves nothing of the old data to undo", async () => {
+    await s().deleteTaskById("t1");
+    expect(s().deleted.todo).toHaveLength(1);
+    await importBackup(other());
+    expect(s().deleted).toEqual({});
+  });
+
   it("puts what was still being typed into the safety copy", async () => {
     const save = () => s().saveNoteContent(1, "new text");
     unsaved.add(save);

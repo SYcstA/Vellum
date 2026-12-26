@@ -2,7 +2,7 @@ import { type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Rnd } from "react-rnd";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Pin, X } from "lucide-react";
-import { useAppStore, zoomedPlaces } from "../store/useAppStore";
+import { useAppStore, zoomedPlaces, type SavesIn } from "../store/useAppStore";
 import { glassStyle, pillStyle } from "../utils/glass";
 import { useSoundStore } from "../store/useSoundStore";
 import { BOTTOM, tidyLayout, unfold, type PlaceName, type Rect, type WidgetName } from "../utils/layout";
@@ -69,6 +69,8 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
   const pos = useInView(own, minWidth, minHeight);
   const floating = isFloating();
   const saveFailed = useAppStore((s) => (name === "todo" || name === "notes" ? s.saveFailed[name] : undefined));
+  const deleted = useAppStore((s) => (name === "todo" || name === "notes" ? s.deleted[name]?.length ?? 0 : 0));
+  const undoDelete = useAppStore((s) => s.undoDelete);
   const failed = useAppStore((s) => s.loadFailed && !s.loaded) && WITH_DATA.includes(name);
   const listOpen = useSoundStore((s) => bar && s.listOpen);
   const listUp = useSoundStore((s) => s.listUp);
@@ -91,6 +93,9 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
         </div>
       </div>}
       {saveFailed && <Message wrong className="px-4 border-b border-white/8">{saveFailed}</Message>}
+      {deleted > 0 && <Message action={["Undo", () => void undoDelete(name as SavesIn)]} className="px-4 border-b border-white/8">
+        {name === "todo" ? (deleted > 1 ? `${deleted} tasks deleted` : "Task deleted") : (deleted > 1 ? `${deleted} notes deleted` : "Note deleted")}
+      </Message>}
       {failed ? <DataFailed /> : typeof children === "function" ? children(floating ? listUp : box.up) : children}
     </div>
   );

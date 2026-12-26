@@ -397,7 +397,7 @@ function NotesWidget() {
         open={confirmDelete !== null}
         title="Delete Note"
         message={`Are you sure you want to delete: "${confirmDelete?.noteTitle}"?`}
-        onConfirm={async () => { if (confirmDelete) { await deleteNoteById(confirmDelete.noteId); setConfirmDelete(null); }}}
+        onConfirm={async () => { if (confirmDelete) { void savePending(); await deleteNoteById(confirmDelete.noteId); setConfirmDelete(null); }}}
         onCancel={() => setConfirmDelete(null)}
       />
     </>
