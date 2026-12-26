@@ -8,7 +8,7 @@ import { backupFileName, backupsToDelete, copyFileName, lastCopy, parseBackup, s
 import { saveTyped } from "../utils/draft";
 import { dumpTables, replaceAllTables } from "./db";
 import { fromMain } from "./shared";
-import { forgetKept, useAppStore } from "./useAppStore";
+import { forgetKept, keptOf, useAppStore } from "./useAppStore";
 import { useFocusStore } from "./useFocusStore";
 import { useTagStore } from "./useTagStore";
 
@@ -19,11 +19,13 @@ const COPIES = import.meta.env.DEV ? "backups/dev" : "backups";
 /** How many copies to keep; older ones are deleted. */
 const KEEP: Record<CopyKind, number> = { "pre-import": 5, daily: 7, "before-reset": 5 };
 
-/** Everything as the text of a backup, with what is still being typed. */
-async function currentData(): Promise<string> {
+/** Everything as the text of a backup, with what is still being typed or could not be saved: only the main window knows that. */
+const currentData = fromMain("currentData", () => async (): Promise<string> => {
   await saveTyped();
-  return serializeBackup(await dumpTables());
-}
+  const tables = await dumpTables();
+  const notes = tables.notes.map((n) => { const kept = keptOf(n.ID); return kept ? { ...n, Title: kept.title, Content: kept.text } : n; });
+  return serializeBackup({ ...tables, notes });
+});
 
 /** Ask for a location and write the current data there. Returns the path, or null if cancelled. */
 export async function exportBackup(): Promise<string | null> {

@@ -59,11 +59,12 @@ describe("an import", () => {
     err.mockRestore();
   });
 
-  it("leaves out a text that could not be saved before: its note is another one now", async () => {
+  it("puts a text that could not be saved into the safety copy only: its note is another one now", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     failWhen(/SET .*Content/);
     await s().saveNoteContent(1, "typed");
-    await importBackup(other());
+    const path = await importBackup(other());
+    expect(read(path).notes[0]).toMatchObject({ Title: "Ideas", Content: "typed" });
     failWhen(null);
     await saveTyped();
     expect((await dumpTables()).notes[0].Content).toBe("x");

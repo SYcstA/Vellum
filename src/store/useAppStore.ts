@@ -429,6 +429,8 @@ function withKept(notes: Note[]): Note[] {
   }
   return notes.map((n) => ({ ...n, ...kept.get(numericNoteId(n.id)) }));
 }
+/** What the database did not take of this note, for a backup. */
+export const keptOf = (id: number) => kept.get(id);
 /** When these notes are gone, or all data is. */
 export function forgetKept(id?: number): void {
   if (id === undefined) kept.clear(); else kept.delete(id);
