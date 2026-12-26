@@ -30,7 +30,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); });
 it("names the note and archives it", async () => {
   expect(dialog()!.textContent).toContain("Trip");
   await press("Archive");
-  expect(setNoteArchived.mock.calls).toEqual([["n1", true]]);
+  expect(setNoteArchived.mock.calls).toEqual([["n1", true, "todo"]]);
   expect([dialog(), state().askArchive, state().notesDone]).toEqual([null, [], "ask"]);
 });
 
@@ -38,7 +38,7 @@ it("asks once for several notes", async () => {
   await act(async () => useAppStore.setState({ askArchive: ["n1", "n2"] }));
   expect(dialog()!.textContent).toContain("Packing");
   await press("Archive");
-  expect(setNoteArchived.mock.calls).toEqual([["n1", true], ["n2", true]]);
+  expect(setNoteArchived.mock.calls).toEqual([["n1", true, "todo"], ["n2", true, "todo"]]);
 });
 
 it("without Ask every time the answer holds from now on", async () => {

@@ -39,6 +39,16 @@ export const choice = (chosen = false) => `w-full min-h-[30px] px-2 py-1 flex it
 
 export const percent = (v: number) => `${Math.round(v * 100)}%`;
 
+/** A line about the last change in a window, under its header or in its dialog. `wrong` in red. `action` is one button, for what can be done about it. */
+export function Message({ wrong, action, className = "", children }: { wrong?: boolean; action?: readonly [name: string, onClick: () => void]; className?: string; children: string }) {
+  return (
+    <div className={`shrink-0 min-h-8 py-[3px] flex items-center justify-between gap-2 text-[11px] leading-snug ${className}`}>
+      <span role={wrong ? "alert" : "status"} className={`min-w-0 break-words ${wrong ? "text-red-300" : "text-white/90"}`}>{children}</span>
+      {action && <button onClick={action[1]} className={`${QUIET} ${SMALL}`}>{action[0]}</button>}
+    </div>
+  );
+}
+
 /** 28 px, or 24 with `small`. */
 export function IconButton({ icon: Icon, name, title = name, small = false, size = small ? 14 : 15, tone = "text-white/60 hover:text-white/90", fill, className = "", ...rest }:
   { icon: LucideIcon; name: string; small?: boolean; size?: number; tone?: string; fill?: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "name">) {

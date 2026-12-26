@@ -16,7 +16,7 @@ import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
 import { Linked, LinkedList, LinkPicker, type LinkedItem, type PickRow } from "./Links";
 import { Dialog, useSheet } from "./Overlay";
-import { Box, choice, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, PLAIN, RING, Select, SMALL, SOFT, TAG } from "./ui";
+import { Box, choice, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, Message, PLAIN, RING, Select, SMALL, SOFT, TAG } from "./ui";
 import WidgetFrame from "./WidgetFrame";
 
 const INPUT = `${FIELD} text-ellipsis`;
@@ -73,6 +73,7 @@ function ToDoWidget() {
   const [fullEditDeadline, setFullEditDeadline] = useState("");
   const [fullEditReminder, setFullEditReminder] = useState("");
   const [fullEditRepeat, setFullEditRepeat] = useState<RepeatKind | "">("");
+  const [fullEditFailed, setFullEditFailed] = useState(false);
   const [inputReminder, setInputReminder] = useState(draft?.reminder ?? "");
   const [reminderError, setReminderError] = useState("");
   const reminderTime = useAppStore((s) => s.reminderTime);
@@ -103,13 +104,15 @@ function ToDoWidget() {
     const bad = validateReminderDate(inputReminder, new Date(), reminderTime);
     if (bad) { setReminderError(bad); return; }
     const { deadline, repeat } = repeatOnSave({ kind: inputRepeat, deadline: inputDeadline, today: localDateStr() });
-    await addTask(title, tags, deadline || undefined, inputReminder || undefined, repeat);
+    // Not saved: the form stays as it is.
+    if (!(await addTask(title, tags, deadline || undefined, inputReminder || undefined, repeat))) return;
     setInputRepeat(""); setInputTitle(""); setInputTag(""); setInputDeadline(""); setInputReminder(""); setReminderError(""); setShowAddForm(false); setTagSuggestions([]);
   }, [inputTitle, inputTag, inputDeadline, inputReminder, inputRepeat, reminderTime, addTask]);
   const handleToggle = (taskId: string, currentlyCompleted: boolean) => toggleTask(parseInt(taskId.replace("t", ""), 10), currentlyCompleted);
   const handleDoubleClick = (taskId: string, currentText: string) => { setList(null); setEditingTaskId(taskId); setEditValue(currentText); };
   const handleEditBlur = async () => {
-    if (editingTaskId && editValue.trim()) { await editTaskTitle(parseInt(editingTaskId.replace("t", ""), 10), editValue.trim()); }
+    // Not saved: the field stays.
+    if (editingTaskId && editValue.trim() && !(await editTaskTitle(parseInt(editingTaskId.replace("t", ""), 10), editValue.trim()))) return;
     setEditingTaskId(null); setEditValue("");
   };
   const handleEditKeyDown = (e: React.KeyboardEvent) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setEditingTaskId(null); setEditValue(""); } };
@@ -119,7 +122,7 @@ function ToDoWidget() {
   };
   const noteRow = (n: typeof notes[0], taskId: string): PickRow => {
     const linked = noteTaskLinks.some((l) => l.taskId === taskId && l.noteId === n.id);
-    return { id: n.id, text: n.title, linked, toggle: () => void (linked ? unlinkNote : linkNote)(n.id, taskId) };
+    return { id: n.id, text: n.title, linked, toggle: () => void (linked ? unlinkNote : linkNote)(n.id, taskId, "todo") };
   };
   const handleTaskClick = (taskId: string, by: HTMLElement) => {
     const linked = linkedNotes(taskId);
@@ -176,6 +179,7 @@ function ToDoWidget() {
     setFullEditReminder(task.reminderDate || "");
     setFullEditRepeat(task.repeat ? repeatKind(task.repeat) : "");
     setReminderError("");
+    setFullEditFailed(false);
   };
 
   const saveFullEdit = async () => {
@@ -191,7 +195,7 @@ function ToDoWidget() {
     const bad = fullEditReminder !== saved ? validateReminderDate(fullEditReminder, new Date(), reminderTime) : null;
     if (bad) { setReminderError(bad); return; }
     const { deadline, repeat } = repeatOnSave({ kind: fullEditRepeat, deadline: fullEditDeadline, saved: { repeat: current?.repeat, deadline: current?.deadlineDate }, today: localDateStr() });
-    await editTaskFully(numId, title, tags, deadline || undefined, fullEditReminder || undefined, repeat);
+    if (!(await editTaskFully(numId, title, tags, deadline || undefined, fullEditReminder || undefined, repeat))) { setFullEditFailed(true); return; }
     setReminderError("");
     setFullEditTask(null);
   };
@@ -276,7 +280,7 @@ function ToDoWidget() {
             )}
             {!isCompleted && task.repeat && <span className={`${TAG} ${HINT}`}><Repeat size={10} strokeWidth={2} /> {repeatLabel(task.repeat)}</span>}
             {task.completionDate && <span className={`${TAG} ${completedLate ? "warn bg-amber-500/15" : "text-emerald-300 bg-emerald-500/15"}`} title={completedLate ? "Completed late" : "Completed on time"}><Check size={11} strokeWidth={2.5} /> {task.completionDate}{completedLate ? " · late" : ""}</span>}
-            {linked.length > 0 && <Linked items={linked} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, task.id)} onMore={(by) => setList(list ? null : { taskId: task.id, all: true, by })} className="grow basis-40" />}
+            {linked.length > 0 && <Linked items={linked} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, task.id, "todo")} onMore={(by) => setList(list ? null : { taskId: task.id, all: true, by })} className="grow basis-40" />}
           </div>
         </div>
       </div>
@@ -392,6 +396,7 @@ function ToDoWidget() {
                 {fullEditReminder ? <IconButton icon={X} name="Clear reminder" small tone="text-white/60 hover:text-red-400" onClick={() => { setFullEditReminder(""); setReminderError(""); }} /> : <i />}
               </div>
               {reminderError && <p role="alert" className="text-[11px] text-red-300">{reminderError}</p>}
+              {fullEditFailed && <Message wrong>Could not save.</Message>}
             </div>
         </Dialog>
       )}
@@ -403,7 +408,7 @@ function ToDoWidget() {
       {focusOn && <FocusDialog {...focusOn} onClose={() => setFocusOn(null)} />}
 
       {list && (list.all
-        ? <LinkedList by={list.by} label="Linked notes" items={linkedNotes(list.taskId)} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, list.taskId)} onClose={() => setList(null)} />
+        ? <LinkedList by={list.by} label="Linked notes" items={linkedNotes(list.taskId)} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, list.taskId, "todo")} onClose={() => setList(null)} />
         : <LinkPicker by={list.by} label="Link notes" placeholder="Search notes…" empty="No notes yet." onClose={() => setList(null)}
             groups={[{ rows: notes.filter((n) => !n.archived).map((n) => noteRow(n, list.taskId)) }, { name: "Archived", rows: notes.filter((n) => n.archived).map((n) => noteRow(n, list.taskId)) }]} />)}
     </>

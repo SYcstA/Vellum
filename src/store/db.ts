@@ -234,6 +234,9 @@ async function getOrCreateCategoryId(d: Database, name: string): Promise<number>
   return result.lastInsertId as number;
 }
 
+/** Creates the category if missing. */
+const addTag = (name: string): Statement => ["INSERT INTO Categories (Name) SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM Categories WHERE Name = ?1)", [name]];
+
 /** Fetch all notes */
 export async function fetchNotes(): Promise<Note[]> {
   const d = await getDb();
@@ -307,7 +310,7 @@ export async function fetchAllTags(): Promise<string[]> {
 /**
  * Create a new task with >=1 tag and optional deadline. tags[0] becomes the
  * primary (Category_ID); ALL tags are mirrored into Task_Tags.
- * Returns the generated task ID + the primary category id/name.
+ * Returns the generated task ID.
  */
 export async function createTask(
   title: string,
@@ -315,33 +318,24 @@ export async function createTask(
   deadlineDate?: string,
   reminderDate?: string,
   repeat?: string
-): Promise<{ taskId: number; catId: number; catName: string }> {
+): Promise<{ taskId: number }> {
   const d = await getDb();
   const cleanTags = Array.from(new Set(tags.map((t) => t.trim()).filter(Boolean)));
   if (cleanTags.length === 0) cleanTags.push("General");
 
-  const primaryId = await getOrCreateCategoryId(d, cleanTags[0]);
+  await allOrNothing([
+    ...cleanTags.map(addTag),
+    [
+      "INSERT INTO Tasks (Category_ID, Title, Status, Deadline_Date, Reminder_Date, Repeat) SELECT ID, ?2, 'pending', ?3, ?4, ?5 FROM Categories WHERE Name = ?1",
+      [cleanTags[0], title, deadlineDate || null, reminderDate || null, repeat || null],
+    ],
+    // Mirror every tag (incl. primary) into Task_Tags. The new task has the highest ID.
+    ...cleanTags.map((name): Statement => ["INSERT INTO Task_Tags (Task_ID, Tag_ID) SELECT (SELECT MAX(ID) FROM Tasks), ID FROM Categories WHERE Name = ?1", [name]]),
+  ]);
 
-  await d.execute(
-    "INSERT INTO Tasks (Category_ID, Title, Status, Deadline_Date, Reminder_Date, Repeat) VALUES (?1, ?2, 'pending', ?3, ?4, ?5)",
-    [primaryId, title, deadlineDate || null, reminderDate || null, repeat || null]
-  );
-
-  const lastRows = await d.select<{ ID: number }[]>(
-    "SELECT MAX(ID) as ID FROM Tasks WHERE Category_ID = ?1 AND Title = ?2",
-    [primaryId, title]
-  );
-  const taskId = lastRows[0]?.ID ?? 0;
-
-  // Mirror every tag (incl. primary) into Task_Tags.
-  for (const name of cleanTags) {
-    const catId = await getOrCreateCategoryId(d, name);
-    await d.execute("INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ?2)", [taskId, catId]);
-  }
-
+  const lastRows = await d.select<{ ID: number }[]>("SELECT MAX(ID) as ID FROM Tasks WHERE Title = ?1", [title]);
   await logAction("TASK_CREATED", `Created task: "${title}" in [${cleanTags.join(", ")}]`);
-
-  return { taskId, catId: primaryId, catName: cleanTags[0] };
+  return { taskId: lastRows[0].ID };
 }
 
 /** Add a single tag to a task (creates the category if missing). */
@@ -398,23 +392,19 @@ export async function updateTaskFull(
   reminderDate?: string,
   repeat?: string
 ): Promise<void> {
-  const d = await getDb();
   const cleanTags = Array.from(new Set(tags.map((t) => t.trim()).filter(Boolean)));
   if (cleanTags.length === 0) cleanTags.push("General");
 
-  const primaryId = await getOrCreateCategoryId(d, cleanTags[0]);
-
-  await d.execute(
-    "UPDATE Tasks SET Title = ?1, Category_ID = ?2, Deadline_Date = ?3, Reminder_Date = ?4, Repeat = ?6 WHERE ID = ?5",
-    [title, primaryId, deadlineDate || null, reminderDate || null, taskId, repeat || null]
-  );
-
-  // Replace the tag set.
-  await d.execute("DELETE FROM Task_Tags WHERE Task_ID = ?1", [taskId]);
-  for (const name of cleanTags) {
-    const catId = await getOrCreateCategoryId(d, name);
-    await d.execute("INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ?2)", [taskId, catId]);
-  }
+  await allOrNothing([
+    ...cleanTags.map(addTag),
+    [
+      "UPDATE Tasks SET Title = ?1, Category_ID = (SELECT ID FROM Categories WHERE Name = ?2), Deadline_Date = ?3, Reminder_Date = ?4, Repeat = ?6 WHERE ID = ?5",
+      [title, cleanTags[0], deadlineDate || null, reminderDate || null, taskId, repeat || null],
+    ],
+    // Replace the tag set.
+    ["DELETE FROM Task_Tags WHERE Task_ID = ?1", [taskId]],
+    ...cleanTags.map((name): Statement => ["INSERT INTO Task_Tags (Task_ID, Tag_ID) SELECT ?1, ID FROM Categories WHERE Name = ?2", [taskId, name]]),
+  ]);
   // Logging is owned by the mutate() wrapper in the store.
 }
 
@@ -440,6 +430,12 @@ export async function updateNoteContent(
     content,
     noteId,
   ]);
+}
+
+/** Update both at once */
+export async function updateNote(noteId: number, title: string, content: string): Promise<void> {
+  const d = await getDb();
+  await d.execute("UPDATE Notes SET Title = ?1, Content = ?2 WHERE ID = ?3", [title, content, noteId]);
 }
 
 /** The repeating task's row as undo and "add the next one" need it. */
@@ -693,17 +689,22 @@ export async function reorderNotesDb(orderedIds: number[]): Promise<void> {
   }
 }
 
-/** Log an action */
+/** Log an action. Best effort: what it is about is stored already, and must not look as if it failed. */
 export async function logAction(
   actionType: string,
   detail: string
 ): Promise<void> {
-  const d = await getDb();
-  await d.execute(
-    "INSERT INTO Logs (Action_Type, Detail) VALUES (?1, ?2)",
-    [actionType, detail]
-  );
+  try {
+    const d = await getDb();
+    await d.execute(
+      "INSERT INTO Logs (Action_Type, Detail) VALUES (?1, ?2)",
+      [actionType, detail]
+    );
+  } catch (err) {
+    console.error("Writing to the log failed:", err);
+  }
 }
+
 /** Snapshot every table verbatim (IDs included) for a JSON backup. */
 export async function dumpTables(): Promise<BackupTables> {
   const d = await getDb();

@@ -9,6 +9,7 @@ import ToDoWidget from "./ToDoWidget";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("@tauri-apps/plugin-sql", async () => (await import("../store/testSqlite")).pluginSql);
+vi.mock("@tauri-apps/api/core", async () => (await import("../store/testSqlite")).tauriCore);
 vi.mock("./RichTextEditor", () => ({ default: () => "editor" }));
 vi.mock("./WidgetFrame", () => ({ default: ({ children }: { children: unknown }) => children }));
 

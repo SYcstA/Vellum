@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { all, failWhen, freshSqlite } from "./testSqlite";
+import { dumpTables, initSchema } from "./db";
+import { useAppStore } from "./useAppStore";
+import { saveTyped } from "../utils/draft";
+
+vi.mock("@tauri-apps/plugin-sql", async () => (await import("./testSqlite")).pluginSql);
+vi.mock("@tauri-apps/api/core", async () => (await import("./testSqlite")).tauriCore);
+
+const s = () => useAppStore.getState();
+const note = () => all("SELECT Title, Content FROM Notes WHERE ID = 1")[0];
+/** The disk is full: nothing can be written. */
+const FULL = /INSERT|UPDATE|DELETE/;
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  localStorage.clear();
+  freshSqlite();
+  await initSchema();
+  await s().resetAllData();
+  await s().addTask("Report", ["Work"], "2026-12-30");
+  await s().addTask("Second", ["Work"]);
+  await s().addNote("Ideas", "old");
+  await s().addNote("Other", "x");
+  await s().linkNote("n1", "t1");
+});
+afterEach(() => { failWhen(null); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe("a save that fails", () => {
+  it.each<["todo" | "notes", string, () => Promise<unknown>]>([
+    ["todo", "a new task", () => s().addTask("New", ["Home"])],
+    ["todo", "a task's name", () => s().editTaskTitle(1, "Renamed")],
+    ["todo", "a task's details", () => s().editTaskFully(1, "Renamed", ["Home"])],
+    ["todo", "a tick", () => s().toggleTask(1, false)],
+    ["todo", "a deleted task", () => s().deleteTaskById("t1")],
+    ["todo", "a new order of the tasks", () => s().reorderTasks(["t2", "t1"])],
+    ["todo", "a deleted tag", () => s().deleteCategoryAction("Work").catch(() => {})],
+    ["todo", "a link made in To-Do", () => s().linkNote("n2", "t1", "todo")],
+    ["todo", "a link removed in To-Do", () => s().unlinkNote("n1", "t1", "todo")],
+    ["notes", "a link made in Notes", () => s().linkNote("n2", "t1")],
+    ["notes", "a link removed in Notes", () => s().unlinkNote("n1", "t1")],
+    ["notes", "a link to a tag", () => s().linkNoteToTagName("n2", "Work")],
+    ["notes", "a removed link to a tag", () => s().unlinkNoteFromTagName("n1", "Work")],
+    ["notes", "a new note", () => s().addNote("New", "y")],
+    ["notes", "a deleted note", () => s().deleteNoteById("n1")],
+    ["notes", "an archived note", () => s().setNoteArchived("n1", true)],
+    ["notes", "a new order of the notes", () => s().reorderNotes(["n2", "n1"])],
+  ])("is told in %s: %s; the lists show what is stored, and the next success clears it", async (where, _what, act) => {
+    const lists = () => ({ tasks: s().tasks.map((t) => [t.id, t.text, t.tags, t.completed]).sort(), notes: s().notes.map((n) => [n.id, n.title, n.archived ?? false]).sort(), links: s().noteTaskLinks });
+    const before = lists();
+    expect(s().saveFailed).toEqual({});
+    failWhen(FULL);
+    await act();
+    expect(s().saveFailed).toEqual({ [where]: "Could not save." });
+    expect(lists()).toEqual(before);
+    failWhen(null);
+    await act();
+    expect(s().saveFailed).toEqual({ [where]: undefined });
+  });
+
+  it("leaves a tick off also when the list cannot be read again", async () => {
+    failWhen(/INSERT|UPDATE|SELECT/);
+    await s().toggleTask(1, false);
+    expect(s().tasks.find((t) => t.id === "t1")).toMatchObject({ completed: false, completionDate: undefined });
+  });
+
+  it("never leaves half a task: no task without its tags, no edit that lost them", async () => {
+    const before = await dumpTables();
+    failWhen(/INTO Task_Tags/);
+    expect(await s().addTask("New", ["Home"])).toBe(false);
+    expect(await s().editTaskFully(1, "Renamed", ["Home"])).toBe(false);
+    failWhen(null);
+    expect(await dumpTables()).toEqual(before);
+  });
+
+  it("is not one of the log only", async () => {
+    failWhen(/INTO Logs/);
+    expect(await s().addTask("New", ["Home"])).toBe(true);
+    expect(await s().editTaskTitle(1, "Renamed")).toBe(true);
+    await s().deleteTaskById("t2");
+    expect(all("SELECT Title FROM Tasks").map((t) => t.Title)).toEqual(["Renamed", "New"]);
+    expect(s().tasks.map((t) => t.text)).toEqual(["Renamed", "New"]);
+    expect(s().saveFailed.todo).toBeUndefined();
+  });
+});
+
+describe("the text and title of a note that cannot be saved", () => {
+  const KEEPS = "Could not save. Vellum keeps your text and tries again.";
+  beforeEach(async () => {
+    failWhen(FULL);
+    await s().saveNoteContent(1, "typed");
+    await s().editNoteTitle(1, "Better");
+  });
+
+  it("stay in the window and are saved as soon as it works again", async () => {
+    expect(s().notes[0]).toMatchObject({ title: "Better", text: "typed" });
+    expect(s().saveFailed.notes).toBe(KEEPS);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s().saveFailed.notes).toBe(KEEPS);
+    failWhen(null);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(note()).toEqual({ Title: "Better", Content: "typed" });
+    expect(s().saveFailed.notes).toBeUndefined();
+  });
+
+  it("are saved together with the next text that is", async () => {
+    failWhen(null);
+    await s().saveNoteContent(1, "typed more");
+    expect(note()).toEqual({ Title: "Better", Content: "typed more" });
+    expect(s().saveFailed.notes).toBeUndefined();
+  });
+
+  it("keep the message while another change in Notes does work", async () => {
+    failWhen(/SET Title|SET Content/);
+    await s().linkNote("n2", "t1");
+    expect(s().saveFailed.notes).toBe(KEEPS);
+  });
+
+  it("are not lost when the lists are read again", async () => {
+    await s().loadData();
+    expect(s().notes[0]).toMatchObject({ title: "Better", text: "typed" });
+  });
+
+  it("survive a restart", async () => {
+    await saveTyped(); // on Quit
+    vi.clearAllTimers();
+    vi.resetModules();
+    const { useAppStore: next } = await import("./useAppStore");
+    failWhen(null);
+    await next.getState().openData();
+    expect(next.getState().notes[0]).toMatchObject({ title: "Better", text: "typed" });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(note()).toEqual({ Title: "Better", Content: "typed" });
+    expect(localStorage.getItem("vellum_unsaved_notes")).toBeNull();
+  });
+
+  it("become a note of their own if an older database is put back, without that note", async () => {
+    vi.clearAllTimers();
+    vi.resetModules();
+    const { useAppStore: next } = await import("./useAppStore");
+    failWhen(null);
+    all("DELETE FROM Notes WHERE ID = 1");
+    await next.getState().openData();
+    expect(all("SELECT Title, Content FROM Notes")).toEqual([{ Title: "Other", Content: "x" }, { Title: "Better", Content: "typed" }]);
+    expect(localStorage.getItem("vellum_unsaved_notes")).toBeNull();
+  });
+
+  it("are saved by Quit if that works by then", async () => {
+    failWhen(null);
+    await saveTyped();
+    expect(note()).toEqual({ Title: "Better", Content: "typed" });
+  });
+
+  it("go with the note, and with all data", async () => {
+    failWhen(null);
+    await s().deleteNoteById("n1");
+    expect(localStorage.getItem("vellum_unsaved_notes")).toBeNull();
+    failWhen(FULL);
+    await s().saveNoteContent(2, "typed");
+    failWhen(null);
+    await s().resetAllData();
+    await s().addNote("First", "new");
+    await s().addNote("Second", "new");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(all("SELECT Content FROM Notes").map((n) => n.Content)).toEqual(["new", "new"]);
+  });
+});

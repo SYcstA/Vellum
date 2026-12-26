@@ -6,7 +6,7 @@ import { backupFileName, backupsToDelete, parseBackup, preImportFileName, serial
 import { saveTyped } from "../utils/draft";
 import { dumpTables, replaceAllTables } from "./db";
 import { fromMain } from "./shared";
-import { useAppStore } from "./useAppStore";
+import { forgetKept, useAppStore } from "./useAppStore";
 import { useFocusStore } from "./useFocusStore";
 
 const FILTERS = [{ name: "Vellum backup", extensions: ["json"] }];
@@ -47,6 +47,7 @@ async function applyBackup(backup: BackupV1): Promise<string> {
   await writeTextFile(`${SAFETY_DIR}/${name}`, await currentData(), { baseDir: BaseDirectory.AppData });
   await pruneSafetyCopies();
   await replaceAllTables(backup);
+  forgetKept();
   return join(await appDataDir(), SAFETY_DIR, name);
 }
 

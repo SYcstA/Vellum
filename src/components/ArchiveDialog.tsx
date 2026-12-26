@@ -13,7 +13,7 @@ function Question({ ids }: { ids: string[] }) {
   const close = useAppStore((s) => s.clearAskArchive);
   const answer = (archive: boolean) => {
     if (!ask) setNotesDone(archive ? "archive" : "keep");
-    if (archive) for (const id of ids) void setNoteArchived(id, true);
+    if (archive) for (const id of ids) void setNoteArchived(id, true, "todo");
     close();
   };
   useEffect(() => {

@@ -9,7 +9,7 @@ import { BOTTOM, tidyLayout, unfold, type PlaceName, type Rect, type WidgetName 
 import { clampWidgetPosition, useInView } from "../utils/window";
 import { close, setPin } from "./floatingActions";
 import DataFailed from "./DataFailed";
-import { IconButton } from "./ui";
+import { IconButton, Message } from "./ui";
 
 /** True in a window that holds a single widget (Floating mode). */
 export function isFloating(): boolean {
@@ -68,6 +68,7 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
   const own = stored ?? fallback ?? tidyLayout(window.innerWidth, window.innerHeight, [place])[place]!;
   const pos = useInView(own, minWidth, minHeight);
   const floating = isFloating();
+  const saveFailed = useAppStore((s) => (name === "todo" || name === "notes" ? s.saveFailed[name] : undefined));
   const failed = useAppStore((s) => s.loadFailed && !s.loaded) && WITH_DATA.includes(name);
   const listOpen = useSoundStore((s) => bar && s.listOpen);
   const listUp = useSoundStore((s) => s.listUp);
@@ -89,6 +90,7 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
           {floating && <WindowButtons name={name} />}
         </div>
       </div>}
+      {saveFailed && <Message wrong className="px-4 border-b border-white/8">{saveFailed}</Message>}
       {failed ? <DataFailed /> : typeof children === "function" ? children(floating ? listUp : box.up) : children}
     </div>
   );

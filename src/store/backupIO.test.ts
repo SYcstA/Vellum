@@ -19,7 +19,7 @@ import { parseBackup, serializeBackup } from "./backup";
 import { importBackup } from "./backupIO";
 import { dumpTables, initSchema } from "./db";
 import { useAppStore } from "./useAppStore";
-import { unsaved } from "../utils/draft";
+import { saveTyped, unsaved } from "../utils/draft";
 
 const s = () => useAppStore.getState();
 const empty = { categories: [], tasks: [], taskTags: [], notes: [], noteTaskTags: [], logs: [] };
@@ -51,6 +51,18 @@ describe("an import", () => {
     expect(await importBackup(other())).toMatch(/^C:\/data\/backups/);
     expect(s()).toMatchObject({ loaded: false, loadFailed: true });
     failWhen(null);
+    err.mockRestore();
+  });
+
+  it("leaves out a text that could not be saved before: its note is another one now", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    failWhen(/SET .*Content/);
+    await s().saveNoteContent(1, "typed");
+    await importBackup(other());
+    failWhen(null);
+    await saveTyped();
+    expect((await dumpTables()).notes[0].Content).toBe("x");
+    expect(s().notes[0].text).toBe("x");
     err.mockRestore();
   });
 
