@@ -12,7 +12,7 @@ const load = vi.fn(async (_url: string) => ({ execute: vi.fn(async () => {}), se
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@tauri-apps/plugin-sql", () => ({ default: { load } }));
 vi.mock("@tauri-apps/plugin-fs", () => ({
-  BaseDirectory: {}, mkdir: async () => {}, readDir: async () => [], remove: async () => {}, writeTextFile: async () => {},
+  BaseDirectory: {}, mkdir: async () => {}, readDir: async () => [], remove: async () => {}, rename: async () => {}, writeTextFile: async () => {},
 }));
 vi.mock("@tauri-apps/api/path", () => ({ appDataDir: async () => "app", join: async (...parts: string[]) => parts.join("/") }));
 

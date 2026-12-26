@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { failWhen, freshSqlite } from "./testSqlite";
 
 /** The app data folder. */
 const files = vi.hoisted(() => new Map<string, string>());
+const disk = vi.hoisted(() => ({ full: false, shown: [] as string[] }));
 vi.mock("@tauri-apps/plugin-sql", async () => (await import("./testSqlite")).pluginSql);
 vi.mock("@tauri-apps/api/core", async () => (await import("./testSqlite")).tauriCore);
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: async () => null, save: async () => null }));
@@ -12,11 +13,13 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   mkdir: async () => {},
   readDir: async (dir: string) => [...files.keys()].filter((f) => f.startsWith(`${dir}/`)).map((f) => ({ name: f.slice(dir.length + 1) })),
   remove: async (path: string) => { files.delete(path); },
-  writeTextFile: async (path: string, text: string) => { files.set(path, text); },
+  writeTextFile: async (path: string, text: string) => { files.set(path, disk.full ? text.slice(0, 9) : text); if (disk.full) throw "disk full"; },
+  rename: async (from: string, to: string) => { files.set(to, files.get(from)!); files.delete(from); },
 }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: async (path: string) => { disk.shown.push(path); } }));
 
 import { parseBackup, serializeBackup } from "./backup";
-import { importBackup } from "./backupIO";
+import { dailyCopy, importBackup, lastDailyCopy, resetEverything, showBackups } from "./backupIO";
 import { dumpTables, initSchema } from "./db";
 import { useAppStore } from "./useAppStore";
 import { saveTyped, unsaved } from "../utils/draft";
@@ -24,9 +27,11 @@ import { saveTyped, unsaved } from "../utils/draft";
 const s = () => useAppStore.getState();
 const empty = { categories: [], tasks: [], taskTags: [], notes: [], noteTaskTags: [], logs: [] };
 const read = (path: string) => parseBackup(files.get(path.replace("C:/data/", ""))!);
+const named = (kind: string) => [...files.keys()].filter((f) => f.includes(`/vellum-${kind}`)).sort();
 
 beforeEach(async () => {
   files.clear();
+  disk.full = false;
   freshSqlite();
   await initSchema();
   await s().loadData();
@@ -73,5 +78,74 @@ describe("an import", () => {
     unsaved.delete(save);
     expect(read(path).notes[0].Content).toBe("new text");
     expect(s().notes.map((n) => n.title)).toEqual(["Other"]);
+  });
+});
+
+describe("the copy of every day", () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-12-26T09:05:07")); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("is made once a day, with everything in it", async () => {
+    expect(await lastDailyCopy()).toBeNull();
+    await dailyCopy();
+    vi.setSystemTime(new Date("2026-12-26T23:59:59"));
+    await dailyCopy();
+    expect(named("daily")).toEqual([expect.stringMatching(/\/vellum-daily-20261226-090507\.json$/)]);
+    expect(read(named("daily")[0]).tasks[0].Title).toBe("Report");
+    expect(await lastDailyCopy()).toBe("2026-12-26 09:05");
+    vi.setSystemTime(new Date("2026-12-27T00:00:00"));
+    await dailyCopy();
+    expect(named("daily")).toHaveLength(2);
+  });
+
+  it("keeps the newest 7, and leaves every other file alone", async () => {
+    await dailyCopy();
+    const dir = named("daily")[0].replace(/vellum-daily.*/, "");
+    for (const other of ["vellum-daily-mine.json", "vellum-pre-import-20200101-000000.json", "photo.png"]) files.set(dir + other, "");
+    for (let day = 1; day <= 9; day++) { vi.setSystemTime(new Date(2027, 0, day, 8)); await dailyCopy(); }
+    expect(named("daily-2").map((f) => f.slice(-20, -12))).toEqual(["20270103", "20270104", "20270105", "20270106", "20270107", "20270108", "20270109"]);
+    expect(files.size).toBe(10);
+  });
+
+  it("is not made of nothing, so that the full ones stay", async () => {
+    await s().resetAllData();
+    await dailyCopy();
+    expect(files.size).toBe(0);
+  });
+
+  it("does not count when it stopped halfway", async () => {
+    disk.full = true;
+    await expect(dailyCopy()).rejects.toBe("disk full");
+    expect(await lastDailyCopy()).toBeNull();
+    disk.full = false;
+    await dailyCopy();
+    expect(read(named("daily")[0]).tasks).toHaveLength(1);
+    expect(files.size).toBe(1);
+  });
+
+  it("is shown in its folder, or the folder alone while there is none", async () => {
+    disk.shown = [];
+    await showBackups();
+    await dailyCopy();
+    await showBackups();
+    expect(disk.shown).toEqual([expect.stringMatching(/^C:\/data\/backups[^.]*$/), `C:/data/${named("daily")[0]}`]);
+  });
+});
+
+describe("a factory reset", () => {
+  it("saves a copy first", async () => {
+    expect(await resetEverything()).toBe(true);
+    expect(read(named("before-reset")[0]).tasks[0].Title).toBe("Report");
+    expect([(await dumpTables()).tasks, s().tasks]).toEqual([[], []]);
+  });
+
+  it("deletes nothing if there can be no copy, unless the user wants that", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    disk.full = true;
+    expect(await resetEverything()).toBe(false);
+    expect([(await dumpTables()).tasks.length, s().tasks.length]).toEqual([1, 1]);
+    expect(await resetEverything(true)).toBe(true);
+    expect([(await dumpTables()).tasks, s().tasks]).toEqual([[], []]);
+    vi.restoreAllMocks();
   });
 });

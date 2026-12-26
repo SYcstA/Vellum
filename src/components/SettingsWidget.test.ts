@@ -1,6 +1,6 @@
 import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { freshSqlite } from "../store/testSqlite";
 import { initSchema } from "../store/db";
 import { useAppStore } from "../store/useAppStore";
@@ -13,8 +13,16 @@ vi.mock("@tauri-apps/api/core", async () => {
   const { tauriCore } = await import("../store/testSqlite");
   return { ...tauriCore, invoke: async (cmd: string, args: unknown) => { calls.push(cmd); return tauriCore.invoke(cmd, args); } };
 });
-const io = vi.hoisted(() => ({ pickBackup: vi.fn(), importBackup: vi.fn() }));
-vi.mock("../store/backupIO", async (original) => ({ ...(await original<object>()), ...io }));
+const io = vi.hoisted(() => ({ pickBackup: vi.fn(), importBackup: vi.fn(), resetEverything: vi.fn(), lastDailyCopy: vi.fn(), showBackups: vi.fn() }));
+vi.mock("../store/backupIO", async (original) => {
+  const real = await original<typeof import("../store/backupIO")>();
+  io.resetEverything.mockImplementation(real.resetEverything);
+  io.lastDailyCopy.mockResolvedValue(null);
+  io.showBackups.mockResolvedValue(undefined);
+  return { ...real, ...io };
+});
+vi.mock("@tauri-apps/plugin-fs", () => ({ BaseDirectory: {}, mkdir: async () => {}, readDir: async () => [], remove: async () => {}, writeTextFile: async () => {}, rename: async () => {} }));
+vi.mock("@tauri-apps/api/path", () => ({ appDataDir: async () => "app", join: async (...parts: string[]) => parts.join("/") }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -56,4 +64,47 @@ it("Factory Reset also deletes the images chosen for albums", async () => {
   await press("Delete Everything");
   expect(calls).toContain("forget_music");
   act(() => root.unmount());
+});
+
+describe("copies", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  const show = async () => {
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    await act(async () => root.render(createElement(SettingsWidget)));
+  };
+  afterEach(() => { act(() => root.unmount()); host.remove(); });
+
+  it("tells when the last one was made, and shows the folder", async () => {
+    await show();
+    expect(host.textContent).toContain("Last automatic copy: none yet");
+    act(() => root.unmount());
+    host.remove();
+    io.lastDailyCopy.mockResolvedValue("2026-12-26 09:05");
+    await show();
+    expect(host.textContent).toContain("Last automatic copy: 2026-12-26 09:05");
+    await press("Open folder");
+    expect(io.showBackups).toHaveBeenCalledOnce();
+  });
+
+  it("a reset without a copy needs a second yes", async () => {
+    await show();
+    io.resetEverything.mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await press("Factory Reset");
+    await press("Delete Everything");
+    expect(io.resetEverything.mock.calls).toEqual([[false]]);
+    expect(document.querySelector("[role=dialog]")!.textContent).toContain("could not be saved");
+    await press("Delete without a copy");
+    expect(io.resetEverything.mock.calls).toEqual([[false], [true]]);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+  });
+
+  it("says that a failed reset has deleted nothing", async () => {
+    await show();
+    io.resetEverything.mockReset().mockRejectedValue("disk full");
+    await press("Factory Reset");
+    await press("Delete Everything");
+    expect(host.querySelector("[role=alert]")!.textContent).toBe("Factory Reset failed, nothing was deleted: disk full");
+  });
 });

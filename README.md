@@ -135,7 +135,7 @@ Deadline reminders now make a sound. **Settings → Deadline Reminder → Play s
 ## What's New in v0.3.0
 
 ### Backup & Restore
-**Settings → Backup** exports everything (tasks, notes, tags, links, activity log) to a single `.json` file and imports it back. Importing validates the whole file first, shows what it contains, saves a safety copy of your current data to `%APPDATA%\com.osvaldo.vellum\backups\`, and only then replaces your data.
+**Settings → Backup** exports everything (tasks, notes, tags, links, activity log) to a single `.json` file and imports it back. Importing validates the whole file first, shows what it contains, saves a safety copy of your current data to `%APPDATA%\com.osvaldo.vellum\backups\`, and only then replaces your data. If the import fails, nothing has changed. Vellum also saves a copy there by itself once a day (the last 7 are kept) and before a Factory Reset; **Open folder** shows them, and **Import…** puts one back.
 
 ### All Shortcuts in One Place
 **Settings → Shortcuts** lists every hotkey with where it works (Ghost Mode, New note, Search notes). Click a key box and press a new combo to change it; Reset restores the default.

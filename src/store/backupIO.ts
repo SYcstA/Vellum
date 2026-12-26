@@ -1,19 +1,23 @@
 /** Tauri-side backup orchestration (dialogs + files + DB). Pure parts live in backup.ts. */
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { BaseDirectory, mkdir, readDir, readTextFile, remove, writeTextFile } from "@tauri-apps/plugin-fs";
+import { BaseDirectory, mkdir, readDir, readTextFile, remove, rename, writeTextFile } from "@tauri-apps/plugin-fs";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { appDataDir, join } from "@tauri-apps/api/path";
-import { backupFileName, backupsToDelete, parseBackup, preImportFileName, serializeBackup, type BackupV1 } from "./backup";
+import { localDateStr } from "../utils/date";
+import { backupFileName, backupsToDelete, copyFileName, lastCopy, parseBackup, serializeBackup, type BackupV1, type CopyKind } from "./backup";
 import { saveTyped } from "../utils/draft";
 import { dumpTables, replaceAllTables } from "./db";
 import { fromMain } from "./shared";
 import { forgetKept, useAppStore } from "./useAppStore";
 import { useFocusStore } from "./useFocusStore";
+import { useTagStore } from "./useTagStore";
 
 const FILTERS = [{ name: "Vellum backup", extensions: ["json"] }];
-/** Folder under AppData where the automatic pre-import export is kept. */
-const SAFETY_DIR = "backups";
-/** How many automatic pre-import copies to keep; older ones are deleted. */
-const KEEP_SAFETY_COPIES = 5;
+const APP_DATA = { baseDir: BaseDirectory.AppData };
+/** Folder under AppData for the copies Vellum makes by itself. A dev build has the AppData of the installed app, and must not count its copies as that one's. */
+const COPIES = import.meta.env.DEV ? "backups/dev" : "backups";
+/** How many copies to keep; older ones are deleted. */
+const KEEP: Record<CopyKind, number> = { "pre-import": 5, daily: 7, "before-reset": 5 };
 
 /** Everything as the text of a backup, with what is still being typed. */
 async function currentData(): Promise<string> {
@@ -36,19 +40,52 @@ export async function pickBackup(): Promise<{ path: string; backup: BackupV1 } |
   return { path: picked, backup: parseBackup(await readTextFile(picked)) };
 }
 
+const copyNames = async (): Promise<string[]> => (await readDir(COPIES, APP_DATA)).map((e) => e.name);
+/** With Windows' own separators. */
+const inCopies = async (...name: string[]): Promise<string> => join(await appDataDir(), COPIES, ...name);
+
+/** Save a copy of the current data in the backups folder. Returns its path. */
+async function saveCopy(kind: CopyKind): Promise<string> {
+  await mkdir(COPIES, { ...APP_DATA, recursive: true });
+  const name = copyFileName(kind), part = `${COPIES}/vellum-${kind}.part`;
+  // It gets its name only when it is whole: Vellum may end while it writes.
+  await writeTextFile(part, await currentData(), APP_DATA);
+  await rename(part, `${COPIES}/${name}`, { oldPathBaseDir: BaseDirectory.AppData, newPathBaseDir: BaseDirectory.AppData });
+  await pruneCopies(kind);
+  return inCopies(name);
+}
+
+/** The copy of today, unless there is one. Never of an empty database: a week of those would push out the full ones. */
+export async function dailyCopy(): Promise<void> {
+  const { tasks, notes } = useAppStore.getState();
+  if (tasks.length === 0 && notes.length === 0) return;
+  const last = lastCopy(await copyNames().catch(() => []), "daily");
+  if (last?.day !== localDateStr()) await saveCopy("daily");
+}
+
+/* A Settings window of its own may not look into the folder: the main window does. */
+/** When the last daily copy was made, or null. */
+export const lastDailyCopy = fromMain("lastDailyCopy", () => async (): Promise<string | null> => {
+  const last = lastCopy(await copyNames().catch(() => []), "daily");
+  return last ? `${last.day} ${last.time}` : null;
+});
+/** Show the last daily copy in its folder. */
+export const showBackups = fromMain("showBackups", () => async (): Promise<void> => {
+  await mkdir(COPIES, { ...APP_DATA, recursive: true });
+  const last = lastCopy(await copyNames(), "daily");
+  await revealItemInDir(await inCopies(...(last ? [last.name] : [])));
+});
+
 /**
  * Save a safety copy of the current data, then replace everything with `backup`.
  * Returns the safety copy's path. If either cannot be done nothing is replaced
  * (the error propagates).
  */
 async function applyBackup(backup: BackupV1): Promise<string> {
-  await mkdir(SAFETY_DIR, { baseDir: BaseDirectory.AppData, recursive: true });
-  const name = preImportFileName();
-  await writeTextFile(`${SAFETY_DIR}/${name}`, await currentData(), { baseDir: BaseDirectory.AppData });
-  await pruneSafetyCopies();
+  const copy = await saveCopy("pre-import");
   await replaceAllTables(backup);
   forgetKept();
-  return join(await appDataDir(), SAFETY_DIR, name);
+  return copy;
 }
 
 /** Apply a backup and reload the stores. The main window does it, as a Settings window can be closed halfway. An error means that nothing was replaced. */
@@ -72,14 +109,26 @@ export const importBackup = fromMain("importBackup", () => async (backup: Backup
   }
 });
 
-/** Best-effort: a failure to tidy up must never block an import. */
-async function pruneSafetyCopies(): Promise<void> {
+/** Factory reset, after a copy of everything. Resolves false, with nothing deleted, if there can be no copy; `anyway` goes on without one.
+ *  The main window does it, as a Settings window can be closed halfway. An error means that nothing was deleted. */
+export const resetEverything = fromMain("resetEverything", () => async (anyway = false): Promise<boolean> => {
   try {
-    const entries = await readDir(SAFETY_DIR, { baseDir: BaseDirectory.AppData });
-    for (const name of backupsToDelete(entries.map((e) => e.name), KEEP_SAFETY_COPIES)) {
-      await remove(`${SAFETY_DIR}/${name}`, { baseDir: BaseDirectory.AppData });
-    }
+    await saveCopy("before-reset");
   } catch (err) {
-    console.warn("Could not prune old safety copies:", err);
+    console.error("The copy before the factory reset failed:", err);
+    if (!anyway) return false;
+  }
+  await useAppStore.getState().resetAllData();
+  useFocusStore.getState().reset();
+  void useTagStore.getState().forget();
+  return true;
+});
+
+/** Best-effort: a failure to tidy up must never block what the copy is for. */
+async function pruneCopies(kind: CopyKind): Promise<void> {
+  try {
+    for (const name of backupsToDelete(await copyNames(), KEEP[kind], kind)) await remove(`${COPIES}/${name}`, APP_DATA);
+  } catch (err) {
+    console.warn("Could not prune old copies:", err);
   }
 }

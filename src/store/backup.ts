@@ -193,21 +193,35 @@ export function backupFileName(now: Date = new Date()): string {
   return `vellum-backup-${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}.json`;
 }
 
-/** Name for the automatic safety export taken just before an import. */
-export function preImportFileName(now: Date = new Date()): string {
+/** The copies Vellum makes by itself: before an import, on every day it runs, before a factory reset. */
+export type CopyKind = "pre-import" | "daily" | "before-reset";
+
+export function copyFileName(kind: CopyKind, now: Date = new Date()): string {
   const date = `${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}`;
   const time = `${p2(now.getHours())}${p2(now.getMinutes())}${p2(now.getSeconds())}`;
-  return `vellum-pre-import-${date}-${time}.json`;
+  return `vellum-${kind}-${date}-${time}.json`;
 }
 
-const SAFETY_NAME = /^vellum-pre-import-\d{8}-\d{6}\.json$/;
+/** Name for the automatic safety export taken just before an import. */
+export const preImportFileName = (now?: Date): string => copyFileName("pre-import", now);
+
+/** Of a folder listing, only the copies of this kind, oldest first: names sort chronologically. */
+const copiesOf = (names: string[], kind: CopyKind): string[] =>
+  names.filter((n) => new RegExp(`^vellum-${kind}-\\d{8}-\\d{6}\\.json$`).test(n)).sort();
 
 /**
- * From a folder listing, the automatic pre-import copies that fall outside the
- * newest `keep` (always at least 1). Names sort chronologically. Other files are never listed.
+ * From a folder listing, the copies of one kind that fall outside the newest
+ * `keep` (always at least 1). Other files are never listed.
  */
-export function backupsToDelete(names: string[], keep: number): string[] {
-  const safety = names.filter((n) => SAFETY_NAME.test(n)).sort();
-  const extra = safety.length - Math.max(1, keep);
-  return extra > 0 ? safety.slice(0, extra) : [];
+export function backupsToDelete(names: string[], keep: number, kind: CopyKind = "pre-import"): string[] {
+  const copies = copiesOf(names, kind);
+  const extra = copies.length - Math.max(1, keep);
+  return extra > 0 ? copies.slice(0, extra) : [];
+}
+
+/** The newest copy of a kind, and when it was made (local time). */
+export function lastCopy(names: string[], kind: CopyKind): { name: string; day: string; time: string } | undefined {
+  const name = copiesOf(names, kind).pop();
+  const at = name?.match(/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d\.json$/);
+  return name && at ? { name, day: `${at[1]}-${at[2]}-${at[3]}`, time: `${at[4]}:${at[5]}` } : undefined;
 }

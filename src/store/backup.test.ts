@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backupFileName, backupsToDelete, parseBackup, preImportFileName, serializeBackup } from "./backup";
+import { backupFileName, backupsToDelete, copyFileName, lastCopy, parseBackup, preImportFileName, serializeBackup } from "./backup";
 
 const sample = () => ({
   categories: [
@@ -207,7 +207,20 @@ describe("backupsToDelete (keep only the newest safety copies)", () => {
     expect(backupsToDelete([...mine, ...names(7)], 5).sort()).toEqual(names(7).slice(0, 2));
   });
 
+  it("counts every kind of copy by itself", () => {
+    const daily = ["vellum-daily-20261224-080000.json", "vellum-daily-20261225-080000.json", "vellum-daily-20261226-080000.json"];
+    const mine = ["vellum-daily-notes.json", "vellum-daily-20261201-080000.json.bak", "vellum-before-reset-20261201-080000.json"];
+    expect(backupsToDelete([...names(7), ...mine, ...daily], 2, "daily")).toEqual([daily[0]]);
+  });
+
   it("keeps at least one even if asked for zero or less", () => {
     expect(backupsToDelete(names(3), 0)).toEqual(names(3).slice(0, 2));
   });
+});
+
+it("tells when the last copy of a kind was made, by its name", () => {
+  const names = ["vellum-daily-20261226-090507.json", "vellum-daily-20261224-235959.json", "vellum-before-reset-20270101-000000.json", "vellum-daily-notes.json"];
+  expect(copyFileName("daily", new Date(2026, 11, 26, 9, 5, 7))).toBe(names[0]);
+  expect(lastCopy(names, "daily")).toEqual({ name: names[0], day: "2026-12-26", time: "09:05" });
+  expect(lastCopy(names.slice(2), "daily")).toBeUndefined();
 });

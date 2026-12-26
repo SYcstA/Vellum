@@ -21,6 +21,7 @@ import { placeDashboard, settleDashboard, useWindowBoundaryGuard } from "./utils
 import { tidyLayout, untouched, type Rect } from "./utils/layout";
 import { useDashboardWidgets, type Widget } from "./utils/widgets";
 import { DEFAULT_GHOST_SHORTCUT, LEGACY_GHOST_SHORTCUT } from "./utils/shortcut";
+import { useDailyCopy } from "./utils/useDailyCopy";
 import { useDeadlineReminders } from "./utils/useDeadlineReminders";
 import { useFocusTimer } from "./utils/useFocusTimer";
 import { useDisplayMode } from "./utils/useDisplayMode";
@@ -32,6 +33,7 @@ import "./App.css";
 function App() {
   useWindowBoundaryGuard();
   useDeadlineReminders();
+  useDailyCopy();
   useFocusTimer();
   useMiniSync();
   useSoundSync();

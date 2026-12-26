@@ -6,11 +6,10 @@ import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notif
 import { sendReminder } from "../utils/reminderToast";
 import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
-import { useTagStore } from "../store/useTagStore";
 import { X, Trash2 } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 import { parseTimePart } from "../utils/timePart";
-import { exportBackup, pickBackup, importBackup } from "../store/backupIO";
+import { exportBackup, importBackup, lastDailyCopy, pickBackup, resetEverything, showBackups } from "../store/backupIO";
 import type { BackupV1 } from "../store/backup";
 import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
 import { tidyFloating } from "../utils/floatWindows";
@@ -151,7 +150,6 @@ function SettingsWidget() {
   const setUiSize = useAppStore((s) => s.setUiSize);
   const fitToScreen = useAppStore((s) => s.fitToScreen);
   const setFitToScreen = useAppStore((s) => s.setFitToScreen);
-  const resetAllData = useAppStore((s) => s.resetAllData);
   const widgetThemeColor = useAppStore((s) => s.widgetThemeColor);
   const setWidgetThemeColor = useAppStore((s) => s.setWidgetThemeColor);
   const widgetOpacity = useAppStore((s) => s.widgetOpacity);
@@ -201,7 +199,11 @@ function SettingsWidget() {
   const [pendingImport, setPendingImport] = useState<BackupV1 | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [lastCopy, setLastCopy] = useState<string | null>(null);
+  useEffect(() => { void lastDailyCopy().then(setLastCopy); }, []);
+  /** The question before a factory reset, and the second one if there can be no copy. */
+  const [resetAsk, setResetAsk] = useState<"first" | "no copy" | null>(null);
+  const [resetError, setResetError] = useState("");
   const [autoStartEnabled, setAutoStartEnabled] = useState(false);
   const handleBrowseWallpaper = async () => {
     try {
@@ -318,13 +320,15 @@ function SettingsWidget() {
     }
   };
 
-  const handleFactoryReset = async () => {
-    // First: a floating Settings window may be closed before the wipe is done.
-    useFocusStore.getState().reset();
-    void useTagStore.getState().forget();
-    await resetAllData();
-    setShowResetConfirm(false);
-    toggleSettings();
+  const handleFactoryReset = async (anyway: boolean) => {
+    setResetAsk(null);
+    setResetError("");
+    try {
+      if (await resetEverything(anyway)) toggleSettings();
+      else setResetAsk("no copy");
+    } catch (err) {
+      setResetError(`Factory Reset failed, nothing was deleted: ${String(err)}`);
+    }
   };
 
   // Wallpaper, tidying and see-through widgets belong to the Dashboard.
@@ -411,11 +415,17 @@ function SettingsWidget() {
                 <button key={label} onClick={fn} disabled={backupBusy} className={`${QUIET} ${SMALL}`}>{label}</button>
               ))}>
                 {backupMsg && <p role={backupMsg.ok ? "status" : "alert"} className={`${backupMsg.ok ? NOTE : ERROR} !break-all`}>{backupMsg.text}</p>}
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`${NOTE} tabular-nums`}>Last automatic copy: {lastCopy ?? "none yet"}</span>
+                  <button onClick={() => showBackups().catch((err) => setBackupMsg({ ok: false, text: `The folder could not be opened: ${String(err)}` }))} className={`${QUIET} ${SMALL}`}>Open folder</button>
+                </div>
+                <p className={NOTE}>Vellum saves a copy of all data once a day and keeps the last 7.</p>
               </Group>
               {/* It opens a window: a pressed button for screen readers, not a setting. */}
               <Switch on={isLogOpen} onChange={toggleLog} role={undefined} aria-checked={undefined} aria-pressed={isLogOpen} row className="!text-[13px] font-semibold">Activity Log</Switch>
               <Group name="Danger Zone">
-                <button onClick={() => setShowResetConfirm(true)} className={`${SOFT_DANGER} ${SMALL} !bg-red-500/15 hover:!bg-red-500/25`}><Trash2 size={13} strokeWidth={1.75} />Factory Reset — Delete All Data</button>
+                <button onClick={() => setResetAsk("first")} className={`${SOFT_DANGER} ${SMALL} !bg-red-500/15 hover:!bg-red-500/25`}><Trash2 size={13} strokeWidth={1.75} />Factory Reset — Delete All Data</button>
+                {resetError && <p role="alert" className={ERROR}>{resetError}</p>}
               </Group>
             </div>
           </div>
@@ -431,7 +441,8 @@ function SettingsWidget() {
         onConfirm={handleConfirmImport}
         onCancel={() => setPendingImport(null)}
       />
-      <ConfirmModal open={showResetConfirm} title="Factory Reset" message="Are you sure you want to delete ALL data? This action cannot be undone." confirmLabel="Delete Everything" onConfirm={handleFactoryReset} onCancel={() => setShowResetConfirm(false)} />
+      <ConfirmModal open={resetAsk === "first"} title="Factory Reset" message="Are you sure you want to delete ALL data? A copy is saved in the backups folder first." confirmLabel="Delete Everything" onConfirm={() => void handleFactoryReset(false)} onCancel={() => setResetAsk(null)} />
+      <ConfirmModal open={resetAsk === "no copy"} title="No copy was saved" message="The copy of your data could not be saved. Nothing was deleted yet. Without a copy this cannot be undone." confirmLabel="Delete without a copy" onConfirm={() => void handleFactoryReset(true)} onCancel={() => setResetAsk(null)} />
     </>
   );
 }

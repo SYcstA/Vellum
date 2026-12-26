@@ -37,6 +37,7 @@
     "fs:allow-read-text-file",
     "fs:allow-read-dir",
     "fs:allow-remove",
+    "fs:allow-rename",
     {
       "identifier": "fs:scope",
       "allow": [{ "path": "$APPDATA/backups" }, { "path": "$APPDATA/backups/**" }]
