@@ -596,8 +596,8 @@ mod http {
 mod tests {
     use super::*;
     use crate::tests::TempDir;
-    use std::io::{BufRead, BufReader};
-    use std::net::{TcpListener, TcpStream};
+    use std::io::{BufRead, BufReader, Read};
+    use std::net::{Shutdown, TcpListener, TcpStream};
 
     #[derive(Clone)]
     enum Reply {
@@ -671,6 +671,10 @@ mod tests {
                 stream.write_all(&head("404 Not Found", "Content-Length: 0\r\n".into()))
             }
         };
+        // Windows breaks off a connection that is closed with much still to send, so the client
+        // closes first.
+        let _ = stream.shutdown(Shutdown::Write);
+        let _ = stream.read(&mut [0]);
     }
 
     fn data(seed: u8, len: usize) -> Vec<u8> {
