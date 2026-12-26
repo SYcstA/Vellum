@@ -64,6 +64,13 @@ function CategoryCombobox() {
 
   usePlacedPopup(isOpen && !confirmDelete, containerRef, panelRef, { minHeight: 120 }, [filteredTags.length, isNewCategory, renameError]);
 
+  /** Once it is drawn. Only the last one asked for: the search field must not take the keyboard from a name that is being changed. */
+  const focusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const focusSoon = (field: React.RefObject<HTMLInputElement | null>) => {
+    clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => field.current?.focus(), 50);
+  };
+
   const handleSelect = (tag: string) => {
     setActiveCategoryFilter(tag === activeCategoryFilter ? "" : tag);
     setIsOpen(false);
@@ -90,7 +97,7 @@ function CategoryCombobox() {
     setEditingCat(tag);
     setEditValue(tag);
     setRenameError("");
-    setTimeout(() => editInputRef.current?.focus(), 50);
+    focusSoon(editInputRef);
   };
 
   const handleRenameBlur = async () => {
@@ -140,7 +147,7 @@ function CategoryCombobox() {
     setIsOpen(!isOpen);
     if (!isOpen) {
       setEditingCat(null);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      focusSoon(inputRef);
     } else {
       setSearch("");
     }

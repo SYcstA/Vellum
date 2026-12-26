@@ -119,3 +119,14 @@ it("a tag that could not be deleted closes the question, so the message in To-Do
   failWhen(null);
   expect([document.querySelector("[role=dialog]"), s().saveFailed.todo, names().includes("Garden")]).toEqual([null, "Could not save.", true]);
 });
+
+it("a name that is changed right after the list opens keeps the keyboard", async () => {
+  await press("Filter by category"); // close
+  await press("Filter by category");
+  const taken = vi.fn();
+  search().addEventListener("focus", taken);
+  await press("Rename Work");
+  await act(() => new Promise((r) => setTimeout(r, 120)));
+  expect(taken).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(field());
+});
