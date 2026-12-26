@@ -73,6 +73,8 @@ function NotesWidget() {
   const filteredNotes = found.filter((n) => !n.archived), filteredArchived = found.filter((n) => n.archived);
   const canReorderNotes = noteQuery === "" && filteredNotes.length > 1;
   const [archivedExpanded, setArchivedExpanded] = useState(false);
+  // Also when a search finds nothing else.
+  const archivedOpen = archivedExpanded || (noteQuery !== "" && filteredNotes.length === 0);
   // The note that is open is always in sight, also when it has just been archived.
   useEffect(() => { if (selectedNote?.archived) setArchivedExpanded(true); }, [selectedNote?.id, selectedNote?.archived, noteSelectionEpoch]);
 
@@ -99,11 +101,14 @@ function NotesWidget() {
     // re-opens its note even when highlightedNoteId is unchanged.
   }, [notes, highlightedNoteId, noteSelectionEpoch]);
 
+  const scrolledTo = useRef("");
   useEffect(() => {
-    if (highlightedNoteId && highlightRef.current) {
-      highlightRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-  }, [highlightedNoteId, noteSelectionEpoch]);
+    // Once per request; an archived one is drawn only when its list has opened.
+    const wanted = `${highlightedNoteId} ${noteSelectionEpoch}`;
+    if (!highlightedNoteId || !highlightRef.current || scrolledTo.current === wanted) return;
+    scrolledTo.current = wanted;
+    highlightRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [highlightedNoteId, noteSelectionEpoch, archivedExpanded]);
 
   const savePending = () => {
     const pending = pendingRef.current;
@@ -235,6 +240,16 @@ function NotesWidget() {
     discardDraft();
   };
 
+  const archive = (e: React.MouseEvent, note: typeof notes[0]) => {
+    // The second click of a double click would hit the note that moved up.
+    if (e.detail > 1) return;
+    const list = e.currentTarget.closest(".overflow-y-auto")!, rows = () => [...list.querySelectorAll<HTMLElement>("[data-note]")];
+    const at = rows().findIndex((row) => row.contains(e.currentTarget));
+    void setNoteArchived(note.id, !note.archived);
+    // By keyboard: go on where the row was.
+    if (e.detail === 0) setTimeout(() => { const left = rows(); left[Math.min(at, left.length - 1)]?.querySelector<HTMLElement>("[role=button]")?.focus(); });
+  };
+
   // Single note row; reused for static + draggable rendering. dnd props are
   // optional so the same markup works in both modes. Merges the drag ref with
   // highlightRef when this note is the highlighted one.
@@ -252,10 +267,10 @@ function NotesWidget() {
     };
     return (
       <div key={note.id} ref={setRef} {...dragProps} style={{ ...dragProps?.style, ...(isDragging && sheet) }}
-        className={`group relative flex items-center rounded-lg transition-colors ${isSelected ? "bg-white/10" : "hover:bg-white/5"}`}>
+        data-note className={`group relative flex items-center rounded-lg transition-colors ${isSelected ? "bg-white/10" : "hover:bg-white/5"}`}>
         <div role="button" tabIndex={0} onClick={() => openNote(note.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openNote(note.id); } }}
           aria-current={isSelected || undefined} title={note.title}
-          className={`flex-1 min-w-0 h-[30px] pl-3 pr-2 flex items-center rounded-lg cursor-pointer text-[13px] group-hover:pr-[52px] group-focus-within:pr-[52px] [@media(hover:none)]:pr-[52px] @max-[110px]:!pr-7 ${RING} focus-visible:ring-inset ${isSelected ? "font-medium text-indigo-200" : note.archived ? "text-white/60" : "text-white/80"}`}>
+          className={`flex-1 min-w-0 h-[30px] pl-3 pr-2 flex items-center rounded-lg cursor-pointer text-[13px] group-hover:pr-[52px] group-focus-within:pr-[52px] [@media(hover:none)]:pr-[52px] ${RING} focus-visible:ring-inset ${isSelected ? "font-medium text-indigo-200" : note.archived ? "text-white/60" : "text-white/80"}`}>
           <span className="flex-1 truncate">{note.title}</span>
         </div>
         {/* In the margin, as in To-Do. It reaches over the first letters, so a click on it opens the note too. */}
@@ -266,7 +281,7 @@ function NotesWidget() {
           </span>
         )}
         <div className="absolute right-[3px] flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-          <IconButton icon={note.archived ? ArchiveRestore : Archive} name={`${note.archived ? "Restore" : "Archive"} ${note.title}`} title={note.archived ? "Restore note" : "Archive note"} small size={13} onClick={() => void setNoteArchived(note.id, !note.archived)} className="@max-[110px]:hidden" />
+          <IconButton icon={note.archived ? ArchiveRestore : Archive} name={`${note.archived ? "Restore" : "Archive"} ${note.title}`} title={note.archived ? "Restore note" : "Archive note"} small size={13} onClick={(e) => archive(e, note)} />
           <IconButton icon={X} name={`Delete ${note.title}`} title="Delete note" small size={13} tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ noteId: note.id, noteTitle: note.title })} />
         </div>
       </div>
@@ -314,11 +329,11 @@ function NotesWidget() {
               {/* As Completed in To-Do: collapsible, never draggable. */}
               {filteredArchived.length > 0 && (
                 <div className="mt-2">
-                  <button onClick={() => setArchivedExpanded(!archivedExpanded)} aria-expanded={archivedExpanded} title="Archived notes" className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-1.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
-                    <ChevronRight size={16} strokeWidth={1.75} className={`shrink-0 text-white/60 transition-transform duration-150 motion-reduce:transition-none ${archivedExpanded ? "rotate-90" : ""}`} />
+                  <button onClick={() => setArchivedExpanded(!archivedExpanded)} aria-expanded={archivedOpen} title="Archived notes" className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-1.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
+                    <ChevronRight size={16} strokeWidth={1.75} className={`shrink-0 text-white/60 transition-transform duration-150 motion-reduce:transition-none ${archivedOpen ? "rotate-90" : ""}`} />
                     <span className="truncate tabular-nums">Archived ({filteredArchived.length})</span>
                   </button>
-                  {archivedExpanded && filteredArchived.map((note) => renderNoteItem(note))}
+                  {archivedOpen && filteredArchived.map((note) => renderNoteItem(note))}
                 </div>
               )}
               </div>

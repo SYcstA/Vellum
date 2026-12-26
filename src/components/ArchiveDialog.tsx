@@ -9,19 +9,21 @@ function Question({ ids }: { ids: string[] }) {
   const setNotesDone = useAppStore((s) => s.setNotesDone);
   const [ask, setAsk] = useState(true);
   const yes = useRef<HTMLButtonElement>(null);
-  const close = () => useAppStore.setState({ askArchive: [] });
+  // Made in the main window: an array of this one would keep its page in memory.
+  const close = useAppStore((s) => s.clearAskArchive);
   const answer = (archive: boolean) => {
     if (!ask) setNotesDone(archive ? "archive" : "keep");
     if (archive) for (const id of ids) void setNoteArchived(id, true);
     close();
   };
   useEffect(() => {
-    // Back to the task that was ticked, unless another one took its place.
-    const by = document.activeElement as HTMLElement | null;
     const focus = setTimeout(() => yes.current?.focus(), 50);
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     document.addEventListener("keydown", onKey);
-    return () => { clearTimeout(focus); document.removeEventListener("keydown", onKey); by?.focus(); };
+    return () => { clearTimeout(focus); document.removeEventListener("keydown", onKey);
+      // The box that was ticked is gone to Completed, and the keyboard with it.
+      document.querySelector<HTMLElement>(".task input[type=checkbox]")?.focus({ preventScroll: true });
+    };
   }, []);
 
   const one = ids.length === 1;

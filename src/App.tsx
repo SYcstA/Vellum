@@ -143,6 +143,8 @@ function App() {
       try { if (await invoke<boolean>("launched_at_sign_in")) return; } catch { /* not in Tauri */ }
       await appWindow.show();
       await appWindow.setFocus();
+      // The tray menu was made while the window was still hidden.
+      invoke("update_tray_text", { text: "Hide Dashboard" }).catch(() => { /* not in Tauri */ });
       setVisible(true);
     };
     initApp();

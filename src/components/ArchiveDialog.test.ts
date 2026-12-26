@@ -58,6 +58,12 @@ it("Escape changes nothing, not even the choice", async () => {
   expect([dialog(), state().notesDone, setNoteArchived.mock.calls.length]).toEqual([null, "ask", 0]);
 });
 
+it("gives the keyboard back to the list, as the ticked box has moved", async () => {
+  await act(async () => useAppStore.setState((s) => ({ tasks: [{ id: "t9", text: "Next", tags: ["Travel"], completed: false }, ...s.tasks] })));
+  await press("Keep");
+  expect(document.activeElement!.getAttribute("aria-label")).toBe("Next");
+});
+
 it("does not ask any more once a task is open again or the note is gone", async () => {
   await act(async () => useAppStore.setState((s) => ({ tasks: s.tasks.map((t) => ({ ...t, completed: false })) })));
   expect(dialog()).toBeNull();

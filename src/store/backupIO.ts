@@ -55,7 +55,7 @@ export const importBackup = fromMain("importBackup", () => async (backup: Backup
     await useAppStore.getState().refreshLogs();
     useFocusStore.getState().reset(); // its task ID may now be another task
     // IDs changed: drop selections/filters that may point at rows that no longer exist.
-    useAppStore.setState({ highlightedNoteId: null, activeCategoryFilter: "", activeDateFilter: "" });
+    useAppStore.setState({ highlightedNoteId: null, askArchive: [], autoArchived: [], activeCategoryFilter: "", activeDateFilter: "" });
     return safetyPath;
   } catch (err) {
     try { await reload(); } catch { /* the first error is the one to report */ }

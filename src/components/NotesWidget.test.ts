@@ -192,6 +192,7 @@ it("moves notes by a handle like the one of To-Do; a click on it opens the note"
 });
 
 describe("the archive", () => {
+  beforeEach(() => setNoteArchived.mockClear());
   const setNoteArchived = vi.fn(async (id: string, archived: boolean) => {
     useAppStore.setState((s) => ({ notes: s.notes.map((n) => (n.id === id ? { ...n, archived } : n)) }));
   });
@@ -215,11 +216,36 @@ describe("the archive", () => {
     expect([names(), editorOf()]).toEqual([["Two", "One"], "One"]);
   });
 
+  it("scrolls to an archived note that a task opens", async () => {
+    await act(async () => named("Archive Two").click());
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    await act(async () => useAppStore.getState().openNotesWithHighlight("n2"));
+    expect(scroll.mock.contexts.map((e) => (e as Element).textContent)).toEqual(["Two"]);
+    // Not again when the archive is closed and opened by hand.
+    act(() => section()!.click());
+    act(() => section()!.click());
+    expect(scroll).toHaveBeenCalledTimes(1);
+    scroll.mockRestore();
+  });
+
+  it("a double click archives one note, not the one that moves up too", async () => {
+    await act(async () => { named("Archive One").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
+    await act(async () => { named("Archive Two").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 })); });
+    expect(setNoteArchived.mock.calls).toEqual([["n1", true]]);
+  });
+
+  it("the keyboard goes on to the next note", async () => {
+    named("Archive One").focus();
+    await act(async () => named("Archive One").click());
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(document.activeElement!.textContent).toBe("Two");
+  });
+
   it("is searched too", async () => {
     await act(async () => named("Archive Two").click());
     const search = host.querySelector<HTMLInputElement>("input[placeholder^='Search notes']")!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "two");
     act(() => { search.dispatchEvent(new Event("input", { bubbles: true })); });
-    expect([host.textContent!.includes("No match."), section()!.textContent]).toEqual([false, "Archived (1)"]);
+    expect([host.textContent!.includes("No match."), section()!.textContent, names()]).toEqual([false, "Archived (1)", ["Two"]]);
   });
 });

@@ -166,6 +166,8 @@ export interface AppState {
   noteTaskLinks: { noteId: string; taskId: string }[];
   /** Notes To-Do asks about: archive them, now that their tasks are done? */
   askArchive: string[];
+  /** Notes that went to the archive by themselves: with an open task they come back. */
+  autoArchived: string[];
   tags: string[];
   loading: boolean;
   loaded: boolean;
@@ -218,6 +220,8 @@ export interface AppState {
   deleteTaskById: (taskId: string) => Promise<void>;
   deleteNoteById: (noteId: string) => Promise<void>;
   setNoteArchived: (noteId: string, archived: boolean) => Promise<void>;
+  /** The question about them is answered. */
+  clearAskArchive: () => void;
   /** Resolves true once the note is in the database, false if the save failed. */
   addNote: (title: string, content: string) => Promise<boolean>;
   resetAllData: () => Promise<void>;
@@ -367,21 +371,24 @@ export const tasksDone = ({ tasks, noteTaskLinks }: Pick<AppState, "tasks" | "no
   return linked.size > 0 && tasks.every((t) => t.completed || !linked.has(t.id));
 };
 
-/** Notes that went to the archive by themselves with this task: ticked by mistake, it brings them back. */
-const archivedWith = new Map<string, string[]>();
-async function archiveFinished(set: StoreSet, get: StoreGet, taskId: string): Promise<void> {
+/** Ticks not stored yet, and the tasks they finished. The next one of a repeating task comes only with the last of them. */
+let ticks = 0;
+const ticked = new Set<string>();
+/** After ticking or linking: notes that have an open task again are not finished any more. */
+async function reviveNotes(set: StoreSet, get: StoreGet): Promise<void> {
+  const open = (id: string) => !tasksDone(get(), id);
+  if (get().askArchive.some(open)) set((s) => ({ askArchive: s.askArchive.filter((id) => !open(id)) }));
+  for (const id of get().autoArchived.filter((id) => open(id) && get().noteTaskLinks.some((l) => l.noteId === id))) await get().setNoteArchived(id, false);
+}
+/** Ask about the notes these tasks were the last ones of, or put them away at once. */
+async function archiveFinished(set: StoreSet, get: StoreGet, taskIds: string[]): Promise<void> {
   const { notes, noteTaskLinks, notesDone, setNoteArchived } = get();
   if (notesDone === "keep") return;
-  const finished = notes.filter((n) => !n.archived && noteTaskLinks.some((l) => l.taskId === taskId && l.noteId === n.id) && tasksDone(get(), n.id)).map((n) => n.id);
+  const finished = notes.filter((n) => !n.archived && noteTaskLinks.some((l) => l.noteId === n.id && taskIds.includes(l.taskId)) && tasksDone(get(), n.id)).map((n) => n.id);
   if (finished.length === 0) return;
   if (notesDone === "ask") { set((s) => ({ askArchive: [...new Set([...s.askArchive, ...finished])] })); return; }
   for (const id of finished) await setNoteArchived(id, true);
-  archivedWith.set(taskId, finished);
-}
-async function restoreWith(get: StoreGet, taskId: string): Promise<void> {
-  const ids = archivedWith.get(taskId) ?? [];
-  archivedWith.delete(taskId);
-  for (const id of ids) if (get().notes.some((n) => n.id === id && n.archived)) await get().setNoteArchived(id, false);
+  set((s) => ({ autoArchived: [...s.autoArchived, ...finished] }));
 }
 
 export const useAppStore = shared("useAppStore", () => create<AppState>()(
@@ -491,6 +498,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       logs: [],
       noteTaskLinks: [],
       askArchive: [],
+      autoArchived: [],
       tags: [],
       loading: false,
       loaded: false,
@@ -541,6 +549,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
             numericId(t.id) === taskId ? { ...t, completed: !currentlyCompleted, completionDate: currentlyCompleted ? undefined : today } : t
           ),
         }));
+        ticks++;
+        if (currentlyCompleted) ticked.delete(`t${taskId}`); else ticked.add(`t${taskId}`);
         // One at a time: an undo must see the task that finishing has just added.
         toggleQueue = toggleQueue.then(async () => {
           try {
@@ -564,10 +574,15 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
                 noteTaskLinks: s.noteTaskLinks.filter((l) => l.taskId !== removedId),
               }));
             }
-            await (currentlyCompleted ? restoreWith(get, `t${taskId}`) : archiveFinished(set, get, `t${taskId}`));
           } catch (err) {
             console.error("Finishing or reopening the task failed, reloading:", err);
             await get().loadData();
+          }
+          if (--ticks === 0) {
+            const finished = [...ticked];
+            ticked.clear();
+            await reviveNotes(set, get);
+            await archiveFinished(set, get, finished);
           }
           await showNewLog(get);
         });
@@ -694,15 +709,17 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         await showNewLog(get);
       },
 
+      clearAskArchive: () => set({ askArchive: [] }),
       setNoteArchived: async (noteId, archived) => {
         const note = get().notes.find((n) => n.id === noteId);
         if (!note) return;
         const show = (on: boolean) => set((s) => ({ notes: s.notes.map((n) => (n.id === noteId ? { ...n, archived: on } : n)) }));
         show(archived);
-        try {
-          await setNoteArchivedDb(numericNoteId(noteId), archived);
-          await logAction(archived ? "NOTE_ARCHIVED" : "NOTE_RESTORED", `${archived ? "Archived" : "Restored"} note: "${note.title}"`);
-        } catch (err) { console.error("Archiving the note failed:", err); show(!archived); }
+        set((s) => ({ askArchive: s.askArchive.filter((id) => id !== noteId), autoArchived: s.autoArchived.filter((id) => id !== noteId) }));
+        try { await setNoteArchivedDb(numericNoteId(noteId), archived); }
+        catch (err) { console.error("Archiving the note failed:", err); show(!archived); return; }
+        try { await logAction(archived ? "NOTE_ARCHIVED" : "NOTE_RESTORED", `${archived ? "Archived" : "Restored"} note: "${note.title}"`); }
+        catch (err) { console.error("The log line of the archive failed:", err); }
         await showNewLog(get);
       },
 
@@ -726,7 +743,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         // True blank slate — wipe every data slice AND any filter state that
         // could still reference vanished categories/dates.
         set((s) => ({
-          tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [], askArchive: [],
+          tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [], askArchive: [], autoArchived: [],
           highlightedNoteId: null,
           activeCategoryFilter: "",
           activeDateFilter: "",
@@ -741,6 +758,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         const nid = numericNoteId(noteId); const tid = numericId(taskId);
         set((s) => ({ noteTaskLinks: [...s.noteTaskLinks, { noteId, taskId }] }));
         try { await linkNoteToTask(nid, tid); } catch (err) { set((s) => ({ noteTaskLinks: s.noteTaskLinks.filter((l) => !(l.noteId === noteId && l.taskId === taskId)) })); }
+        await reviveNotes(set, get);
         await showNewLog(get);
       },
 
@@ -759,6 +777,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         if (newLinks.length === 0) return;
         set((s) => ({ noteTaskLinks: [...s.noteTaskLinks, ...newLinks] }));
         try { await linkNoteToTag(nid, tagName); } catch (err) { set((s) => ({ noteTaskLinks: s.noteTaskLinks.filter((l) => !newLinks.some((nl) => nl.noteId === l.noteId && nl.taskId === l.taskId)) })); }
+        await reviveNotes(set, get);
         await showNewLog(get);
       },
 
