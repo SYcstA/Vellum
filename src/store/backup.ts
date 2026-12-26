@@ -17,6 +17,7 @@ export type BackupV1 = {
     Position: number | null;
     Repeat: string | null;
     Repeat_From: number | null;
+    Reminded_Date: string | null;
   }[];
   taskTags: { Task_ID: number; Tag_ID: number }[];
   notes: { ID: number; Title: string; Content: string; Position: number | null; /** 1: in the archive. */ Archived: number }[];
@@ -55,7 +56,7 @@ const SHAPES: Record<keyof BackupTables, Shape> = {
   tasks: {
     ID: "int", Category_ID: "int", Title: "str", Deadline_Date: "strOrNull",
     Completion_Date: "strOrNull", Reminder_Date: "optStrOrNull", Status: "str", Position: "intOrNull",
-    Repeat: "optStrOrNull", Repeat_From: "optIntOrNull",
+    Repeat: "optStrOrNull", Repeat_From: "optIntOrNull", Reminded_Date: "optStrOrNull",
   },
   taskTags: { Task_ID: "int", Tag_ID: "int" },
   notes: { ID: "int", Title: "str", Content: "str", Position: "intOrNull", Archived: "optIntOrNull" },
@@ -122,6 +123,8 @@ export function parseBackup(json: string): BackupV1 {
     t.Reminder_Date ??= null;
     t.Repeat ??= null;
     t.Repeat_From ??= null;
+    // What was over by then is not made up for.
+    if (t.Reminded_Date === undefined) t.Reminded_Date = t.Reminder_Date && t.Reminder_Date < b.exportedAt.slice(0, 10) ? t.Reminder_Date : null;
   }
   b.notes.forEach((n, i) => {
     n.Archived ??= 0;
@@ -145,7 +148,7 @@ export function parseBackup(json: string): BackupV1 {
     if (t.Status !== "pending" && t.Status !== "completed") {
       fail(`tasks[${i}].Status "${t.Status}" must be "pending" or "completed".`);
     }
-    for (const col of ["Deadline_Date", "Completion_Date", "Reminder_Date"] as const) {
+    for (const col of ["Deadline_Date", "Completion_Date", "Reminder_Date", "Reminded_Date"] as const) {
       const v = t[col];
       if (v !== null && !isoDay.test(v)) fail(`tasks[${i}].${col} "${v}" must look like YYYY-MM-DD.`);
     }

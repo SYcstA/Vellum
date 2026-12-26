@@ -28,8 +28,19 @@ describe("upgrade from v0.3", () => {
     await db.initSchema();
     expect(all("SELECT * FROM Tasks")).toEqual([{
       ID: 8, Category_ID: 3, Title: "Report", Deadline_Date: "2026-12-21", Completion_Date: null, Status: "pending",
-      Position: 4, Reminder_Date: "2026-12-20", Repeat: null, Repeat_From: null,
+      Position: 4, Reminder_Date: "2026-12-20", Repeat: null, Repeat_From: null, Reminded_Date: null,
     }]);
+  });
+
+  it("does not remind again of days the daily summary has had", async () => {
+    exec("CREATE TABLE Categories (ID INTEGER PRIMARY KEY AUTOINCREMENT, Name TEXT NOT NULL UNIQUE)");
+    exec(V03_TASKS);
+    exec("INSERT INTO Categories VALUES (3,'Work')");
+    for (const [id, day] of [[1, "2026-12-20"], [2, "2026-12-21"], [3, "2026-12-22"]]) exec(`INSERT INTO Tasks VALUES (${id},3,'x',NULL,NULL,'pending',1,'${day}')`);
+    localStorage.setItem("vellum_last_reminder", "2026-12-21");
+    await db.initSchema();
+    localStorage.removeItem("vellum_last_reminder");
+    expect(all("SELECT Reminded_Date AS d FROM Tasks").map((t) => t.d)).toEqual(["2026-12-20", "2026-12-21", null]);
   });
 });
 

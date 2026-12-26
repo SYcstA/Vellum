@@ -31,3 +31,5 @@ tauri-plugin-notification = "2"
 sha2 = "0.10"
 # The others: whether a window is being dragged, and Floating mode in Alt+Tab.
 windows-sys = { version = "0.60", features = ["Win32_Networking_WinHttp", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# Whether Windows shows notifications of Vellum; the same one as in the notification plugin.
+windows = { version = "0.62", features = ["UI_Notifications"] }

@@ -16,6 +16,7 @@ import {
   toggleTaskCompletion,
   updateTaskTitle,
   updateTaskFull,
+  setReminded,
   addTaskTag,
   removeTaskTag,
   updateNote,
@@ -40,6 +41,7 @@ import {
 } from "./db";
 import { unsaved } from "../utils/draft";
 import { stripHtml } from "../utils/notes";
+import { lastReminderDay } from "../utils/reminders";
 import { repeatKind, type RepeatKind } from "../utils/repeat";
 import { DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
 import type { PlaceName, Rect } from "../utils/layout";
@@ -52,8 +54,10 @@ export type Task = {
   completed: boolean;
   completionDate?: string;
   deadlineDate?: string;
-  /** Own reminder day (YYYY-MM-DD): the daily summary mentions the task that day. */
+  /** Own reminder day (YYYY-MM-DD), see utils/reminders.ts. */
   reminderDate?: string;
+  /** The reminder day that was shown: that one does not come again. */
+  reminded?: string;
   /** How it repeats, see utils/repeat.ts. Only works together with a deadline. */
   repeat?: string;
   /** The finished occurrence this one follows. */
@@ -204,6 +208,8 @@ export interface AppState {
   toggleTask: (taskId: number, currentlyCompleted: boolean) => Promise<void>;
   editTaskTitle: (taskId: number, newTitle: string) => Promise<boolean>;
   editTaskFully: (taskId: number, title: string, tags: string[], deadlineDate?: string, reminderDate?: string, repeat?: string) => Promise<boolean>;
+  /** The reminders of these tasks were shown. */
+  markReminded: (taskIds: string[]) => Promise<void>;
   addTagToTask: (taskId: string, tagName: string) => Promise<void>;
   removeTagFromTask: (taskId: string, tagName: string) => Promise<void>;
   /** These two are not undone: what was typed stays, and is tried again until it is saved. */
@@ -658,7 +664,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         // One at a time: an undo must see the task that finishing has just added.
         toggleQueue = toggleQueue.then(async () => {
           try {
-            const { added, removedId } = await toggleTaskCompletion(taskId, currentlyCompleted, today);
+            const { added, removedId } = await toggleTaskCompletion(taskId, currentlyCompleted, today, lastReminderDay(new Date(), get().reminderTime));
             if (added) {
               spawnedAt.set(numericId(added.id), Date.now());
               set((s) => {
@@ -719,7 +725,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
             optimistic: (s) => ({
               tasks: s.tasks.map((t) =>
                 numericId(t.id) === taskId
-                  ? { ...t, text: title, tags: cleanTags, deadlineDate: deadlineDate || undefined, reminderDate: reminderDate || undefined, repeat: repeat || undefined }
+                  ? { ...t, text: title, tags: cleanTags, deadlineDate: deadlineDate || undefined, reminderDate: reminderDate || undefined, reminded: t.reminderDate === reminderDate ? t.reminded : undefined, repeat: repeat || undefined }
                   : t
               ),
               // Ensure every tag exists in the tags list
@@ -761,6 +767,13 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           told(set, "todo", false);
           return false;
         }
+      },
+
+      markReminded: async (taskIds) => {
+        const shown = get().tasks.filter((t) => taskIds.includes(t.id));
+        set((s) => ({ tasks: s.tasks.map((t) => (shown.includes(t) ? { ...t, reminded: t.reminderDate } : t)) }));
+        try { for (const t of shown) await setReminded(numericId(t.id), t.reminderDate!); }
+        catch (err) { console.error("Storing that a reminder was shown failed:", err); } // it comes once more after a restart
       },
 
       addTagToTask: async (taskId, tagName) => {

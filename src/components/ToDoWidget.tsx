@@ -10,6 +10,7 @@ import ConfirmModal from "./ConfirmModal";
 import CategoryCombobox from "./CategoryCombobox";
 import DatePicker from "./DatePicker";
 import ArchiveDialog from "./ArchiveDialog";
+import ReminderNote from "./ReminderNote";
 import FocusDialog, { startFromTask } from "./FocusDialog";
 import type { FocusTask } from "../utils/focusTimer";
 import { taskTiming } from "../utils/taskTiming";
@@ -316,7 +317,7 @@ function ToDoWidget() {
                   </div>
                   {repeatSelect(inputRepeat, setInputRepeat)}
                 </div>
-                {reminderError && <p role="alert" className="text-[11px] text-red-300">{reminderError}</p>}
+                {reminderError ? <p role="alert" className="text-[11px] text-red-300">{reminderError}</p> : <ReminderNote date={inputReminder} />}
                 <button onClick={handleSave} disabled={!inputTitle.trim()} className={`${MAIN} ${LARGE} w-full`}>+ Add Task</button>
               </div>
             )}
@@ -395,7 +396,7 @@ function ToDoWidget() {
                 <DatePicker value={fullEditReminder} onChange={(val) => { setFullEditReminder(val); setReminderError(""); }} placeholder="None" label="Remind on" minDate={todayStr} />
                 {fullEditReminder ? <IconButton icon={X} name="Clear reminder" small tone="text-white/60 hover:text-red-400" onClick={() => { setFullEditReminder(""); setReminderError(""); }} /> : <i />}
               </div>
-              {reminderError && <p role="alert" className="text-[11px] text-red-300">{reminderError}</p>}
+              {reminderError ? <p role="alert" className="text-[11px] text-red-300">{reminderError}</p> : <ReminderNote date={fullEditReminder} />}
               {fullEditFailed && <Message wrong>Could not save.</Message>}
             </div>
         </Dialog>

@@ -53,6 +53,19 @@ it("says what happens to a note when its linked tasks are done", async () => {
   host.remove();
 });
 
+it("the reminder time can be set without the daily summary: tasks with a day of their own use it", async () => {
+  useAppStore.setState({ remindersEnabled: false, reminderWhenClosed: true });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(SettingsWidget)));
+  expect(host.querySelector<HTMLInputElement>("[aria-label=Hour]")!.disabled).toBe(false);
+  expect(host.textContent).toContain('Tasks with a "Remind on" day come at this time too, also without the summary.');
+  // The Windows task goes with the summary.
+  expect(host.textContent).toContain("Works while Vellum is running");
+  act(() => root.unmount());
+  host.remove();
+});
+
 it("Factory Reset also deletes the images chosen for albums", async () => {
   freshSqlite();
   await initSchema();

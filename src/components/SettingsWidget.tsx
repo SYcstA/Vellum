@@ -105,8 +105,8 @@ function ShortcutRow({ label, hint, value, defaultValue, apply }: {
  * Windows locale (12 h), so this is two small number boxes. Commits on blur or
  * Enter; anything invalid snaps back to the saved value.
  */
-function TimePartInput({ value, max, label, disabled, onCommit }: {
-  value: string; max: number; label: string; disabled: boolean; onCommit: (v: string) => void;
+function TimePartInput({ value, max, label, onCommit }: {
+  value: string; max: number; label: string; onCommit: (v: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -117,7 +117,7 @@ function TimePartInput({ value, max, label, disabled, onCommit }: {
   };
   return (
     <input
-      value={draft} disabled={disabled} inputMode="numeric" maxLength={2} aria-label={label}
+      value={draft} inputMode="numeric" maxLength={2} aria-label={label}
       onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))}
       onBlur={commit}
       onFocus={(e) => e.currentTarget.select()}
@@ -127,15 +127,15 @@ function TimePartInput({ value, max, label, disabled, onCommit }: {
   );
 }
 
-function TimeSelect24({ value, disabled, onChange }: {
-  value: string; disabled: boolean; onChange: (hhmm: string) => void;
+function TimeSelect24({ value, onChange }: {
+  value: string; onChange: (hhmm: string) => void;
 }) {
   const [h, m] = value.split(":");
   return (
     <div className="flex items-center gap-1" title="Reminder time, 24-hour. Type the hour and minute.">
-      <TimePartInput value={h} max={23} label="Hour" disabled={disabled} onCommit={(v) => onChange(`${v}:${m}`)} />
+      <TimePartInput value={h} max={23} label="Hour" onCommit={(v) => onChange(`${v}:${m}`)} />
       <span className="text-white/60">:</span>
-      <TimePartInput value={m} max={59} label="Minute" disabled={disabled} onCommit={(v) => onChange(`${h}:${v}`)} />
+      <TimePartInput value={m} max={59} label="Minute" onCommit={(v) => onChange(`${h}:${v}`)} />
     </div>
   );
 }
@@ -385,14 +385,14 @@ function SettingsWidget() {
                 </div>
                 <p className={NOTE}>Click a key box, then press the new combo. Esc cancels.</p>
               </Group>
-              <Group name="Deadline Reminder" aside={<TimeSelect24 value={reminderTime} disabled={!remindersEnabled} onChange={setReminderTime} />}>
+              <Group name="Deadline Reminder" aside={<TimeSelect24 value={reminderTime} onChange={setReminderTime} />}>
                 <Switch on={remindersEnabled} onChange={handleToggleReminders} row>Daily summary</Switch>
                 {remindersEnabled && (
                   <>
                     <div className="flex items-center justify-between gap-2 text-xs text-white/90">
                       Also include tasks due within
                       <div className="shrink-0 flex items-center gap-1.5">
-                        <TimePartInput value={String(reminderLeadDays).padStart(2, "0")} max={30} label="Days ahead" disabled={false} onCommit={(v) => setReminderLeadDays(Number(v))} />
+                        <TimePartInput value={String(reminderLeadDays).padStart(2, "0")} max={30} label="Days ahead" onCommit={(v) => setReminderLeadDays(Number(v))} />
                         days
                       </div>
                     </div>
@@ -407,7 +407,7 @@ function SettingsWidget() {
                 )}
                 {reminderInfo && <p role="status" className="text-[11px] leading-snug text-white/90">{reminderInfo}</p>}
                 <p className={NOTE}>
-                  Time is 24-hour: hour on the left, minute on the right. One toast a day for tasks due or past due. {reminderWhenClosed ? "A Windows scheduled task wakes Vellum in the background at that time, even after Quit." : "Works while Vellum is running (the tray counts)."}
+                  Time is 24-hour: hour on the left, minute on the right. One toast a day for tasks due or past due. Tasks with a "Remind on" day come at this time too, also without the summary. {remindersEnabled && reminderWhenClosed ? "A Windows scheduled task wakes Vellum in the background at that time, even after Quit." : "Works while Vellum is running (the tray counts)."}
                 </p>
                 {reminderError && <p role="alert" className={ERROR}>{reminderError}</p>}
               </Group>

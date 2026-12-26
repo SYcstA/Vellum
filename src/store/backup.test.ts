@@ -9,11 +9,11 @@ const sample = () => ({
   tasks: [
     {
       ID: 7, Category_ID: 1, Title: "Write report", Deadline_Date: "2026-11-05",
-      Completion_Date: null, Reminder_Date: "2026-11-04", Status: "pending", Position: 7, Repeat: "monthly:31", Repeat_From: null,
+      Completion_Date: null, Reminder_Date: "2026-11-04", Status: "pending", Position: 7, Repeat: "monthly:31", Repeat_From: null, Reminded_Date: "2026-11-04",
     },
     {
       ID: 9, Category_ID: 4, Title: "Laundry", Deadline_Date: null,
-      Completion_Date: "2026-11-01", Reminder_Date: null, Status: "completed", Position: null, Repeat: null, Repeat_From: 7,
+      Completion_Date: "2026-11-01", Reminder_Date: null, Status: "completed", Position: null, Repeat: null, Repeat_From: 7, Reminded_Date: null,
     },
   ],
   taskTags: [
@@ -102,6 +102,12 @@ describe("parseBackup rejects bad input", () => {
   it("keeps a valid Reminder_Date", () => {
     const parsed = parseBackup(tampered((o) => { o.tasks[0].Reminder_Date = "2026-11-05"; }));
     expect(parsed.tasks[0].Reminder_Date).toBe("2026-11-05");
+  });
+
+  it("reads an older backup as reminded of the days before it was made, and not of later ones", () => {
+    const day = (exportedAt: string) => parseBackup(tampered((o) => { o.exportedAt = exportedAt; for (const t of o.tasks) delete t.Reminded_Date; })).tasks.map((t) => t.Reminded_Date);
+    expect(day("2026-11-05T12:00:00.000Z")).toEqual(["2026-11-04", null]);
+    expect(day("2026-11-04T12:00:00.000Z")).toEqual([null, null]);
   });
 
   it("rejects a Reminder_Date that is not YYYY-MM-DD", () => {

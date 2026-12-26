@@ -2,8 +2,11 @@ import type { Task } from "../store/useAppStore";
 import { addDays } from "./date";
 
 const MAX_TITLES = 3;
+/** Where the day of the last daily summary is kept. */
+export const LAST_SUMMARY = "vellum_last_reminder";
 
-type Remindable = Pick<Task, "text" | "completed" | "deadlineDate" | "reminderDate">;
+type Remindable = Pick<Task, "id" | "text" | "completed" | "deadlineDate" | "reminderDate" | "reminded">;
+type Toast = { title: string; body: string };
 
 /** Local "YYYY-MM-DD" of a Date. */
 function dayOf(now: Date): string {
@@ -14,16 +17,17 @@ function dayOf(now: Date): string {
  * One summary for the day. An open task is included when it is overdue, due
  * today, due within the next `leadDays` days ("due soon"), or has its own
  * reminder date set to today. Null when there is nothing to say. Dates are
- * YYYY-MM-DD, so string comparison is chronological.
+ * YYYY-MM-DD, so string comparison is chronological. `named` are the IDs of the
+ * tasks the text has room for.
  */
 export function buildReminderSummary(
   tasks: Remindable[],
   today: string,
   leadDays = 0
-): { title: string; body: string } | null {
+): (Toast & { named: string[] }) | null {
   const horizon = addDays(today, Math.max(0, leadDays));
   const counts = { overdue: 0, today: 0, soon: 0, reminder: 0 };
-  const picked: { text: string; key: string }[] = [];
+  const picked: { id: string; text: string; key: string }[] = [];
 
   for (const t of tasks) {
     if (t.completed) continue;
@@ -34,7 +38,7 @@ export function buildReminderSummary(
     else if (t.reminderDate === today) counts.reminder++;
     else continue;
     // Oldest first; a plain reminder sorts as "today".
-    picked.push({ text: t.text, key: d && d <= horizon ? d : today });
+    picked.push({ id: t.id, text: t.text, key: d && d <= horizon ? d : today });
   }
   if (picked.length === 0) return null;
 
@@ -45,9 +49,25 @@ export function buildReminderSummary(
     counts.soon > 0 && `${counts.soon} due soon`,
     counts.reminder > 0 && `${counts.reminder} reminder`,
   ].filter(Boolean).join(", ");
-  const shown = picked.slice(0, MAX_TITLES).map((p) => p.text).join(", ");
+  const shown = picked.slice(0, MAX_TITLES);
   const more = picked.length > MAX_TITLES ? ` +${picked.length - MAX_TITLES} more` : "";
-  return { title: "Vellum", body: `${parts}: ${shown}${more}` };
+  return { title: "Vellum", body: `${parts}: ${shown.map((p) => p.text).join(", ")}${more}`, named: shown.map((p) => p.id) };
+}
+
+/** The last day whose reminder time is over. */
+export const lastReminderDay = (now: Date, reminderTime: string): string =>
+  shouldNotifyNow(now, reminderTime, null) ? dayOf(now) : addDays(dayOf(now), -1);
+
+/** Open tasks whose own reminder day has come, or has passed without being shown. */
+export const ownReminders = <T extends Remindable>(tasks: T[], now: Date, reminderTime: string): T[] =>
+  tasks.filter((t) => !t.completed && t.reminderDate && t.reminded !== t.reminderDate && t.reminderDate <= lastReminderDay(now, reminderTime));
+
+/** As many toasts as it takes to name them all. */
+export function ownToasts(tasks: Remindable[], now: Date): Toast[] {
+  const names = tasks.map((t) => (t.reminderDate === dayOf(now) ? t.text : `${t.text} (was for ${t.reminderDate})`));
+  const toasts: Toast[] = [];
+  for (let i = 0; i < names.length; i += MAX_TITLES) toasts.push({ title: "Vellum", body: `Reminder: ${names.slice(i, i + MAX_TITLES).join(", ")}` });
+  return toasts;
 }
 
 /**
@@ -77,7 +97,7 @@ export function validateReminderDate(date: string, now: Date, reminderTime: stri
 }
 
 export type ReminderDecision =
-  | { send: true; summary: { title: string; body: string } }
+  | { send: true; summary: Toast & { named: string[] } }
   | { send: false; reason: string };
 
 /** Send or skip for the daily toast, with a human-readable reason when skipping. */

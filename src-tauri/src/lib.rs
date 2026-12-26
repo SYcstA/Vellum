@@ -281,6 +281,7 @@ pub fn run() {
             launched_for_reminder,
             launched_at_sign_in,
             set_reminder_task,
+            notifications_off,
             set_focus_alarm,
             list_audio,
             database::run_transaction,
@@ -717,6 +718,32 @@ fn owns_windows_entries(identifier: &str) -> bool {
     identifier == "com.osvaldo.vellum"
 }
 
+/// An app Windows does not know yet has nothing turned off.
+#[cfg(windows)]
+fn turned_off(
+    setting: windows::core::Result<windows::UI::Notifications::NotificationSetting>,
+) -> bool {
+    setting.is_ok_and(|s| s != windows::UI::Notifications::NotificationSetting::Enabled)
+}
+
+/// Are notifications turned off in Windows, for Vellum or for all apps? The plugin says "granted" either way.
+#[tauri::command(async)]
+fn notifications_off(app: tauri::AppHandle) -> bool {
+    #[cfg(windows)]
+    {
+        use windows::{core::HSTRING, UI::Notifications::ToastNotificationManager};
+        let id = HSTRING::from(app.config().identifier.as_str());
+        turned_off(
+            ToastNotificationManager::CreateToastNotifierWithId(&id).and_then(|n| n.Setting()),
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        false
+    }
+}
+
 const REMINDER_TASK: &str = "Vellum Daily Reminder";
 
 /// "HH:mm" with a valid 24-hour clock value; guards everything written into the task XML.
@@ -955,6 +982,16 @@ mod tests {
         assert!(xml.contains("T09:30:00</StartBoundary>"));
         // Windows would end a Vellum the user opened during the reminder run.
         assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn notifications_are_off_only_if_windows_says_so() {
+        use windows::{core::Error, UI::Notifications::NotificationSetting as Setting};
+        assert!(!turned_off(Ok(Setting::Enabled)));
+        assert!(turned_off(Ok(Setting::DisabledForApplication)));
+        assert!(turned_off(Ok(Setting::DisabledForUser)));
+        assert!(!turned_off(Err(Error::empty())));
     }
 
     #[test]

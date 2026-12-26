@@ -3,13 +3,13 @@ import { useAppStore } from "../store/useAppStore";
 import { useFocusStore } from "../store/useFocusStore";
 import { playChime } from "./chime";
 
-/** Deadline reminder. Windows shows a toast silently unless a sound is named, and mutes that one in Do Not Disturb. */
-export function sendReminder(toast: { title: string; body: string }): void {
+/** Deadline reminders, with one sound for all of them. Windows shows a toast silently unless a sound is named, and mutes that one in Do Not Disturb. */
+export function sendReminder(...toasts: { title: string; body: string }[]): void {
   if (!useAppStore.getState().reminderSoundInDnd) {
-    sendNotification({ ...toast, sound: "Default" });
+    toasts.forEach((toast, i) => sendNotification(i === 0 ? { ...toast, sound: "Default" } : toast));
     return;
   }
-  sendNotification(toast);
+  toasts.forEach((toast) => sendNotification(toast));
   const { sound } = useFocusStore.getState();
   playChime("focus-done", sound === "off" ? "bell" : sound);
 }
