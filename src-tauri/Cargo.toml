@@ -1,6 +1,6 @@
 [package]
 name = "vellum"
-version = "0.5.2"
+version = "0.5.3"
 description = "A desktop workspace for Windows: tasks, notes, calendar, focus timer and sound, as one dashboard or as floating widgets"
 authors = ["YcstA"]
 # The source. The installed program as a whole is under GPL-3.0, because of TinyMCE (see README).
