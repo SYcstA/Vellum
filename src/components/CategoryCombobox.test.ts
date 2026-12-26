@@ -1,0 +1,92 @@
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+vi.mock("@tauri-apps/plugin-sql", async () => (await import("../store/testSqlite")).pluginSql);
+vi.mock("@tauri-apps/api/core", async () => (await import("../store/testSqlite")).tauriCore);
+
+import { initSchema } from "../store/db";
+import { all, failWhen, freshSqlite } from "../store/testSqlite";
+import { useAppStore } from "../store/useAppStore";
+import CategoryCombobox from "./CategoryCombobox";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let host: HTMLDivElement;
+let root: Root;
+const s = () => useAppStore.getState();
+const press = (name: string) => act(async () => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name || b.title === name)!.click());
+const field = () => document.querySelector<HTMLInputElement>("[placeholder='Rename category']");
+const type = (value: string) => act(() => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), value);
+  field()!.dispatchEvent(new Event("input", { bubbles: true }));
+});
+const key = (name: string) => act(async () => { field()!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })); });
+const error = () => document.querySelector("[role=alert]")?.textContent;
+const names = () => all("SELECT Name FROM Categories ORDER BY ID").map((c) => c.Name);
+const question = () => document.querySelector("[role=dialog] p")!.textContent;
+/** Type a new name for this tag, and Enter. */
+const rename = async (tag: string, name: string) => { await press(`Rename ${tag}`); act(() => field()!.focus()); type(name); await key("Enter"); };
+
+beforeEach(async () => {
+  freshSqlite();
+  await initSchema();
+  await s().resetAllData();
+  await s().addTask("a", ["Work"]);
+  await s().addTask("b", ["Work", "Home"]);
+  await s().addTask("c", ["Home", "Work"]);
+  await s().addTask("d", ["Home", "Garden"]);
+  await s().addCategoryAction("Empty");
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  await act(async () => root.render(createElement(CategoryCombobox)));
+  await press("Filter by category");
+});
+afterEach(() => { failWhen(null); act(() => root.unmount()); host.remove(); vi.restoreAllMocks(); });
+
+it.each(["Home", " home "])("a tag cannot get the name of another one (%j): it says so under the field, and goes on", async (taken) => {
+  await rename("Work", taken);
+  expect(error()).toBe("A tag with this name already exists");
+  expect([field()?.value, document.activeElement === field(), names()]).toEqual([taken, true, ["Work", "Home", "Garden", "Empty"]]);
+  type("Job");
+  expect(error()).toBeUndefined();
+  await key("Enter");
+  expect([field(), names(), s().tasks[0].tags]).toEqual([null, ["Job", "Home", "Garden", "Empty"], ["Job"]]);
+});
+
+it("Escape gives up, and the message does not stay for the next one", async () => {
+  await rename("Work", "Home");
+  await key("Escape");
+  expect([field(), error()]).toEqual([null, undefined]);
+  await press("Rename Garden");
+  expect([field()!.value, error()]).toEqual(["Garden", undefined]);
+});
+
+it("the field does not wait in the list when that is closed and opened again", async () => {
+  await rename("Work", "Home");
+  await press("Filter by category");
+  await press("Filter by category");
+  expect([field(), error()]).toEqual([null, undefined]);
+});
+
+it("the same name in other letters is a new name", async () => {
+  await rename("Work", "WORK");
+  expect([error(), names()[0]]).toEqual([undefined, "WORK"]);
+});
+
+it("says that a new name could not be saved, and keeps the old one", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  failWhen(/UPDATE Categories/);
+  await rename("Work", "Job");
+  expect([error(), field()?.value, s().tags]).toEqual(["Could not save.", "Job", ["Empty", "Garden", "Home", "Work"]]);
+});
+
+it.each([
+  ["Work", 'Delete the tag "Work"? 1 task has no other tag and is deleted too. 2 tasks have other tags and only lose this one. This cannot be undone.', ["b", "c", "d"]],
+  ["Garden", 'Delete the tag "Garden"? 1 task has other tags and only loses this one. This cannot be undone.', ["a", "b", "c", "d"]],
+  ["Empty", 'Delete the tag "Empty"? No task has it. This cannot be undone.', ["a", "b", "c", "d"]],
+])("before deleting %s it tells what happens to the tasks", async (tag, text, left) => {
+  await press(`Delete ${tag}`);
+  expect(question()).toBe(text);
+  await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Delete")!.click());
+  expect(all("SELECT Title FROM Tasks ORDER BY ID").map((t) => t.Title)).toEqual(left);
+});

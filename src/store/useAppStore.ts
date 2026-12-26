@@ -241,7 +241,8 @@ export interface AppState {
   refreshTags: () => Promise<void>;
   setActiveCategoryFilter: (filter: string) => void;
   setActiveDateFilter: (date: string) => void;
-  renameCategoryAction: (oldName: string, newName: string) => Promise<void>;
+  /** Resolves false if it was not saved, and then nothing has changed. */
+  renameCategoryAction: (oldName: string, newName: string) => Promise<boolean>;
   deleteCategoryAction: (name: string) => Promise<void>;
   addCategoryAction: (name: string) => Promise<void>;
 
@@ -1029,10 +1030,13 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       },
 
       renameCategoryAction: async (oldName, newName) => {
-        const d = await getDb();
-        const rows = await d.select<{ ID: number }[]>("SELECT ID FROM Categories WHERE Name = ?1", [oldName]);
-        if (rows.length > 0) await renameCategory(rows[0].ID, newName);
+        try {
+          const d = await getDb();
+          const rows = await d.select<{ ID: number }[]>("SELECT ID FROM Categories WHERE Name = ?1", [oldName]);
+          if (rows.length > 0) await renameCategory(rows[0].ID, newName);
+        } catch (err) { console.error("Renaming the tag failed:", err); return false; }
         set((s) => ({ tags: s.tags.map((t) => (t === oldName ? newName : t)), tasks: s.tasks.map((t) => (t.tags.includes(oldName) ? { ...t, tags: Array.from(new Set(t.tags.map((tg) => (tg === oldName ? newName : tg)))) } : t)), activeCategoryFilter: s.activeCategoryFilter === oldName ? newName : s.activeCategoryFilter }));
+        return true;
       },
 
       deleteCategoryAction: async (name) => {

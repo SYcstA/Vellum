@@ -1,13 +1,27 @@
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { usePlacedPopup } from "../utils/popup";
-import { useAppStore } from "../store/useAppStore";
+import { useAppStore, type Task } from "../store/useAppStore";
 import { ChevronDown, Pencil, X, Plus } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 import { POPUP, useSheet } from "./Overlay";
 import { choice, EMPTY, FIELD, IconButton, RING } from "./ui";
 
+/** What deleting the tag does to the tasks: only those without another tag go with it. */
+function deleteQuestion(tag: string | null, tasks: Task[]): string {
+  const tagged = tasks.filter((t) => t.tags.includes(tag!));
+  const gone = tagged.filter((t) => t.tags.length === 1).length, kept = tagged.length - gone;
+  return [
+    `Delete the tag "${tag}"?`,
+    tagged.length === 0 && "No task has it.",
+    gone > 0 && (gone === 1 ? "1 task has no other tag and is deleted too." : `${gone} tasks have no other tag and are deleted too.`),
+    kept > 0 && (kept === 1 ? "1 task has other tags and only loses this one." : `${kept} tasks have other tags and only lose this one.`),
+    "This cannot be undone.",
+  ].filter(Boolean).join(" ");
+}
+
 function CategoryCombobox() {
+  const tasks = useAppStore((s) => s.tasks);
   const tags = useAppStore((s) => s.tags);
   const activeCategoryFilter = useAppStore((s) => s.activeCategoryFilter);
   const sheet = useSheet();
@@ -20,6 +34,9 @@ function CategoryCombobox() {
   const [search, setSearch] = useState("");
   const [editingCat, setEditingCat] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
+  const [renameError, setRenameError] = useState("");
+  /** Enter ends the renaming, not a click elsewhere: then the keyboard goes back to the field if it fails. */
+  const byEnter = useRef(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -46,7 +63,7 @@ function CategoryCombobox() {
 
   const isNewCategory = search.trim() && !tags.some((t) => t.toLowerCase() === search.toLowerCase());
 
-  usePlacedPopup(isOpen && !confirmDelete, containerRef, panelRef, { minHeight: 120 }, [filteredTags.length, isNewCategory]);
+  usePlacedPopup(isOpen && !confirmDelete, containerRef, panelRef, { minHeight: 120 }, [filteredTags.length, isNewCategory, renameError]);
 
   const handleSelect = (tag: string) => {
     setActiveCategoryFilter(tag === activeCategoryFilter ? "" : tag);
@@ -66,19 +83,25 @@ function CategoryCombobox() {
     e.stopPropagation();
     setEditingCat(tag);
     setEditValue(tag);
+    setRenameError("");
     setTimeout(() => editInputRef.current?.focus(), 50);
   };
 
   const handleRenameBlur = async () => {
-    if (editingCat && editValue.trim() && editValue.trim() !== editingCat) {
-      await renameCategoryAction(editingCat, editValue.trim());
+    const name = editValue.trim(), back = byEnter.current;
+    byEnter.current = false;
+    if (editingCat && name && name !== editingCat) {
+      const error = tags.some((t) => t !== editingCat && t.toLowerCase() === name.toLowerCase()) ? "A tag with this name already exists"
+        : (await renameCategoryAction(editingCat, name)) ? "" : "Could not save.";
+      setRenameError(error);
+      if (error) { if (back) editInputRef.current?.focus(); return; }
     }
     setEditingCat(null);
     setEditValue("");
   };
 
   const handleRenameKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+    if (e.key === "Enter") { byEnter.current = true; (e.target as HTMLInputElement).blur(); }
     if (e.key === "Escape") setEditingCat(null);
   };
 
@@ -114,6 +137,7 @@ function CategoryCombobox() {
   const toggleOpen = () => {
     setIsOpen(!isOpen);
     if (!isOpen) {
+      setEditingCat(null);
       setTimeout(() => inputRef.current?.focus(), 50);
     } else {
       setSearch("");
@@ -175,17 +199,19 @@ function CategoryCombobox() {
                   onClick={() => handleSelect(tag)}
                 >
                   {editingCat === tag ? (
-                    <input
-                      ref={editInputRef}
-                      type="text"
-                      value={editValue}
-                      onChange={(e) => setEditValue(e.target.value)}
-                      onBlur={handleRenameBlur}
-                      onKeyDown={handleRenameKeyDown}
-                      className={`${FIELD} flex-1 !h-6 !px-1.5 !text-xs`}
-                      placeholder="Rename category"
-                      onClick={(e) => e.stopPropagation()}
-                    />
+                    <div className="flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        ref={editInputRef}
+                        type="text"
+                        value={editValue}
+                        onChange={(e) => { setEditValue(e.target.value); setRenameError(""); }}
+                        onBlur={handleRenameBlur}
+                        onKeyDown={handleRenameKeyDown}
+                        className={`${FIELD} !h-6 !px-1.5 !text-xs`}
+                        placeholder="Rename category"
+                      />
+                      {renameError && <p role="alert" className="py-1 text-[11px] leading-snug text-red-300">{renameError}</p>}
+                    </div>
                   ) : (
                     <button className={`flex-1 min-w-0 min-h-[30px] -ml-2 pl-2 truncate text-left rounded-lg cursor-pointer ${RING} focus-visible:ring-inset`}>{tag}</button>
                   )}
@@ -219,7 +245,7 @@ function CategoryCombobox() {
       <ConfirmModal
         open={confirmDelete !== null}
         title="Delete Category"
-        message={`Deleting "${confirmDelete}" will permanently delete ALL tasks inside it. This cannot be undone.`}
+        message={deleteQuestion(confirmDelete, tasks)}
         confirmLabel="Delete"
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmDelete(null)}
