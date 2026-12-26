@@ -107,6 +107,16 @@ const row = (title: string) => [...host.querySelectorAll<HTMLElement>(".truncate
 const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === text)!;
 const editorOf = () => host.querySelector<HTMLInputElement>("input[placeholder='Note title']")?.value;
 
+it("saves a new note with only a title as an empty note", async () => {
+  const addNote = vi.fn(async () => true);
+  await act(async () => useAppStore.setState({ addNote, pendingNoteAction: "new" }));
+  const title = host.querySelector<HTMLInputElement>("input[placeholder='Note title']")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(title, "Groceries");
+  act(() => { title.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => button("Save").click());
+  expect(addNote.mock.calls).toEqual([["Groceries", ""]]);
+});
+
 describe("an unsaved new note", () => {
   beforeEach(() => { localStorage.clear(); act(() => useAppStore.setState({ pendingNoteAction: "new" })); typeDraft("draft"); });
 

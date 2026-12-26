@@ -235,7 +235,7 @@ function NotesWidget() {
 
   const handleAddNote = async () => {
     const title = newNoteTitle.trim() || "Untitled";
-    const content = newNoteContent.trim() || "New note content...";
+    const content = newNoteContent.trim();
     // A failed save keeps the form and the autosaved draft: nothing is lost.
     if (!(await addNote(title, content))) return;
     discardDraft();
