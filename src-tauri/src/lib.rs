@@ -17,6 +17,7 @@ mod database;
 #[cfg(windows)]
 mod icon;
 mod music;
+mod second_copy;
 #[cfg(windows)]
 mod switcher;
 mod tags;
@@ -298,6 +299,8 @@ pub fn run() {
             list_audio,
             database::run_transaction,
             database::replace_damaged,
+            second_copy::second_copies,
+            second_copy::save_second_copy,
             albums::download_song,
             albums::cancel_download,
             albums::remove_songs,

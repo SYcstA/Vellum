@@ -214,6 +214,10 @@ export interface AppState {
 
   /** What To-Do or Notes has to say about its last change, if that was not saved. WidgetFrame shows it. */
   saveFailed: Partial<Record<SavesIn, string>>;
+  /** Where the daily copy goes as well: another disk, or a folder that is synchronised. */
+  copyFolder: string | null;
+  /** Why it is not there, until it is. */
+  secondCopyFailed?: { missing: boolean; text: string };
   /** Why the last automatic copy could not be saved, until one is. */
   copyFailed?: string;
   /** What was deleted in the last seconds, for Undo. WidgetFrame shows it. */
@@ -547,6 +551,7 @@ const SAVED = {
   reminderTime: "09:00",
   reminderLeadDays: 0,
   reminderSoundInDnd: false,
+  copyFolder: null,
 } satisfies Partial<AppState>;
 
 export const useAppStore = shared("useAppStore", () => create<AppState>()(

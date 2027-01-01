@@ -1,4 +1,5 @@
 /** Tauri-side backup orchestration (dialogs + files + DB). Pure parts live in backup.ts. */
+import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { BaseDirectory, mkdir, readDir, readTextFile, remove, rename, writeTextFile } from "@tauri-apps/plugin-fs";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -71,7 +72,39 @@ export const dailyCopy = fromMain("dailyCopy", () => async (): Promise<void> => 
   } catch (err) {
     useAppStore.setState({ copyFailed: String(err) });
     throw err;
+  } finally {
+    await secondCopy();
   }
+});
+
+/** The newest daily copy also in the folder the user chose, if it is not there yet. Goes through src-tauri/src/second_copy.rs,
+ *  which writes nothing else there and keeps the last 7. Never a reason for the copy above to fail. */
+async function secondCopy(): Promise<void> {
+  const folder = useAppStore.getState().copyFolder;
+  if (!folder) return;
+  let secondCopyFailed: { missing: boolean; text: string } | undefined;
+  try {
+    const there = await invoke<string[]>("second_copies", { folder });
+    const newest = lastCopy(await copyNames(), "daily");
+    if (newest && !there.includes(newest.name)) await invoke("save_second_copy", { folder, name: newest.name, text: await readTextFile(`${COPIES}/${newest.name}`, APP_DATA) });
+  } catch (err) {
+    secondCopyFailed = { missing: err === "missing", text: String(err) };
+    if (!secondCopyFailed.missing) console.error("The second copy failed:", err);
+  }
+  if (useAppStore.getState().copyFolder === folder) useAppStore.setState({ secondCopyFailed });
+}
+/** Where the daily copy goes as well from now on, null for nowhere else. The first one is made at once. */
+export const chooseCopyFolder = fromMain("chooseCopyFolder", () => async (folder: string | null): Promise<void> => {
+  const plain = (path: string) => path.replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
+  if (folder && plain(folder) === plain(await inCopies())) throw new Error("Vellum keeps its copies there already. Choose another folder.");
+  useAppStore.setState({ copyFolder: folder, secondCopyFailed: undefined });
+  if (folder) await dailyCopy().catch(() => {}); // Settings tells it
+});
+/** When the last copy in that folder was made, or null. */
+export const lastSecondCopy = fromMain("lastSecondCopy", () => async (): Promise<{ day: string; time: string } | null> => {
+  const folder = useAppStore.getState().copyFolder;
+  const last = folder ? lastCopy(await invoke<string[]>("second_copies", { folder }).catch(() => []), "daily") : undefined;
+  return last ? { day: last.day, time: last.time } : null;
 });
 
 /* A Settings window of its own may not look into the folder: the main window does. */

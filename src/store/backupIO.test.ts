@@ -5,7 +5,18 @@ import { afterNextRead, all, breakFile, exec, failWhen, freshSqlite } from "./te
 const files = vi.hoisted(() => new Map<string, string>());
 const disk = vi.hoisted(() => ({ full: false, shown: [] as string[] }));
 vi.mock("@tauri-apps/plugin-sql", async () => (await import("./testSqlite")).pluginSql);
-vi.mock("@tauri-apps/api/core", async () => (await import("./testSqlite")).tauriCore);
+/** A USB drive, and the commands of src-tauri/src/second_copy.rs. */
+const usb = vi.hoisted(() => ({ there: true, files: new Map<string, string>(), saved: 0 }));
+vi.mock("@tauri-apps/api/core", async () => {
+  const { tauriCore } = await import("./testSqlite");
+  return { ...tauriCore, invoke: async (cmd: string, args: any) => {
+    if (!/second_cop/.test(cmd)) return tauriCore.invoke(cmd, args);
+    if (!usb.there) throw "missing";
+    if (args.folder === "E:/full") { if (cmd === "save_second_copy") throw "disk full"; return []; }
+    if (cmd === "save_second_copy") { usb.files.set(args.name, args.text); usb.saved++; }
+    return [...usb.files.keys()];
+  } };
+});
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: async () => null, save: async () => null }));
 vi.mock("@tauri-apps/api/path", () => ({ appDataDir: async () => "C:/data", join: async (...parts: string[]) => parts.join("/") }));
 vi.mock("@tauri-apps/plugin-fs", () => ({
@@ -20,7 +31,7 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: async (path: string) => { disk.shown.push(path); } }));
 
 import { parseBackup, serializeBackup } from "./backup";
-import { copyToPutBack, dailyCopy, importBackup, lastDailyCopy, putBackCopy, resetEverything, showBackups } from "./backupIO";
+import { chooseCopyFolder, copyToPutBack, dailyCopy, importBackup, lastDailyCopy, lastSecondCopy, putBackCopy, resetEverything, showBackups } from "./backupIO";
 import { dumpTables, initSchema } from "./db";
 import { useAppStore } from "./useAppStore";
 import { saveDraft, saveTyped, unsaved } from "../utils/draft";
@@ -138,6 +149,61 @@ describe("the copy of every day", () => {
     await dailyCopy();
     await showBackups();
     expect(disk.shown).toEqual([expect.stringMatching(/^C:\/data\/backups[^.]*$/), `C:/data/${named("daily")[0]}`]);
+  });
+});
+
+describe("the second folder for the daily copy", () => {
+  const USB = "E:/Vellum";
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T09:05:07") });
+    usb.there = true; usb.files.clear(); usb.saved = 0;
+    useAppStore.setState({ copyFolder: null, secondCopyFailed: undefined });
+  });
+  afterEach(() => { vi.useRealTimers(); useAppStore.setState({ copyFolder: null }); });
+
+  it("gets nothing until it is chosen, then today's copy at once, and one a day", async () => {
+    await dailyCopy();
+    expect([usb.saved, await lastSecondCopy()]).toEqual([0, null]);
+    await chooseCopyFolder(USB);
+    expect(s().copyFolder).toBe(USB);
+    expect([...usb.files]).toEqual([["vellum-daily-20261226-090507.json", files.get(named("daily")[0])]]);
+    expect(await lastSecondCopy()).toEqual({ day: "2026-12-26", time: "09:05" });
+    await dailyCopy();
+    expect(usb.saved).toBe(1);
+    vi.setSystemTime(new Date("2026-12-27T08:00:00"));
+    await dailyCopy();
+    expect(usb.files.size).toBe(2);
+    await chooseCopyFolder(null);
+    vi.setSystemTime(new Date("2026-12-28T08:00:00"));
+    await dailyCopy();
+    expect([usb.saved, s().copyFolder]).toEqual([2, null]);
+  });
+
+  it("that is not there does not stop the normal copy, and gets it when it is back", async () => {
+    usb.there = false;
+    useAppStore.setState({ copyFolder: USB });
+    await dailyCopy();
+    expect(named("daily")).toHaveLength(1);
+    expect(s().copyFailed).toBeUndefined();
+    expect(s().secondCopyFailed).toEqual({ missing: true, text: "missing" });
+    expect(await lastSecondCopy()).toBeNull();
+    usb.there = true;
+    await dailyCopy(); // an hour later
+    expect(usb.saved).toBe(1);
+    expect(s().secondCopyFailed).toBeUndefined();
+  });
+
+  it("that is full is told, and does not stop the normal copy either", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await chooseCopyFolder("E:/full");
+    expect(named("daily")).toHaveLength(1);
+    expect(s().secondCopyFailed).toEqual({ missing: false, text: "disk full" });
+    error.mockRestore();
+  });
+
+  it("is not the one where the copies are already", async () => {
+    await expect(chooseCopyFolder("c:\\DATA\\backups\\dev\\")).rejects.toThrow("already");
+    expect(s().copyFolder).toBeNull();
   });
 });
 
