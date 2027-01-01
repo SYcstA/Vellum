@@ -110,7 +110,7 @@ function ToDoWidget() {
     setInputRepeat(""); setInputTitle(""); setInputTag(""); setInputDeadline(""); setInputReminder(""); setReminderError(""); setShowAddForm(false); setTagSuggestions([]);
   }, [inputTitle, inputTag, inputDeadline, inputReminder, inputRepeat, reminderTime, addTask]);
   const handleToggle = (taskId: string, currentlyCompleted: boolean) => toggleTask(parseInt(taskId.replace("t", ""), 10), currentlyCompleted);
-  const handleDoubleClick = (taskId: string, currentText: string) => { setList(null); setEditingTaskId(taskId); setEditValue(currentText); };
+  const handleDoubleClick = (taskId: string, currentText: string) => { clearTimeout(titleClick.current); setList(null); setEditingTaskId(taskId); setEditValue(currentText); };
   const handleEditBlur = async () => {
     // Not saved: the field stays.
     if (editingTaskId && editValue.trim() && !(await editTaskTitle(parseInt(editingTaskId.replace("t", ""), 10), editValue.trim()))) return;
@@ -125,10 +125,16 @@ function ToDoWidget() {
     const linked = noteTaskLinks.some((l) => l.taskId === taskId && l.noteId === n.id);
     return { id: n.id, text: n.title, linked, toggle: () => void (linked ? unlinkNote : linkNote)(n.id, taskId, "todo") };
   };
+  const titleClick = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(titleClick.current), []);
+  /** Not at once: it may be the first click of a double click, for which Windows gives half a second. The tags of the notes do not wait. */
   const handleTaskClick = (taskId: string, by: HTMLElement) => {
-    const linked = linkedNotes(taskId);
-    if (linked.length === 1) openNotesWithHighlight(linked[0].id);
-    else if (linked.length > 1) setList({ taskId, all: true, by });
+    clearTimeout(titleClick.current);
+    titleClick.current = setTimeout(() => {
+      const linked = linkedNotes(taskId);
+      if (linked.length === 1) openNotesWithHighlight(linked[0].id);
+      else if (linked.length > 1) setList({ taskId, all: true, by });
+    }, 500);
   };
 
   // A task opened from a note: whatever hides it gives way, and it stands out for a moment.
@@ -269,9 +275,9 @@ function ToDoWidget() {
           {isEditing ? (
             <input type="text" value={editValue} onChange={(e) => setEditValue(e.target.value)} onBlur={handleEditBlur} onKeyDown={handleEditKeyDown} autoFocus className={`${FIELD} block !w-[calc(100%-104px)] !h-[26px] !px-1.5 -ml-[7px] -my-[3px]`} placeholder="Edit task" />
           ) : (
-            <p className={`task-title text-[13px] leading-5 break-words cursor-pointer ${isCompleted ? "text-white/60 line-through" : "text-white/90"}`}
+            <p className={`task-title text-[13px] leading-5 break-words ${linked.length > 0 ? "cursor-pointer" : ""} ${isCompleted ? "text-white/60 line-through" : "text-white/90"}`}
               onClick={(e) => handleTaskClick(task.id, e.currentTarget)} onDoubleClick={() => handleDoubleClick(task.id, task.text)}
-              title="Click for linked notes • Double-click to edit">
+              title={linked.length > 0 ? "Click for linked notes • Double-click to edit" : "Double-click to edit"}>
               {task.text}
             </p>
           )}

@@ -1,10 +1,11 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../store/useAppStore";
 import ToDoWidget from "./ToDoWidget";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never; // not in jsdom
 
 let host: HTMLDivElement;
 let root: Root;
@@ -191,5 +192,36 @@ describe("Edit Task", () => {
     type(title(), "New name");
     await act(async () => button("Save").click());
     expect(edited).toEqual([[1, "New name", ["Work"], undefined, "2020-01-05", undefined]]);
+  });
+});
+
+describe("the name of a task", () => {
+  const name = () => q(".task-title");
+  const opened: string[] = [];
+  const note = (id: string) => ({ id, title: id, text: "" });
+  beforeEach(() => {
+    vi.useFakeTimers();
+    opened.length = 0;
+    act(() => useAppStore.setState({ notes: [note("n1"), note("n2")], noteTaskLinks: [{ noteId: "n1", taskId: "t1" }], openNotesWithHighlight: (id: string) => { opened.push(id); } } as never));
+  });
+  afterEach(() => { vi.useRealTimers(); act(() => useAppStore.setState({ notes: [], noteTaskLinks: [] })); });
+  const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+  it("a click opens its one note, a double click only changes the name", () => {
+    act(() => name().click());
+    wait(1000);
+    expect(opened).toEqual(["n1"]);
+    act(() => name().click());
+    wait(400); // a slow double click
+    act(() => { name().click(); name().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
+    expect(q<HTMLInputElement>("[placeholder='Edit task']").value).toBe("Old task");
+    wait(1000);
+    expect(opened).toEqual(["n1"]);
+  });
+
+  it("promises notes only where there are some", () => {
+    expect([name().title, name().classList.contains("cursor-pointer")]).toEqual(["Click for linked notes • Double-click to edit", true]);
+    act(() => useAppStore.setState({ noteTaskLinks: [] }));
+    expect([name().title, name().classList.contains("cursor-pointer")]).toEqual(["Double-click to edit", false]);
   });
 });
