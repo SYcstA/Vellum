@@ -796,7 +796,7 @@ export async function logAction(
   }
 }
 
-/** What a backup holds of each table: its name, columns and order. */
+/** What a backup holds of each table: its name, columns and order. Also the order of an import: a row comes after what it points at. */
 const DUMP: Record<keyof BackupTables, [table: string, columns: string, order: string]> = {
   categories: ["Categories", "ID, Name", "ID"],
   tasks: ["Tasks", "ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position, Repeat, Repeat_From, Reminded_Date", "ID"],
@@ -825,21 +825,13 @@ export async function dumpTables(): Promise<BackupTables> {
 export async function replaceAllTables(b: BackupTables): Promise<void> {
   await allOrNothing([
     ...EMPTY_ALL,
-    ...b.categories.map((c): Statement => ["INSERT INTO Categories (ID, Name) VALUES (?1, ?2)", [c.ID, c.Name]]),
-    // By ID, so a task exists before the one that follows it points at it.
-    ...[...b.tasks].sort((x, y) => x.ID - y.ID).map((t): Statement => [
-      "INSERT INTO Tasks (ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position, Repeat, Repeat_From, Reminded_Date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-      [t.ID, t.Category_ID, t.Title, t.Deadline_Date, t.Completion_Date, t.Reminder_Date, t.Status, t.Position, t.Repeat, t.Repeat_From, t.Reminded_Date],
-    ]),
-    ...b.taskTags.map((r): Statement => ["INSERT INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ?2)", [r.Task_ID, r.Tag_ID]]),
-    ...b.notes.map((n): Statement => [
-      "INSERT INTO Notes (ID, Title, Content, Position, Archived) VALUES (?1, ?2, ?3, ?4, ?5)",
-      [n.ID, n.Title, n.Content, n.Position, n.Archived],
-    ]),
-    ...b.noteTaskTags.map((r): Statement => ["INSERT INTO Note_Task_Tags (Note_ID, Task_ID) VALUES (?1, ?2)", [r.Note_ID, r.Task_ID]]),
-    ...b.logs.map((l): Statement => [
-      "INSERT INTO Logs (Timestamp, Action_Type, Detail, Entity_Type, Entity_ID) VALUES (?1, ?2, ?3, ?4, ?5)",
-      [l.Timestamp, l.Action_Type, l.Detail, l.Entity_Type, l.Entity_ID],
-    ]),
+    ...(Object.keys(DUMP) as (keyof BackupTables)[]).flatMap((key) => {
+      const [table, list] = DUMP[key];
+      const columns = list.split(", ");
+      const sql = `INSERT INTO ${table} (${list}) VALUES (${columns.map((_, i) => `?${i + 1}`).join(", ")})`;
+      const rows = b[key] as Row[];
+      // By ID, so a task exists before the one that follows it points at it.
+      return (key === "tasks" ? [...rows].sort((x, y) => Number(x.ID) - Number(y.ID)) : rows).map((row): Statement => [sql, columns.map((c) => row[c])]);
+    }),
   ]);
 }

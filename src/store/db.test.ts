@@ -213,3 +213,45 @@ it("a note linked to a tag stays linked to every task with that tag, also where 
   await db.linkNoteToTag(noteId, "PKL");
   expect(all("SELECT Task_ID FROM Note_Task_Tags ORDER BY Task_ID")).toEqual([{ Task_ID: 1 }, { Task_ID: 2 }]);
 });
+
+describe("a backup holds every column of every table", () => {
+  const TABLES = { categories: "Categories", tasks: "Tasks", taskTags: "Task_Tags", notes: "Notes", noteTaskTags: "Note_Task_Tags", logs: "Logs" };
+  /** Columns that do not take just any value. The rest, also a new one, gets 1 or "x". */
+  const VALUES: Record<string, string | number> = {
+    Status: "completed", Repeat: "weekly", Deadline_Date: "2026-12-21", Completion_Date: "2026-12-22", Reminder_Date: "2026-12-20", Reminded_Date: "2026-12-19", "Tasks.ID": 2, Task_ID: 2,
+  };
+  /** Not in a backup: nothing points at a line of the log. */
+  const LEFT_OUT = ["Logs.ID"];
+  const columns = (table: string) => all(`PRAGMA table_info(${table})`).filter((c) => !LEFT_OUT.includes(`${table}.${c.name}`));
+  const stored = () => Object.values(TABLES).map((table) => all(`SELECT ${columns(table).map((c) => c.name).join(", ")} FROM ${table}`));
+  beforeEach(async () => {
+    await db.initSchema();
+    exec("INSERT INTO Categories VALUES (1, 'x'); INSERT INTO Tasks (ID, Category_ID, Title) VALUES (1, 1, 'Before')");
+    for (const table of Object.values(TABLES).slice(1)) {
+      const cells = columns(table).map((c) => [c.name, VALUES[`${table}.${c.name}`] ?? VALUES[c.name] ?? (c.type === "INTEGER" ? 1 : "x")]);
+      exec(`INSERT INTO ${table} (${cells.map(([name]) => name).join(", ")}) VALUES (${cells.map(([, v]) => (typeof v === "string" ? `'${v}'` : v)).join(", ")})`);
+    }
+  });
+
+  it("knows every table", () => {
+    expect(all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite%'").map((t) => t.name).sort()).toEqual(Object.values(TABLES).sort());
+  });
+
+  it("and an import puts all of them back", async () => {
+    const { serializeBackup, parseBackup } = await import("./backup");
+    const before = stored();
+    expect(before.flatMap((rows) => Object.values(rows[rows.length - 1]))).not.toContain(null);
+    await db.replaceAllTables(parseBackup(serializeBackup(await db.dumpTables())));
+    expect(stored()).toEqual(before);
+  });
+
+  it("and a file with something else in one of them is refused", async () => {
+    const { serializeBackup, parseBackup } = await import("./backup");
+    const text = serializeBackup(await db.dumpTables());
+    for (const [key, table] of Object.entries(TABLES)) for (const { name } of columns(table)) {
+      const file = JSON.parse(text);
+      file[key][0][name] = {};
+      expect(() => parseBackup(JSON.stringify(file)), `${table}.${name}`).toThrow(new RegExp(`${key}.*${name}`));
+    }
+  });
+});
