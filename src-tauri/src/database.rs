@@ -135,6 +135,24 @@ async fn replace_file(dir: &Path, name: &str, day: &str) -> Result<String, Strin
     .map_err(|e| e.to_string())?
 }
 
+/// At the start: if Vellum ended between the last two renames above, the damaged file is put aside
+/// already and the whole copy still has its other name. SQLite would make an empty database then.
+pub fn finish_swap(dir: &Path, name: &str) {
+    let (old, new) = (format!("{name}.db"), format!("{name}-new.db"));
+    if dir.join(&old).exists() || !dir.join(&new).exists() {
+        return;
+    }
+    let aside = format!("{name}-damaged-");
+    let was_cut_off = std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().starts_with(&aside))
+    });
+    if was_cut_off {
+        let _ = std::fs::rename(dir.join(new), dir.join(old));
+    }
+}
+
 /// SQLite lets go of its files a moment after the pool is closed, and takes its -wal and -shm away then.
 fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
     let helper = from.extension().is_some_and(|e| e != "db");
@@ -346,6 +364,31 @@ mod tests {
             assert!(old.starts_with(b"no database"));
             assert!(!files(&dir).iter().any(|n| n.contains("damaged")));
             in_use.close().await;
+        });
+    }
+
+    #[test]
+    fn a_swap_that_was_cut_off_before_its_last_step_is_finished_at_the_next_start() {
+        tauri::async_runtime::block_on(async {
+            let dir = TempDir::new("cut-off");
+            let write = |name: &str, text: &str| std::fs::write(dir.0.join(name), text).unwrap();
+            // Not one of these is a swap that was cut off.
+            write("productivity-new.db", "copy");
+            finish_swap(&dir.0, "productivity");
+            assert_eq!(files(&dir), ["productivity-new.db"]);
+            write("productivity-damaged-2027-01-02.db", "junk");
+            write("productivity.db", "data");
+            finish_swap(&dir.0, "productivity");
+            let read = |name: &str| std::fs::read_to_string(dir.0.join(name)).unwrap();
+            assert_eq!(read("productivity.db"), "data");
+            // This one is.
+            std::fs::remove_file(dir.0.join("productivity.db")).unwrap();
+            finish_swap(&dir.0, "productivity");
+            assert_eq!(
+                files(&dir),
+                ["productivity-damaged-2027-01-02.db", "productivity.db"]
+            );
+            assert_eq!(read("productivity.db"), "copy");
         });
     }
 

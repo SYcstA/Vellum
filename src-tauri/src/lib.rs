@@ -114,6 +114,10 @@ pub fn run() {
                 .build(),
         )
         .setup(move |app| {
+            if let Ok(dir) = app.path().app_config_dir() {
+                database::finish_swap(&dir, "productivity");
+                database::finish_swap(&dir, "productivity-dev");
+            }
             // Not created by the config, because only a builder takes a window.open handler.
             let config = app.config().app.windows[0].clone();
             let handle = app.handle().clone();
