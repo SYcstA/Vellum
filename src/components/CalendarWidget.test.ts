@@ -55,3 +55,11 @@ it("the card follows what happens to the tasks while it is open", async () => {
   act(() => useAppStore.setState({ tasks: [task({ deadlineDate: "2026-12-18", completed: true, completionDate: "2026-12-15" })] }));
   expect(card()!.textContent).not.toContain("Water the plants");
 });
+
+it("the card names its day and the day a late task was due, as every window does", async () => {
+  act(() => useAppStore.setState({ tasks: [task({ deadlineDate: "2026-12-11", completed: true, completionDate: "2026-12-15" })] }));
+  await click(day(15));
+  expect(card()!.querySelector("span[title]")?.textContent).toBe("Today");
+  expect(card()!.querySelector("span[title]")?.getAttribute("title")).toBe("Tue 15 Dec 2026");
+  expect(card()!.textContent).toContain("Water the plants · due Fri 11 Dec");
+});

@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import { useAppStore } from "../store/useAppStore";
-import { useLocalToday } from "../utils/date";
+import { dayName, fullDay, useLocalToday } from "../utils/date";
 import { lateCompletionDates, lateItemLabel, taskTiming } from "../utils/taskTiming";
 import { ChevronLeft, ChevronRight, Check, X, Clock, type LucideIcon } from "lucide-react";
 import { useSheet } from "./Overlay";
@@ -102,7 +102,7 @@ function CalendarWidget() {
   const done = tasks.filter((t) => t.completionDate === shown);
   const completions = done.filter((t) => taskTiming(t, today) !== "done-late").map((t) => t.text);
   // A late task also tells when it should have been finished.
-  const lates = done.filter((t) => taskTiming(t, today) === "done-late").map((t) => lateItemLabel(t.text, t.deadlineDate!));
+  const lates = done.filter((t) => taskTiming(t, today) === "done-late").map((t) => lateItemLabel(t.text, dayName(t.deadlineDate!, today)));
   const deadlines = tasks.filter((t) => t.deadlineDate === shown && !t.completed).map((t) => t.text);
 
   const handleDateClick = (day: number) => {
@@ -191,10 +191,10 @@ function CalendarWidget() {
 
         {/* What happened on the chosen day. */}
         {shown && (
-          <div ref={popupRef} role="dialog" aria-label={shown} style={{ ...sheet, boxShadow: "none" }}
+          <div ref={popupRef} role="dialog" aria-label={fullDay(shown)} style={{ ...sheet, boxShadow: "none" }}
             className="glass-noise relative min-h-0 mx-2 mt-1.5 rounded-xl p-3 pr-2 flex flex-col break-words">
             <div className="shrink-0 flex items-center justify-between mb-1">
-              <span className="text-[13px] font-semibold tabular-nums text-white/90">{shown}</span>
+              <span title={fullDay(shown)} className="text-[13px] font-semibold tabular-nums text-white/90">{dayName(shown, today)}</span>
               <IconButton icon={X} name="Close" small onClick={() => setShown("")} />
             </div>
             <div className="min-h-0 overflow-y-auto space-y-2.5">

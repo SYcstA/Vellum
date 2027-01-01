@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { useLocalToday } from "../utils/date";
+import { dayName, fullDay, useLocalToday } from "../utils/date";
 import { createPortal } from "react-dom";
 import { usePlacedPopup } from "../utils/popup";
 import { POPUP, useSheet } from "./Overlay";
@@ -65,14 +65,11 @@ function DatePicker({ value, onChange, placeholder = "Deadline", label = placeho
 
   usePlacedPopup(open, btnRef, panelRef, { minWidth: 220 }, [month, year, value]);
 
-  const displayValue = value
-    ? `${value.slice(8, 10)} ${MONTHS[parseInt(value.slice(5, 7), 10) - 1].slice(0, 3)} ${value.slice(0, 4)}`
-    : placeholder;
-
   // Year range centered on the viewed year so any year stays reachable.
   const yearOptions = Array.from({ length: 21 }, (_, i) => year - 10 + i);
 
   const todayStr = useLocalToday();
+  const displayValue = value ? dayName(value, todayStr) : placeholder;
   const cells: React.ReactNode[] = [];
   for (let i = 0; i < firstDay; i++) cells.push(<div key={`e-${i}`} />);
   for (let d = 1; d <= daysInMonth; d++) {
@@ -91,6 +88,7 @@ function DatePicker({ value, onChange, placeholder = "Deadline", label = placeho
   return (
     <div className="relative" ref={popupRef}>
       <button ref={btnRef} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={value || label !== placeholder ? `${label}: ${displayValue}` : undefined}
+        title={value ? fullDay(value) : undefined}
         className={`w-full h-8 flex items-center gap-1.5 px-2.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-left text-[13px] whitespace-nowrap transition-colors cursor-pointer ${RING} ${value ? "text-white/90" : "text-white/60"}`}
       >
         <CalendarDays size={13} strokeWidth={1.75} className="shrink-0" />
