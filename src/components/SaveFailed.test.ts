@@ -13,6 +13,7 @@ import ToDoWidget from "./ToDoWidget";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }); // not in jsdom
+Element.prototype.scrollIntoView ??= () => {}; // nor this
 let host: HTMLDivElement;
 let root: Root;
 const s = () => useAppStore.getState();
