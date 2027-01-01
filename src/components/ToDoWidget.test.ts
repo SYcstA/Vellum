@@ -429,4 +429,15 @@ describe("Delete task", () => {
     remove("b", 2);
     expect(ids()).toEqual(["b", "c", "done"]);
   });
+
+  it("Enter held down on Delete does not finish the next task, on whose checkbox the keyboard lands", () => {
+    const toggleTask = vi.fn();
+    act(() => useAppStore.setState({ toggleTask } as never));
+    remove("a");
+    const enter = (repeat: boolean) => act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, repeat })); });
+    enter(true); enter(true);
+    expect([on(), toggleTask.mock.calls.length]).toEqual(["b", 0]);
+    enter(false);
+    expect(toggleTask).toHaveBeenCalledTimes(1);
+  });
 });

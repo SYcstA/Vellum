@@ -285,7 +285,7 @@ function ToDoWidget() {
           </span>
         )}
         <span className={`relative flex mt-0.5 ${drag?.handleProps ? "[&>.check-box::after]:!left-0" : ""}`}>
-          <Box checked={isCompleted} onChange={() => handleToggle(task.id, isCompleted)} onKeyDown={(e) => { if (e.key === "Enter") handleToggle(task.id, isCompleted); }}
+          <Box checked={isCompleted} onChange={() => handleToggle(task.id, isCompleted)} onKeyDown={(e) => { if (e.key === "Enter" && !e.repeat) handleToggle(task.id, isCompleted); }}
             aria-label={task.text} title={isCompleted ? "Reopen task" : "Mark as completed"} />
         </span>
         <div className="flex-1 min-w-0">
