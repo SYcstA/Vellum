@@ -354,3 +354,34 @@ describe("Completed", () => {
     expect(rows()).toEqual([]);
   });
 });
+
+describe("days", () => {
+  const at = (id: string, deadlineDate?: string, more = {}) => ({ ...task(id), id, deadlineDate, ...more });
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 17, 12) });
+    act(() => root.render(null));
+    act(() => useAppStore.setState({ loaded: true, tasks: [] }));
+    act(() => root.render(createElement(ToDoWidget)));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("says how near a deadline is, and the whole date in the tooltip", () => {
+    act(() => useAppStore.setState({ tasks: [at("a", "2026-12-16"), at("b", "2026-12-17"), at("c", "2026-12-22"), at("d", "2027-01-02")] }));
+    const tags = ["a", "b", "c", "d"].map((id) => { const e = q(`[data-task=${id}] [title*=" 202"]`); return [e.textContent, e.title]; });
+    expect(tags).toEqual([
+      ["Yesterday · overdue", "Deadline: Wed 16 Dec 2026"],
+      ["Today", "Deadline: Thu 17 Dec 2026"],
+      ["Tue 22 Dec", "Deadline: Tue 22 Dec 2026"],
+      ["Sat 2 Jan 2027", "Deadline: Sat 2 Jan 2027"],
+    ]);
+  });
+
+  it("names the day a task was finished, and the chosen day, in the same way", () => {
+    act(() => useAppStore.setState({ tasks: [at("a", "2026-12-14", { completed: true, completionDate: "2026-12-15" })], activeDateFilter: "2026-12-15" }));
+    const e = q("[data-task=a] [title^='Completed late']");
+    expect([e.textContent!.trim(), e.title]).toEqual(["Tue 15 Dec · late", "Completed late, Tue 15 Dec 2026"]);
+    expect(host.textContent).toContain("Showing tasks for Tue 15 Dec 2026");
+    act(() => useAppStore.setState({ tasks: [] }));
+    expect(host.textContent).toContain("No tasks for Tue 15 Dec 2026.");
+  });
+});

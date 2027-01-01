@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useAppStore } from "../store/useAppStore";
-import { localDateStr, useLocalToday } from "../utils/date";
+import { dayName, fullDay, localDateStr, useLocalToday } from "../utils/date";
 import { REPEAT_KINDS, repeatKind, repeatLabel, type RepeatKind } from "../utils/repeat";
 import { repeatOnSave } from "../utils/repeatForm";
 import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat, Archive } from "lucide-react";
@@ -298,12 +298,12 @@ function ToDoWidget() {
               <span key={tag} className={`${TAG} min-w-0 max-w-full ${isCompleted ? HINT : "text-indigo-300 bg-indigo-500/15"}`}><span className="truncate">{tag}</span></span>
             ))}
             {task.deadlineDate && (
-              <span className={`${TAG} ${isOverdue ? "text-red-300 bg-red-500/15 in-data-[theme=light]:bg-red-500/10" : timing === "due-today" ? "warn bg-amber-500/15" : HINT}`} title={isOverdue ? "Overdue" : "Deadline"}>
-                {task.deadlineDate}{isOverdue ? " · overdue" : ""}
+              <span className={`${TAG} ${isOverdue ? "text-red-300 bg-red-500/15 in-data-[theme=light]:bg-red-500/10" : timing === "due-today" ? "warn bg-amber-500/15" : HINT}`} title={`Deadline: ${fullDay(task.deadlineDate)}`}>
+                {dayName(task.deadlineDate, todayStr)}{isOverdue ? " · overdue" : ""}
               </span>
             )}
             {!isCompleted && task.repeat && <span className={`${TAG} ${HINT}`}><Repeat size={10} strokeWidth={2} /> {repeatLabel(task.repeat)}</span>}
-            {task.completionDate && <span className={`${TAG} ${completedLate ? "warn bg-amber-500/15" : "text-emerald-300 bg-emerald-500/15"}`} title={completedLate ? "Completed late" : "Completed on time"}><Check size={11} strokeWidth={2.5} /> {task.completionDate}{completedLate ? " · late" : ""}</span>}
+            {task.completionDate && <span className={`${TAG} ${completedLate ? "warn bg-amber-500/15" : "text-emerald-300 bg-emerald-500/15"}`} title={`Completed ${completedLate ? "late" : "on time"}, ${fullDay(task.completionDate)}`}><Check size={11} strokeWidth={2.5} /> {dayName(task.completionDate, todayStr)}{completedLate ? " · late" : ""}</span>}
             {linked.length > 0 && <Linked items={linked} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, task.id, "todo")} onMore={(by) => setList(list ? null : { taskId: task.id, all: true, by })} className="grow basis-40" />}
           </div>
         </div>
@@ -342,14 +342,14 @@ function ToDoWidget() {
             <input type="text" value={taskSearch} onChange={(e) => setTaskSearch(e.target.value)} placeholder="Search tasks…" className={INPUT} />
             {activeDateFilter && (
               <div className="flex items-center gap-2 text-[11px] font-medium tabular-nums text-indigo-300 bg-indigo-400/15 rounded-lg pl-2.5 pr-1 py-0.5">
-                <span className="flex-1 truncate">Showing tasks for {activeDateFilter}</span>
+                <span className="flex-1 truncate">Showing tasks for {fullDay(activeDateFilter)}</span>
                 <IconButton icon={X} name="Clear date filter" small tone="text-indigo-300" onClick={() => setActiveDateFilter("")} />
               </div>
             )}
           </div>
           <div ref={listRef} className={`flex-1 ${showAddForm ? "min-h-32" : "min-h-0"} overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pt-1.5 pb-4`}>
             {filteredPending.length === 0 && filteredCompleted.length === 0 ? (
-              loaded && <p className={`${EMPTY} pl-3 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks tagged "${activeCategoryFilter}".` : "No tasks yet. Click '+ New' to add one!"}</p>
+              loaded && <p className={`${EMPTY} pl-3 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${fullDay(activeDateFilter)}.` : activeCategoryFilter ? `No tasks tagged "${activeCategoryFilter}".` : "No tasks yet. Click '+ New' to add one!"}</p>
             ) : (
               <>
                 {/* Pending: drag-reorder when no filter active; otherwise static. */}
