@@ -85,3 +85,16 @@ it("Focus counts today's sessions without the log being read", async () => {
   expect(host.textContent).toContain("Today: 2 sessions, 1h 15m");
   expect(s().logs).toEqual([]);
 });
+
+it("names the days as every other window does, with the full date as a tooltip", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T10:00:00") });
+  useAppStore.setState({
+    refreshLogs: async () => {},
+    logs: ["2026-12-24", "2026-12-23", "2026-12-15", "2025-12-15"].map((day, i) => ({ id: 9 - i, actionType: "TASK_EDITED", detail: "x", timestamp: `${day} 09:00:00` })),
+  });
+  await show(LogWidget);
+  const days = [...host.querySelectorAll("h3")];
+  expect(days.map((h) => h.textContent)).toEqual(["Today", "Yesterday", "Tue 15 Dec", "Mon 15 Dec 2025"]);
+  expect(days[0].title).toBe("Thu 24 Dec 2026");
+  vi.useRealTimers();
+});

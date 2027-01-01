@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
+import { dayName, fullDay, useLocalToday } from "../utils/date";
 import { EMPTY, IconButton, QUIET, RING, SMALL, Tabs } from "./ui";
 import WidgetFrame, { isFloating } from "./WidgetFrame";
 
@@ -23,6 +24,7 @@ function LogWidget() {
   const logs = useAppStore((s) => s.logs);
   const older = useAppStore((s) => s.olderLogs);
   const loaded = useAppStore((s) => s.loaded);
+  const today = useLocalToday();
   const toggleLog = useAppStore((s) => s.toggleLog);
   const refreshLogs = useAppStore((s) => s.refreshLogs);
 
@@ -59,7 +61,7 @@ function LogWidget() {
           {logs.length === 0 && read !== "no" && <p className={EMPTY}>{read === "yes" ? "No activity yet." : "The log could not be read."}</p>}
           {days.map(({ day, entries, key }) => (
             <section key={key}>
-              <h3 className="text-[11px] font-medium tabular-nums text-white/60">{day}</h3>
+              <h3 title={fullDay(day)} className="text-[11px] font-medium tabular-nums text-white/60">{dayName(day, today)}</h3>
               <ul>
                 {entries.map((entry) => {
                   // Detail is "·"-separated: first segment = summary (Simple), the rest
