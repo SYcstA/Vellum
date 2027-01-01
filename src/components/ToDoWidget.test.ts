@@ -31,11 +31,11 @@ afterEach(() => {
 });
 
 it("closes a dialog about a task whose ID went to another one", () => {
-  click("Delete task");
-  expect(document.body.textContent).toContain('delete: "Old task"');
+  click("Edit task details");
+  expect(q<HTMLInputElement>("[role=dialog] input").value).toBe("Old task");
   act(() => useAppStore.setState((s) => ({ tasks: [task("Imported task")], dataEpoch: s.dataEpoch + 1 })));
   expect(document.body.textContent).toContain("Imported task");
-  expect(document.body.textContent).not.toContain("Old task");
+  expect(q("[role=dialog]")).toBeNull();
 });
 
 it("finishes a task with the mouse and with Enter", () => {
@@ -402,5 +402,31 @@ describe("days", () => {
     expect(useAppStore.getState().tasks).toBe(tasks);
     click("Sort by deadline");
     expect(rows()).toEqual(tasks.map((t) => t.id));
+  });
+});
+
+describe("Delete task", () => {
+  const ids = () => useAppStore.getState().tasks.map((t) => t.id);
+  const at = (id: string, more = {}) => ({ ...task(id), id, ...more });
+  const remove = (id: string, detail = 0) => act(() => { q(`[aria-label="Delete ${id}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); });
+  const on = () => document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent;
+  beforeEach(() => act(() => useAppStore.setState({
+    tasks: [at("a"), at("b"), at("c"), at("done", { completed: true })],
+    deleteTaskById: async (id: string) => { useAppStore.setState((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })); },
+  } as never)));
+
+  it("asks nothing, and the keyboard goes on to the next task", () => {
+    remove("b");
+    expect([q("[role=dialog]"), ids(), on()]).toEqual([null, ["a", "c", "done"], "c"]);
+    remove("c"); // the last one: back to the one before it
+    expect([ids(), on()]).toEqual([["a", "done"], "a"]);
+    remove("a");
+    expect([ids(), on()]).toEqual([["done"], "New"]);
+  });
+
+  it("the second click of a double click leaves the task alone that has moved up", () => {
+    remove("a", 1);
+    remove("b", 2);
+    expect(ids()).toEqual(["b", "c", "done"]);
   });
 });

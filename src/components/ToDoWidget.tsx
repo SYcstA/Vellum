@@ -6,7 +6,6 @@ import { repeatOnSave } from "../utils/repeatForm";
 import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat, Archive, CalendarArrowDown } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
-import ConfirmModal from "./ConfirmModal";
 import CategoryCombobox from "./CategoryCombobox";
 import DatePicker from "./DatePicker";
 import ArchiveDialog from "./ArchiveDialog";
@@ -58,7 +57,6 @@ function ToDoWidget() {
   const [completedExpanded, setCompletedExpanded] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState<{ taskId: string; taskTitle: string } | null>(null);
   const [focusOn, setFocusOn] = useState<FocusTask | null>(null);
   /** The open list of notes, `all` those linked to the task or the ones to choose from, and what opened it. */
   const [list, setList] = useState<{ taskId: string; all: boolean; by: HTMLElement } | null>(null);
@@ -188,6 +186,16 @@ function ToDoWidget() {
     </Select>
   );
 
+  /** At once: Undo brings it back. The keyboard goes on to the next row. */
+  const remove = (e: React.MouseEvent, taskId: string) => {
+    // The second click of a double click would hit the task that moved up.
+    if (e.detail > 1) return;
+    const rows = [...listRef.current!.querySelectorAll<HTMLElement>("[data-task]")];
+    const at = rows.findIndex((r) => r.dataset.task === taskId);
+    ((rows[at + 1] ?? rows[at - 1])?.querySelector("input") ?? newButton.current)?.focus();
+    void deleteTaskById(taskId);
+  };
+
   /* Full edit handlers */
   const openFullEdit = (task: typeof tasks[0]) => {
     setFullEditTask({ taskId: task.id, title: task.text, category: task.tags.join(", "), deadline: task.deadlineDate || "" });
@@ -286,7 +294,7 @@ function ToDoWidget() {
             {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={() => { const it = { id: task.id, title: task.text }; if (!startFromTask(it)) setFocusOn(it); }} />}
             <IconButton icon={FileText} name={`Link notes to ${task.text}`} title="Link notes" small data-add aria-expanded={list?.taskId === task.id && !list.all} onClick={(e) => setList(list?.taskId === task.id && !list.all ? null : { taskId: task.id, all: false, by: e.currentTarget })} />
             <IconButton icon={Pencil} name={`Edit ${task.text}`} title="Edit task details" small size={13} onClick={() => openFullEdit(task)} />
-            <IconButton icon={X} name={`Delete ${task.text}`} title="Delete task" small tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ taskId: task.id, taskTitle: task.text })} />
+            <IconButton icon={X} name={`Delete ${task.text}`} title="Delete task" small tone="text-white/60 hover:text-red-400" onClick={(e) => remove(e, task.id)} />
           </div>
           {isEditing ? (
             <input type="text" value={editValue} onChange={(e) => setEditValue(e.target.value)} onBlur={handleEditBlur} onKeyDown={handleEditKeyDown} autoFocus className={`${FIELD} block !w-[calc(100%-104px)] !h-[26px] !px-1.5 -ml-[7px] -my-[3px]`} placeholder="Edit task" />
@@ -422,8 +430,6 @@ function ToDoWidget() {
             </div>
         </Dialog>
       )}
-
-      <ConfirmModal open={confirmDelete !== null} title="Delete Task" message={`Are you sure you want to delete: "${confirmDelete?.taskTitle}"?`} onConfirm={async () => { if (confirmDelete) { await deleteTaskById(confirmDelete.taskId); setConfirmDelete(null); }}} onCancel={() => setConfirmDelete(null)} />
 
       <ArchiveDialog />
 
