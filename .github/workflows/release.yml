@@ -20,6 +20,13 @@ jobs:
           node-version: 22
           cache: npm
 
+      # Before anything slow: a forgotten number would end up in the installer.
+      - name: The tag and the three version numbers agree
+        run: node scripts/check-version.mjs $env:TAG
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: swatinem/rust-cache@v2
@@ -30,6 +37,11 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+      # Without the custom-protocol feature the tests take the app from devUrl, so dist/ is not needed.
+      - name: Rust tests
+        run: cargo test
+        working-directory: src-tauri
 
       # Optional code signing. Runs only when both repo secrets exist; without
       # them the build stays unsigned exactly as before.
