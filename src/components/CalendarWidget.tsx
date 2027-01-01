@@ -1,8 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import { useAppStore } from "../store/useAppStore";
-import { fetchTaskTitlesByDate } from "../store/db";
 import { useLocalToday } from "../utils/date";
-import { lateCompletionDates } from "../utils/taskTiming";
+import { lateCompletionDates, lateItemLabel, taskTiming } from "../utils/taskTiming";
 import { ChevronLeft, ChevronRight, Check, X, Clock, type LucideIcon } from "lucide-react";
 import { useSheet } from "./Overlay";
 import { IconButton, RING, Select } from "./ui";
@@ -44,12 +43,8 @@ function CalendarWidget() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
-  const [popup, setPopup] = useState<{
-    date: string;
-    completions: string[];
-    lates: string[];
-    deadlines: string[];
-  } | null>(null);
+  /** The day whose card is open, else "". Its lists come from the tasks as they are now. */
+  const [shown, setShown] = useState("");
   const popupRef = useRef<HTMLDivElement>(null);
   const weeksRef = useRef<HTMLDivElement>(null);
 
@@ -58,20 +53,20 @@ function CalendarWidget() {
       const target = e.target as Element;
       // Pressing another day replaces the card. Closing it first would move that day away under the pointer.
       if (!popupRef.current?.contains(target) && !(weeksRef.current?.contains(target) && target.closest("button"))) {
-        setPopup(null);
+        setShown("");
       }
     };
-    if (popup) {
+    if (shown) {
       document.addEventListener("mousedown", handler);
       return () => document.removeEventListener("mousedown", handler);
     }
-  }, [popup]);
+  }, [shown]);
 
   // Where the weeks do not all fit above the card, the chosen one is the last to be seen.
   useLayoutEffect(() => {
     const weeks = weeksRef.current, chosen = weeks?.querySelector<HTMLElement>("[aria-pressed='true']");
-    if (popup && weeks && chosen) weeks.scrollTop = chosen.offsetTop + chosen.offsetHeight - weeks.clientHeight;
-  }, [popup]);
+    if (shown && weeks && chosen) weeks.scrollTop = chosen.offsetTop + chosen.offsetHeight - weeks.clientHeight;
+  }, [shown]);
 
   const firstDay = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -104,15 +99,18 @@ function CalendarWidget() {
     return { completionDates: completion, lateDates: lateCompletionDates(tasks, today), overdueDates: overdue, deadlineDates: deadline };
   }, [tasks, today]);
 
-  const handleDateClick = async (day: number) => {
+  const done = tasks.filter((t) => t.completionDate === shown);
+  const completions = done.filter((t) => taskTiming(t, today) !== "done-late").map((t) => t.text);
+  // A late task also tells when it should have been finished.
+  const lates = done.filter((t) => taskTiming(t, today) === "done-late").map((t) => lateItemLabel(t.text, t.deadlineDate!));
+  const deadlines = tasks.filter((t) => t.deadlineDate === shown && !t.completed).map((t) => t.text);
+
+  const handleDateClick = (day: number) => {
     const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     // Drive the To-Do widget to focus this date (opens it + clears category filter),
     // and show the in-calendar preview popup.
     setActiveDateFilter(dateStr);
-    const completions = await fetchTaskTitlesByDate(dateStr, "completion");
-    const lates = await fetchTaskTitlesByDate(dateStr, "late");
-    const deadlines = await fetchTaskTitlesByDate(dateStr, "deadline");
-    setPopup({ date: dateStr, completions, lates, deadlines });
+    setShown(dateStr);
   };
 
   const cells: React.ReactNode[] = [];
@@ -136,7 +134,7 @@ function CalendarWidget() {
       <button
         key={day}
         // Not the second press of a double click: the card has moved the weeks by then.
-        onClick={(e) => { if (e.detail < 2) void handleDateClick(day); }}
+        onClick={(e) => { if (e.detail < 2) handleDateClick(day); }}
         aria-label={[`${day} ${MONTHS[month]} ${year}`, ...marks].join(", ")}
         aria-pressed={isSelected}
         aria-current={isToday ? "date" : undefined}
@@ -187,25 +185,25 @@ function CalendarWidget() {
           </div>
           <div className="flex-1 min-h-0">
             <div ref={weeksRef} style={{ "--weeks": Math.ceil(cells.length / 7) } as React.CSSProperties}
-              className={`relative h-full grid grid-cols-7 auto-rows-fr gap-0.5 ${popup ? "calendar-weeks" : ""}`}>{cells}</div>
+              className={`relative h-full grid grid-cols-7 auto-rows-fr gap-0.5 ${shown ? "calendar-weeks" : ""}`}>{cells}</div>
           </div>
         </div>
 
         {/* What happened on the chosen day. */}
-        {popup && (
-          <div ref={popupRef} role="dialog" aria-label={popup.date} style={{ ...sheet, boxShadow: "none" }}
+        {shown && (
+          <div ref={popupRef} role="dialog" aria-label={shown} style={{ ...sheet, boxShadow: "none" }}
             className="glass-noise relative min-h-0 mx-2 mt-1.5 rounded-xl p-3 pr-2 flex flex-col break-words">
             <div className="shrink-0 flex items-center justify-between mb-1">
-              <span className="text-[13px] font-semibold tabular-nums text-white/90">{popup.date}</span>
-              <IconButton icon={X} name="Close" small onClick={() => setPopup(null)} />
+              <span className="text-[13px] font-semibold tabular-nums text-white/90">{shown}</span>
+              <IconButton icon={X} name="Close" small onClick={() => setShown("")} />
             </div>
             <div className="min-h-0 overflow-y-auto space-y-2.5">
-              {popup.completions.length === 0 && popup.lates.length === 0 && popup.deadlines.length === 0 && (
+              {completions.length === 0 && lates.length === 0 && deadlines.length === 0 && (
                 <p className="text-white/60 text-xs">No task activity on this date.</p>
               )}
-              <PopupGroup name="Completed" icon={Check} tone="text-emerald-300" items={popup.completions} />
-              <PopupGroup name="Completed late" icon={Check} tone="warn" items={popup.lates} />
-              <PopupGroup name="Deadlines" icon={Clock} tone="warn" items={popup.deadlines} />
+              <PopupGroup name="Completed" icon={Check} tone="text-emerald-300" items={completions} />
+              <PopupGroup name="Completed late" icon={Check} tone="warn" items={lates} />
+              <PopupGroup name="Deadlines" icon={Clock} tone="warn" items={deadlines} />
             </div>
           </div>
         )}

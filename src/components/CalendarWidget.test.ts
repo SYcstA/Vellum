@@ -1,11 +1,10 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useAppStore } from "../store/useAppStore";
+import { useAppStore, type Task } from "../store/useAppStore";
 import CalendarWidget from "./CalendarWidget";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-vi.mock("../store/db", async (load) => ({ ...(await load<object>()), fetchTaskTitlesByDate: async () => [] }));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -16,6 +15,8 @@ const down = (el: Element) => act(() => { el.dispatchEvent(new MouseEvent("mouse
 const click = (el: Element, detail = 1) => act(async () => { el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); });
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 15, 12));
   useAppStore.setState({ tasks: [], activeDateFilter: "" });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -24,6 +25,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.useRealTimers();
 });
 
 /* The weeks share the height with the card of a day, so they move when it opens or closes. */
@@ -42,4 +44,14 @@ it("a double click chooses the day it began on", async () => {
   await click(day(10));
   await click(day(20), 2);
   expect(chosen()).toBe("10");
+});
+
+const task = (over: Partial<Task>): Task => ({ id: "t1", text: "Water the plants", completed: false, tags: [], ...over }) as Task;
+
+it("the card follows what happens to the tasks while it is open", async () => {
+  act(() => useAppStore.setState({ tasks: [task({ deadlineDate: "2026-12-18" })] }));
+  await click(day(18));
+  expect(card()!.textContent).toContain("Water the plants");
+  act(() => useAppStore.setState({ tasks: [task({ deadlineDate: "2026-12-18", completed: true, completionDate: "2026-12-15" })] }));
+  expect(card()!.textContent).not.toContain("Water the plants");
 });
