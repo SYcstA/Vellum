@@ -550,7 +550,8 @@ export async function linkNoteToTask(
     "INSERT OR IGNORE INTO Note_Task_Tags (Note_ID, Task_ID) VALUES (?1, ?2)",
     [noteId, taskId]
   );
-  await logAction("NOTE_LINKED", `Linked note #${noteId} to task #${taskId}`);
+  await logAction("NOTE_LINKED", d.select<{ Note: string; Task: string }[]>("SELECT Notes.Title AS Note, Tasks.Title AS Task FROM Notes, Tasks WHERE Notes.ID = ?1 AND Tasks.ID = ?2", [noteId, taskId])
+    .then(([row]) => `Linked note: "${row.Note}" to "${row.Task}"`));
 }
 
 /** Unlink a note from a task */
@@ -581,7 +582,8 @@ export async function linkNoteToTag(
     [noteId, tagName]
   );
   if (linkedCount > 0) {
-    await logAction("NOTE_LINKED", `Linked note #${noteId} to tag "${tagName}" (${linkedCount} tasks)`);
+    await logAction("NOTE_LINKED", d.select<{ Title: string }[]>("SELECT Title FROM Notes WHERE ID = ?1", [noteId])
+      .then(([row]) => `Linked note: "${row.Title}" to ${linkedCount} ${linkedCount === 1 ? "task" : "tasks"} with the tag "${tagName}"`));
   }
 }
 
@@ -774,13 +776,14 @@ export const reorderNotesDb = (orderedIds: number[]): Promise<void> => storeOrde
 /** Log an action. Best effort: what it is about is stored already, and must not look as if it failed. */
 export async function logAction(
   actionType: string,
-  detail: string
+  detail: string | Promise<string>
 ): Promise<void> {
   try {
+    const text = await detail;
     const d = await getDb();
     await d.execute(
       "INSERT INTO Logs (Action_Type, Detail) VALUES (?1, ?2)",
-      [actionType, detail]
+      [actionType, text]
     );
   } catch (err) {
     console.error("Writing to the log failed:", err);

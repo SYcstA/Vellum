@@ -402,3 +402,18 @@ it("what was added on the day of a backup stays last after its import, as it doe
   await db.initSchema();
   expect(await order()).toEqual(last);
 });
+
+it("the log names what was linked, and not by numbers that are shown nowhere", async () => {
+  await db.initSchema();
+  await db.createTask("Water the plants", ["Home"]);
+  await db.createTask("Sweep", ["Home"]);
+  const { noteId } = await db.createNote("Trip to the mountains", "");
+  const last = () => all("SELECT Detail FROM Logs ORDER BY ID DESC LIMIT 1")[0].Detail;
+  await db.linkNoteToTask(noteId, 1);
+  expect(last()).toBe('Linked note: "Trip to the mountains" to "Water the plants"');
+  await db.linkNoteToTag(noteId, "Home");
+  expect(last()).toBe('Linked note: "Trip to the mountains" to 1 task with the tag "Home"');
+  await db.unlinkNoteFromTag(noteId, "Home");
+  await db.linkNoteToTag(noteId, "Home");
+  expect(last()).toBe('Linked note: "Trip to the mountains" to 2 tasks with the tag "Home"');
+});
