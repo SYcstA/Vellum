@@ -49,10 +49,12 @@ function NotesWidget() {
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingNoteAction = useAppStore((s) => s.pendingNoteAction);
   const clearNoteAction = useAppStore((s) => s.clearNoteAction);
-  // Resizable list↔editor splitter; width persisted across sessions.
-  const [listWidth, setListWidth] = useState<number>(() => {
+  // Resizable list↔editor splitter; width persisted across sessions. Null until it was dragged:
+  // a bare "140" is what older versions stored by themselves, a chosen width has its "px".
+  const listRef = useRef<HTMLDivElement>(null);
+  const [listWidth, setListWidth] = useState<number | null>(() => {
     const v = localStorage.getItem("vellum_notes_list_width");
-    return v ? parseInt(v, 10) : 140;
+    return v && v !== "140" ? parseInt(v, 10) || null : null;
   });
   const splitDragRef = useRef<{ startX: number; startW: number } | null>(null);
   const [epoch] = useState(() => useAppStore.getState().dataEpoch);
@@ -172,11 +174,11 @@ function NotesWidget() {
     pendingRef.current = { noteId: selectedNote.id, html: value, timer: setTimeout(savePending, 600) };
   }, [selectedNote, saveNoteContent]);
 
-  useEffect(() => { localStorage.setItem("vellum_notes_list_width", String(listWidth)); }, [listWidth]);
+  useEffect(() => { if (listWidth !== null) localStorage.setItem("vellum_notes_list_width", `${listWidth}px`); }, [listWidth]);
 
   const onSplitDown = (e: React.MouseEvent) => {
     e.preventDefault();
-    splitDragRef.current = { startX: e.clientX, startW: listWidth };
+    splitDragRef.current = { startX: e.clientX, startW: listRef.current!.offsetWidth };
     const move = (ev: MouseEvent) => {
       if (!splitDragRef.current) return;
       const dx = ev.clientX - splitDragRef.current.startX;
@@ -338,7 +340,7 @@ function NotesWidget() {
     <>
       <WidgetFrame name="notes" title="Notes" minWidth={380} minHeight={280} fallback={{ x: 900, y: 50, width: 480, height: 400 }}>
           <div className="flex-1 flex overflow-hidden">
-            <div style={{ width: listWidth }} className="@container shrink-0 flex flex-col border-r border-white/8">
+            <div ref={listRef} style={{ width: listWidth ?? "clamp(140px, 25%, 220px)" }} className="@container shrink-0 flex flex-col border-r border-white/8">
               <div className="shrink-0 px-4 @max-[110px]:px-2 pt-3 pb-2 space-y-2">
                 <button onClick={() => setAddingNote(true)} className={`${SOFT} ${SMALL} w-full !px-0 whitespace-nowrap`}>
                   {typed && !addingNote ? "Continue draft" : "+ New Note"}

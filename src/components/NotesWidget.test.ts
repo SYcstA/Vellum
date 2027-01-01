@@ -239,6 +239,34 @@ it("does not draw the list again for a key typed in a note or in the new one", a
   expect([editorOf(), loadDraft()?.content]).toEqual(["Two", "draft"]);
 });
 
+describe("the width of the list", () => {
+  const KEY = "vellum_notes_list_width";
+  const list = () => host.querySelector<HTMLElement>("[class*='@container']")!;
+  const line = () => host.querySelector<HTMLElement>("[title='Drag to resize']")!;
+  const again = async () => { act(() => root.render(null)); await act(async () => root.render(createElement(NotesWidget))); };
+  const mouse = (on: EventTarget, kind: string, clientX: number) => act(() => { on.dispatchEvent(new MouseEvent(kind, { bubbles: true, clientX })); });
+
+  it("is a quarter of the window, 140 to 220 px, and is kept only once it was dragged", async () => {
+    expect([list().style.width, localStorage.getItem(KEY)]).toEqual(["clamp(140px, 25%, 220px)", null]);
+    Object.defineProperty(list(), "offsetWidth", { value: 200 });
+    mouse(line(), "mousedown", 200);
+    mouse(window, "mousemove", 240);
+    mouse(window, "mouseup", 240);
+    expect(list().style.width).toBe("240px");
+    await again();
+    expect(list().style.width).toBe("240px");
+  });
+
+  it("takes the 140 that older versions stored by themselves for none, and any other for dragged", async () => {
+    localStorage.setItem(KEY, "140");
+    await again();
+    expect(list().style.width).toBe("clamp(140px, 25%, 220px)");
+    localStorage.setItem(KEY, "180");
+    await again();
+    expect(list().style.width).toBe("180px");
+  });
+});
+
 describe("the archive", () => {
   beforeEach(() => setNoteArchived.mockClear());
   const setNoteArchived = vi.fn(async (id: string, archived: boolean) => {
