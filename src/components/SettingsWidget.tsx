@@ -3,6 +3,8 @@ import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
+import { create } from "zustand";
+import { shared } from "../store/shared";
 import { invoke } from "@tauri-apps/api/core";
 import { notificationsOff, TURNED_OFF } from "../utils/notify";
 import { sendReminder } from "../utils/reminderToast";
@@ -33,6 +35,10 @@ function Group({ name, aside, children }: { name: string; aside?: ReactNode; chi
     </section>
   );
 }
+
+const PAGES = [["look", "Look"], ["general", "General"], ["reminders", "Reminders"], ["data", "Data"]] as const;
+/** The open page: kept while the app runs, not saved. */
+const usePage = shared("useSettingsPage", () => create(() => ({ page: "look" as (typeof PAGES)[number][0] })));
 
 const NOTE = "text-[11px] leading-snug text-white/60 break-words";
 const ERROR = "text-[11px] leading-snug text-red-300 break-words";
@@ -368,6 +374,7 @@ function SettingsWidget() {
     }
   };
 
+  const page = usePage((s) => s.page);
   // Wallpaper, tidying and see-through widgets belong to the Dashboard.
   const inFloating = displayMode === "floating" || isFloating();
   return (
@@ -375,104 +382,116 @@ function SettingsWidget() {
       <WidgetFrame name="settings" title="Settings" minWidth={280} minHeight={260} fallback={{ x: 50, y: 480, width: 320, height: 300 }}
         // A floating window already has its own Close button.
         headerExtra={!isFloating() && <IconButton icon={X} name="Close" small onClick={toggleSettings} />}>
-          <div className="flex-1 overflow-y-auto pl-4 pr-2 pt-3 pb-4 [scrollbar-gutter:stable] fade-end">
+          <div className="shrink-0 px-4 pt-2.5">
+            <Tabs label="Settings pages" className="max-w-md [&>button]:!px-0.5" value={page} onChange={(page) => usePage.setState({ page })} options={PAGES} />
+          </div>
+          {/* A scroll of its own for every page. */}
+          <div key={page} className="flex-1 overflow-y-auto pl-4 pr-2 pt-3 pb-4 [scrollbar-gutter:stable] fade-end">
             <div className="max-w-md space-y-4">
-              <Group name="Display">
-                <Tabs label="Display" value={displayMode} onChange={setDisplayMode} options={[["dashboard", "Dashboard"], ["floating", "Floating"]]} />
-              </Group>
-              <Group name="Size">
-                <Tabs label="Size" className="[&>button]:!px-0" value={uiSize} onChange={setUiSize} options={SIZES.map((size) => [size, `${size}x`] as const)} />
-                <Switch on={fitToScreen} onChange={setFitToScreen} title="Keep the same share of the screen on another monitor" row>Fit to screen</Switch>
-              </Group>
-              <Group name="Widget Theme">
-                <Tabs label="Widget Theme" className="[&>button]:!px-1" value={widgetThemeColor} onChange={setWidgetThemeColor} options={[["dark", "Glass"], ["light", "Light"], ["pure-black", "Pure Black"]]} />
-                <button onClick={handleTidy} className={`${QUIET} ${SMALL}`}>Tidy up widgets</button>
-              </Group>
-              {!inFloating && (
-                <Group name="Widget Opacity" aside={<span className="text-xs tabular-nums text-white/80">{percent(widgetOpacity)}</span>}>
-                  <Slider min={0.1} max={1} step={0.05} value={widgetOpacity} onChange={(e) => setWidgetOpacity(Number(e.target.value))} className="level block w-full" aria-label="Widget opacity" title="Adjust widget opacity" />
-                  <div className="!mt-0.5 flex justify-between text-[11px] text-white/60"><span>Transparent</span><span>Solid</span></div>
+              {page === "look" && <>
+                <Group name="Display">
+                  <Tabs label="Display" value={displayMode} onChange={setDisplayMode} options={[["dashboard", "Dashboard"], ["floating", "Floating"]]} />
+                  <button onClick={handleTidy} className={`${QUIET} ${SMALL}`}>Tidy up widgets</button>
+                  {/* It opens a window: a pressed button for screen readers, not a setting. */}
+                  <Switch on={isLogOpen} onChange={toggleLog} role={undefined} aria-checked={undefined} aria-pressed={isLogOpen} row>Activity Log</Switch>
                 </Group>
-              )}
-              {!inFloating && (
-                <Group name="Wallpaper" aside={
-                  <>
-                    {wallpaperPath && <button onClick={() => setWallpaperPath(null)} title="Remove custom wallpaper" className={`${PLAIN} ${SMALL} !px-2`}>Reset</button>}
-                    <button onClick={handleBrowseWallpaper} className={`${QUIET} ${SMALL}`}>{wallpaperPath ? "Change Image…" : "Choose Image…"}</button>
-                  </>
-                }>
-                  {wallpaperPath && <p className="text-[11px] text-white/60 truncate" title={wallpaperPath}>{wallpaperPath}</p>}
+                <Group name="Size">
+                  <Tabs label="Size" className="[&>button]:!px-0" value={uiSize} onChange={setUiSize} options={SIZES.map((size) => [size, `${size}x`] as const)} />
+                  <Switch on={fitToScreen} onChange={setFitToScreen} title="Keep the same share of the screen on another monitor" row>Fit to screen</Switch>
                 </Group>
-              )}
-              <Group name="Startup">
-                <Switch on={autoStartEnabled} onChange={handleToggleAutoStart} row>Launch on System Startup</Switch>
-                {autoStartError && <p role="alert" className={ERROR}>{autoStartError}</p>}
-              </Group>
-              <Group name="Focus">
-                <Switch on={askFirst} onChange={setAskFirst} row>Ask before focusing on a task</Switch>
-              </Group>
-              <Group name="Notes">
-                <p className="text-xs text-white/90">When linked tasks are done</p>
-                <Tabs label="When linked tasks are done" value={notesDone} onChange={setNotesDone} options={[["ask", "Ask"], ["archive", "Archive"], ["keep", "Keep"]]} />
-              </Group>
-              <Group name="Shortcuts">
-                <div className="space-y-2.5">
-                  <ShortcutRow label="Ghost Mode" hint="Anywhere · click-through on/off" value={ghostShortcut} defaultValue={DEFAULT_GHOST_SHORTCUT} apply={applyGhost} />
-                  <ShortcutRow label="New note" hint="While Notes is open" value={noteNewKey} defaultValue={DEFAULT_NOTE_NEW_KEY} apply={(acc) => applyNoteKey(acc, noteSearchKey, setNoteNewKey, "Search notes")} />
-                  <ShortcutRow label="Search notes" hint="While Notes is open" value={noteSearchKey} defaultValue={DEFAULT_NOTE_SEARCH_KEY} apply={(acc) => applyNoteKey(acc, noteNewKey, setNoteSearchKey, "New note")} />
-                </div>
-                <p className={NOTE}>Click a key box, then press the new combo. Esc cancels.</p>
-              </Group>
-              <Group name="Deadline Reminder" aside={<TimeSelect24 value={reminderTime} onChange={setReminderTime} />}>
-                <Switch on={remindersEnabled} onChange={handleToggleReminders} row>Daily summary</Switch>
-                {remindersEnabled && (
-                  <>
-                    <div className="flex items-center justify-between gap-2 text-xs text-white/90">
-                      Also include tasks due within
-                      <div className="shrink-0 flex items-center gap-1.5">
-                        <TimePartInput value={String(reminderLeadDays).padStart(2, "0")} max={30} label="Days ahead" onCommit={(v) => setReminderLeadDays(Number(v))} />
-                        days
-                      </div>
-                    </div>
-                    <p className={NOTE}>Last summary: {lastSent ?? "none yet"}</p>
-                    {lastCheck && <p className={NOTE}>Last check: {lastCheck}</p>}
-                  </>
+                <Group name="Widget Theme">
+                  <Tabs label="Widget Theme" className="[&>button]:!px-1" value={widgetThemeColor} onChange={setWidgetThemeColor} options={[["dark", "Glass"], ["light", "Light"], ["pure-black", "Pure Black"]]} />
+                </Group>
+                {!inFloating && (
+                  <Group name="Widget Opacity" aside={<span className="text-xs tabular-nums text-white/80">{percent(widgetOpacity)}</span>}>
+                    <Slider min={0.1} max={1} step={0.05} value={widgetOpacity} onChange={(e) => setWidgetOpacity(Number(e.target.value))} className="level block w-full" aria-label="Widget opacity" title="Adjust widget opacity" />
+                    <div className="!mt-0.5 flex justify-between text-[11px] text-white/60"><span>Transparent</span><span>Solid</span></div>
+                  </Group>
                 )}
-                {/* Also for tasks with a "Remind on" day, which come without the summary. */}
-                <Switch on={reminderWhenClosed} onChange={handleToggleWhenClosed} row>Also remind when Vellum is closed</Switch>
-                <Switch on={reminderSoundInDnd} onChange={setReminderSoundInDnd} row>Play sound in Do Not Disturb</Switch>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-white/90">See and hear a reminder</span>
-                  <button onClick={handleTestNotification} className={`${QUIET} ${SMALL}`}>Send test</button>
-                </div>
-                {reminderInfo && <p role="status" className="text-[11px] leading-snug text-white/90">{reminderInfo}</p>}
-                <p className={NOTE}>
-                  Time is 24-hour: hour on the left, minute on the right. One toast a day for tasks due or past due. Tasks with a "Remind on" day come at this time too, also without the summary. {reminderWhenClosed ? "A Windows scheduled task wakes Vellum in the background at that time, even after Quit." : "Works while Vellum is running (the tray counts)."}
-                </p>
-                {reminderError && <p role="alert" className={ERROR}>{reminderError}</p>}
-              </Group>
-              <Group name="Backup" aside={([["Export…", handleExport], ["Import…", handlePickImport]] as const).map(([label, fn]) => (
-                <button key={label} onClick={fn} disabled={backupBusy} className={`${QUIET} ${SMALL}`}>{label}</button>
-              ))}>
-                {backupMsg && <p role={backupMsg.ok ? "status" : "alert"} className={`${backupMsg.ok ? NOTE : ERROR} !break-all`}>{backupMsg.text}</p>}
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`${NOTE} tabular-nums`}>Last automatic copy: {lastCopy ?? "none yet"}</span>
-                  <button onClick={() => showBackups().catch((err) => setBackupMsg({ ok: false, text: `The folder could not be opened: ${String(err)}` }))} className={`${QUIET} ${SMALL}`}>Open folder</button>
-                </div>
-                {copyFailed !== undefined && <Message wrong action={["Try again", () => void dailyCopy().catch(() => {})]}>{`Today's copy could not be saved: ${copyFailed}`}</Message>}
-                <p className={NOTE}>Vellum saves a copy of all data once a day and keeps the last 7.</p>
-              </Group>
-              {/* It opens a window: a pressed button for screen readers, not a setting. */}
-              <Switch on={isLogOpen} onChange={toggleLog} role={undefined} aria-checked={undefined} aria-pressed={isLogOpen} row className="!text-[13px] font-semibold">Activity Log</Switch>
-              <Group name="Danger Zone">
-                <button onClick={() => setResetAsk("first")} className={`${SOFT_DANGER} ${SMALL} !bg-red-500/15 hover:!bg-red-500/25`}><Trash2 size={13} strokeWidth={1.75} />Factory Reset — Delete All Data</button>
-                {resetError && <p role="alert" className={ERROR}>{resetError}</p>}
-              </Group>
-              <Group name={`Vellum ${version}`} aside={<button onClick={handleCheckUpdate} disabled={!version || update === "checking"} className={`${QUIET} ${SMALL}`}>Check for updates</button>}>
-                {update !== "not asked" && update !== "checking" && <div ref={answer}>{update === "failed" ? <Message wrong>Could not check for updates. Try again later.</Message>
-                  : update.newer ? <Message action={["Open download page", () => { openUrl(RELEASE_PAGE).catch((err) => console.error("openUrl failed:", err)); }]}>{`Version ${update.newer} is available.`}</Message>
-                  : <Message>You have the latest version.</Message>}</div>}
-              </Group>
+                {!inFloating && (
+                  <Group name="Wallpaper" aside={
+                    <>
+                      {wallpaperPath && <button onClick={() => setWallpaperPath(null)} title="Remove custom wallpaper" className={`${PLAIN} ${SMALL} !px-2`}>Reset</button>}
+                      <button onClick={handleBrowseWallpaper} className={`${QUIET} ${SMALL}`}>{wallpaperPath ? "Change Image…" : "Choose Image…"}</button>
+                    </>
+                  }>
+                    {wallpaperPath && <p className="text-[11px] text-white/60 truncate" title={wallpaperPath}>{wallpaperPath}</p>}
+                  </Group>
+                )}
+              </>}
+              {page === "general" && <>
+                <Group name="Startup">
+                  <Switch on={autoStartEnabled} onChange={handleToggleAutoStart} row>Launch on System Startup</Switch>
+                  {autoStartError && <p role="alert" className={ERROR}>{autoStartError}</p>}
+                </Group>
+                <Group name="Focus">
+                  <Switch on={askFirst} onChange={setAskFirst} row>Ask before focusing on a task</Switch>
+                </Group>
+                <Group name="Notes">
+                  <p className="text-xs text-white/90">When linked tasks are done</p>
+                  <Tabs label="When linked tasks are done" value={notesDone} onChange={setNotesDone} options={[["ask", "Ask"], ["archive", "Archive"], ["keep", "Keep"]]} />
+                </Group>
+                <Group name="Shortcuts">
+                  <div className="space-y-2.5">
+                    <ShortcutRow label="Ghost Mode" hint="Anywhere · click-through on/off" value={ghostShortcut} defaultValue={DEFAULT_GHOST_SHORTCUT} apply={applyGhost} />
+                    <ShortcutRow label="New note" hint="While Notes is open" value={noteNewKey} defaultValue={DEFAULT_NOTE_NEW_KEY} apply={(acc) => applyNoteKey(acc, noteSearchKey, setNoteNewKey, "Search notes")} />
+                    <ShortcutRow label="Search notes" hint="While Notes is open" value={noteSearchKey} defaultValue={DEFAULT_NOTE_SEARCH_KEY} apply={(acc) => applyNoteKey(acc, noteNewKey, setNoteSearchKey, "New note")} />
+                  </div>
+                  <p className={NOTE}>Click a key box, then press the new combo. Esc cancels.</p>
+                </Group>
+                <Group name={`Vellum ${version}`} aside={<button onClick={handleCheckUpdate} disabled={!version || update === "checking"} className={`${QUIET} ${SMALL}`}>Check for updates</button>}>
+                  {update !== "not asked" && update !== "checking" && <div ref={answer}>{update === "failed" ? <Message wrong>Could not check for updates. Try again later.</Message>
+                    : update.newer ? <Message action={["Open download page", () => { openUrl(RELEASE_PAGE).catch((err) => console.error("openUrl failed:", err)); }]}>{`Version ${update.newer} is available.`}</Message>
+                    : <Message>You have the latest version.</Message>}</div>}
+                </Group>
+              </>}
+              {page === "reminders" && <>
+                <Group name="Deadline Reminder" aside={<TimeSelect24 value={reminderTime} onChange={setReminderTime} />}>
+                  <Switch on={remindersEnabled} onChange={handleToggleReminders} row>Daily summary</Switch>
+                  {remindersEnabled && (
+                    <>
+                      <div className="flex items-center justify-between gap-2 text-xs text-white/90">
+                        Also include tasks due within
+                        <div className="shrink-0 flex items-center gap-1.5">
+                          <TimePartInput value={String(reminderLeadDays).padStart(2, "0")} max={30} label="Days ahead" onCommit={(v) => setReminderLeadDays(Number(v))} />
+                          days
+                        </div>
+                      </div>
+                      <p className={NOTE}>Last summary: {lastSent ?? "none yet"}</p>
+                      {lastCheck && <p className={NOTE}>Last check: {lastCheck}</p>}
+                    </>
+                  )}
+                  {/* Also for tasks with a "Remind on" day, which come without the summary. */}
+                  <Switch on={reminderWhenClosed} onChange={handleToggleWhenClosed} row>Also remind when Vellum is closed</Switch>
+                  <Switch on={reminderSoundInDnd} onChange={setReminderSoundInDnd} row>Play sound in Do Not Disturb</Switch>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-white/90">See and hear a reminder</span>
+                    <button onClick={handleTestNotification} className={`${QUIET} ${SMALL}`}>Send test</button>
+                  </div>
+                  {reminderInfo && <p role="status" className="text-[11px] leading-snug text-white/90">{reminderInfo}</p>}
+                  <p className={NOTE}>
+                    Time is 24-hour: hour on the left, minute on the right. One toast a day for tasks due or past due. Tasks with a "Remind on" day come at this time too, also without the summary. {reminderWhenClosed ? "A Windows scheduled task wakes Vellum in the background at that time, even after Quit." : "Works while Vellum is running (the tray counts)."}
+                  </p>
+                  {reminderError && <p role="alert" className={ERROR}>{reminderError}</p>}
+                </Group>
+              </>}
+              {page === "data" && <>
+                <Group name="Backup" aside={([["Export…", handleExport], ["Import…", handlePickImport]] as const).map(([label, fn]) => (
+                  <button key={label} onClick={fn} disabled={backupBusy} className={`${QUIET} ${SMALL}`}>{label}</button>
+                ))}>
+                  {backupMsg && <p role={backupMsg.ok ? "status" : "alert"} className={`${backupMsg.ok ? NOTE : ERROR} !break-all`}>{backupMsg.text}</p>}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`${NOTE} tabular-nums`}>Last automatic copy: {lastCopy ?? "none yet"}</span>
+                    <button onClick={() => showBackups().catch((err) => setBackupMsg({ ok: false, text: `The folder could not be opened: ${String(err)}` }))} className={`${QUIET} ${SMALL}`}>Open folder</button>
+                  </div>
+                  {copyFailed !== undefined && <Message wrong action={["Try again", () => void dailyCopy().catch(() => {})]}>{`Today's copy could not be saved: ${copyFailed}`}</Message>}
+                  <p className={NOTE}>Vellum saves a copy of all data once a day and keeps the last 7.</p>
+                </Group>
+                <Group name="Danger Zone">
+                  <button onClick={() => setResetAsk("first")} className={`${SOFT_DANGER} ${SMALL} !bg-red-500/15 hover:!bg-red-500/25`}><Trash2 size={13} strokeWidth={1.75} />Factory Reset — Delete All Data</button>
+                  {resetError && <p role="alert" className={ERROR}>{resetError}</p>}
+                </Group>
+              </>}
             </div>
           </div>
       </WidgetFrame>

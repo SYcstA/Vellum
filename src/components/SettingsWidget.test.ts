@@ -37,6 +37,38 @@ vi.mock("@tauri-apps/api/path", () => ({ appDataDir: async () => "app", join: as
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const press = (name: string) => act(async () => { [...document.querySelectorAll("button")].find((b) => b.textContent!.includes(name))!.click(); });
+/** Settings has pages: this one first. */
+const openPage = (name: string) => act(async () => { [...document.querySelectorAll<HTMLButtonElement>("[aria-label='Settings pages'] button")].find((b) => b.textContent === name)!.click(); });
+
+it("has its settings on four pages, and keeps the open one while the app runs", async () => {
+  useAppStore.setState({ displayMode: "dashboard" });
+  let host = document.body.appendChild(document.createElement("div"));
+  let root = createRoot(host);
+  await act(async () => root.render(createElement(SettingsWidget)));
+  const pages = () => [...host.querySelectorAll("[aria-label='Settings pages'] button")].map((b) => [b.textContent, b.getAttribute("aria-pressed")]);
+  const shows = async (name: string) => {
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>("[aria-label='Settings pages'] button")].find((b) => b.textContent === name)!.click());
+    return [...host.querySelectorAll("h3")].map((h) => h.textContent);
+  };
+  expect(pages()).toEqual([["Look", "true"], ["General", "false"], ["Reminders", "false"], ["Data", "false"]]);
+  expect(await shows("Look")).toEqual(["Display", "Size", "Widget Theme", "Widget Opacity", "Wallpaper"]);
+  // Tidying up and the Log are about the windows on the screen.
+  const display = host.querySelector("section")!;
+  expect(display.textContent).toContain("Tidy up widgets");
+  expect(display.textContent).toContain("Activity Log");
+  expect(await shows("General")).toEqual(["Startup", "Focus", "Notes", "Shortcuts", "Vellum 0.5.3"]);
+  expect(await shows("Reminders")).toEqual(["Deadline Reminder"]);
+  expect(await shows("Data")).toEqual(["Backup", "Danger Zone"]);
+  act(() => root.unmount());
+  host.remove();
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  await act(async () => root.render(createElement(SettingsWidget)));
+  expect(pages().filter(([, on]) => on === "true")).toEqual([["Data", "true"]]);
+  await shows("Look");
+  act(() => root.unmount());
+  host.remove();
+});
 
 it("says that a failed import has changed nothing", async () => {
   io.pickBackup.mockResolvedValue({ path: "", backup: { tasks: [], notes: [], categories: [], logs: [], exportedAt: "2026-12-26" } });
@@ -44,6 +76,7 @@ it("says that a failed import has changed nothing", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   await act(async () => root.render(createElement(SettingsWidget)));
+  await openPage("Data");
   await press("Import…");
   await press("Replace data");
   expect(host.querySelector("[role=alert]")!.textContent).toBe("Import failed, nothing was changed: disk full");
@@ -57,6 +90,7 @@ it("replaces the data only after Replace data, not when the file is picked or th
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   await act(async () => root.render(createElement(SettingsWidget)));
+  await openPage("Data");
   await press("Import…");
   expect(document.querySelector("[role=dialog]")).not.toBeNull();
   expect(io.importBackup).not.toHaveBeenCalled();
@@ -75,6 +109,7 @@ it("says what to do when the export fails, and keeps the cause", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   await act(async () => root.render(createElement(SettingsWidget)));
+  await openPage("Data");
   await press("Export…");
   expect(host.querySelector("[role=alert]")!.textContent).toBe("Could not export. Choose another folder and try again. (Access is denied. (os error 5))");
   act(() => root.unmount());
@@ -85,6 +120,7 @@ it("says what happens to a note when its linked tasks are done", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   await act(async () => root.render(createElement(SettingsWidget)));
+  await openPage("General");
   const choices = [...(host.querySelector("[aria-label='When linked tasks are done']")?.querySelectorAll("button") ?? [])];
   expect(choices.map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["Ask", "true"], ["Archive", "false"], ["Keep", "false"]]);
   await act(async () => choices[1].click());
@@ -98,6 +134,7 @@ it("the reminder time can be set without the daily summary: tasks with a day of 
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   await act(async () => root.render(createElement(SettingsWidget)));
+  await openPage("Reminders");
   expect(host.querySelector<HTMLInputElement>("[aria-label=Hour]")!.disabled).toBe(false);
   expect(host.textContent).toContain('Tasks with a "Remind on" day come at this time too, also without the summary.');
   // So do these, with the summary off.
@@ -116,6 +153,7 @@ it("says that Launch on System Startup could not be switched, until it can", asy
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   await act(async () => root.render(createElement(SettingsWidget)));
+  await openPage("General");
   const state = () => [[...host.querySelectorAll("[role=switch]")].find((b) => b.textContent === "Launch on System Startup")!.getAttribute("aria-checked"), host.querySelector("[role=alert]")?.textContent];
   autostart.refused = true;
   await press("Launch on System Startup");
@@ -137,6 +175,7 @@ it("Factory Reset also deletes the images chosen for albums", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   await act(async () => root.render(createElement(SettingsWidget)));
+  await openPage("Data");
   await press("Factory Reset");
   expect(calls).not.toContain("forget_music");
   await press("Delete Everything");
@@ -151,6 +190,7 @@ describe("copies", () => {
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
     await act(async () => root.render(createElement(SettingsWidget)));
+    await openPage("Data");
   };
   afterEach(() => { act(() => root.unmount()); host.remove(); });
 
@@ -196,6 +236,7 @@ describe("updates", () => {
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
     await act(async () => root.render(createElement(SettingsWidget)));
+    await openPage("General");
   });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const latest = (tag_name: string) => fetched.mockResolvedValue({ ok: true, json: async () => ({ tag_name }) });
@@ -249,6 +290,7 @@ describe("notifications that Windows does not show", () => {
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
     await act(async () => root.render(createElement(SettingsWidget)));
+    await openPage("Reminders");
   };
   beforeEach(() => { blocked.on = true; sent.mockClear(); });
   afterEach(() => { blocked.on = false; act(() => root.unmount()); host.remove(); });
@@ -281,6 +323,7 @@ describe("notifications that Windows does not show", () => {
   it("a daily copy that failed can be tried again", async () => {
     blocked.on = false;
     await open({ copyFailed: "disk full" });
+    await openPage("Data");
     expect(alert()).toBe("Today's copy could not be saved: disk full");
     await press("Try again");
     expect(io.dailyCopy).toHaveBeenCalledTimes(1);
