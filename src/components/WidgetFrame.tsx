@@ -1,4 +1,4 @@
-import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Rnd } from "react-rnd";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Pin, X } from "lucide-react";
@@ -73,6 +73,29 @@ function whatWent(name: SavesIn, deleted: { tag?: string }[] = []): string {
   return parts && `${parts[0].toUpperCase()}${parts.slice(1)} deleted`;
 }
 
+/** "Note deleted" with Undo. Its time stands still while the line has the keyboard or the pointer. */
+function UndoLine({ where, onUndo, children }: { where: SavesIn; onUndo: () => void; children: string }) {
+  const rows = useAppStore((s) => s.deleted[where]);
+  const holdUndo = useAppStore((s) => s.holdUndo);
+  const [keyboard, setKeyboard] = useState(false);
+  const [pointer, setPointer] = useState(false);
+  const held = keyboard || pointer;
+  // Again when more is deleted meanwhile, which starts the time anew.
+  useEffect(() => {
+    if (!held) return;
+    holdUndo(where, true);
+    return () => holdUndo(where, false);
+  }, [held, rows]);
+  return (
+    <div onFocus={() => setKeyboard(true)} onBlur={() => setKeyboard(false)} onMouseEnter={() => setPointer(true)} onMouseLeave={() => setPointer(false)} className="shrink-0">
+      <Message action={["Undo", onUndo]} className="px-4 border-b border-white/8">{children}</Message>
+    </div>
+  );
+}
+
+/** Where Ctrl+Z has a meaning of its own. */
+const TEXT = "input:not([type=checkbox], [type=range]), textarea, select, [contenteditable=true], .tox";
+
 function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeight, fallback, headerExtra, style, children }: Props) {
   const stored = useAppStore((s) => zoomedPlaces(s, "dashboard")?.[place] ?? s.widgetPositions[place]);
   const setWidgetPos = useAppStore((s) => s.setWidgetPosition);
@@ -87,6 +110,22 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
   const deleted = useAppStore((s) => (name === "todo" || name === "notes" ? whatWent(name, s.deleted[name]) : ""));
   const copyFailed = useAppStore((s) => name === "todo" && s.copyFailed !== undefined);
   const undoDelete = useAppStore((s) => s.undoDelete);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const undo = async () => {
+    const id = useAppStore.getState().deleted[name as SavesIn]?.slice(-1)[0]?.id;
+    await undoDelete(name as SavesIn);
+    // The button is gone; the keyboard goes on in the row that came back.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const row = surfaceRef.current?.querySelector(`[data-task="${id}"], [data-note="${id}"]`);
+    (row?.querySelector<HTMLElement>("[role=button], input, button") ?? surfaceRef.current?.querySelector<HTMLElement>(".drag-header"))?.focus();
+  };
+  const undoByKeyboard = (e: KeyboardEvent) => {
+    if (!deleted || !e.ctrlKey || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z" || e.defaultPrevented) return;
+    // Not from a dialog of this widget, which hangs outside it.
+    if (!e.currentTarget.contains(e.target as Node) || (e.target as Element).closest(TEXT)) return;
+    e.preventDefault();
+    void undo();
+  };
   const failed = useAppStore((s) => s.loadFailed && !s.loaded) && WITH_DATA.includes(name);
   const listOpen = useSoundStore((s) => bar && s.listOpen);
   const listUp = useSoundStore((s) => s.listUp);
@@ -112,7 +151,7 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
   };
 
   const surface = (
-    <div data-widget={name} className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col"
+    <div ref={surfaceRef} data-widget={name} onKeyDown={undoByKeyboard} className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col"
       style={floating ? { ...pillStyle(theme), ...style, width: "100vw", height: "100vh" } : { ...glassStyle(theme, opacity), ...style }}>
       {!bar && <div {...(floating ? { onMouseDown: dragWindow } : { tabIndex: 0, role: "group", "aria-label": `${title}: arrows move, Shift and arrows resize`, onKeyDown: byKeyboard })}
         className={`drag-header ${RING} focus-visible:ring-inset rounded-t-2xl shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-white/8 select-none cursor-move`}>
@@ -124,9 +163,7 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
       </div>}
       {saveFailed && <Message wrong className="px-4 border-b border-white/8">{saveFailed}</Message>}
       {copyFailed && <Message wrong action={["Try again", () => void dailyCopy().catch(() => {})]} className="px-4 border-b border-white/8">Today's backup copy could not be saved.</Message>}
-      {deleted && <Message action={["Undo", () => void undoDelete(name as SavesIn)]} className="px-4 border-b border-white/8">
-        {deleted}
-      </Message>}
+      {deleted && <UndoLine where={name as SavesIn} onUndo={() => void undo()}>{deleted}</UndoLine>}
       {failed ? <DataFailed /> : typeof children === "function" ? children(floating ? listUp : box.up) : children}
     </div>
   );
