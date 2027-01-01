@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
-import { dayName, fullDay, useLocalToday } from "../utils/date";
+import { addDays, dayName, fullDay, useLocalToday } from "../utils/date";
 import { createPortal, flushSync } from "react-dom";
 import { stepDay, usePlacedPopup } from "../utils/popup";
 import { POPUP, useSheet } from "./Overlay";
@@ -166,9 +166,12 @@ function DatePicker({ value, onChange, placeholder = "Deadline", label = placeho
             ))}
           </div>
           <div className="grid grid-cols-7 gap-0.5">{cells}</div>
-          {value && (
-            <button onClick={() => pick("")} className={`${PLAIN} ${SMALL} w-full mt-1`}>Clear</button>
-          )}
+          <div className="flex gap-1 mt-1">
+            {[["Today", todayStr], ["Tomorrow", addDays(todayStr, 1)]].map(([word, day]) => (
+              <button key={word} onClick={() => pick(day)} disabled={blocked(day)} className={`${PLAIN} ${SMALL} grow`}>{word}</button>
+            ))}
+            {value && <button onClick={() => pick("")} className={`${PLAIN} ${SMALL} grow`}>Clear</button>}
+          </div>
         </div>,
         document.body
       )}

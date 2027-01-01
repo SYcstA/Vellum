@@ -119,3 +119,24 @@ it("a chosen day gives the keyboard back to the field", () => {
   expect(picked).toHaveBeenCalledWith("2026-12-15");
   expect(focused()).toBe(field());
 });
+
+const under = (text: string) => [...panel()!.querySelectorAll("button")].find((b) => b.textContent === text)!;
+
+it("Today and Tomorrow are one press under the days", () => {
+  show("2027-03-04");
+  open();
+  act(() => under("Today").click());
+  expect(picked).toHaveBeenLastCalledWith("2026-12-15");
+  expect(focused()).toBe(field());
+  open();
+  act(() => under("Tomorrow").click());
+  expect(picked).toHaveBeenLastCalledWith("2026-12-16");
+  expect(panel()).toBeNull();
+});
+
+it("a day that has passed for this field is not offered by its word", () => {
+  show("", "2026-12-16");
+  open();
+  expect(under("Today").disabled).toBe(true);
+  expect(under("Tomorrow").disabled).toBe(false);
+});

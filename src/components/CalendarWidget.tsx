@@ -5,7 +5,7 @@ import { dayName, fullDay, useLocalToday } from "../utils/date";
 import { lateCompletionDates, lateItemLabel, taskTiming } from "../utils/taskTiming";
 import { ChevronLeft, ChevronRight, Check, X, Clock, type LucideIcon } from "lucide-react";
 import { useSheet } from "./Overlay";
-import { IconButton, RING, Select } from "./ui";
+import { IconButton, QUIET, RING, Select, SMALL } from "./ui";
 import WidgetFrame from "./WidgetFrame";
 
 const MONTHS = [
@@ -25,12 +25,24 @@ const Done = ({ late }: { late?: boolean }) => (
 const DUE = "w-1.5 h-1.5 rounded-full bg-current text-amber-300";
 const OVERDUE = "w-1.5 h-1.5 rounded-[1px] rotate-45 bg-current text-red-400 in-data-[theme=light]:text-red-700";
 
-function PopupGroup({ name, icon: Icon, tone, items }: { name: string; icon: LucideIcon; tone: string; items: string[] }) {
+type Row = { id: string; text: string };
+
+function PopupGroup({ name, icon: Icon, tone, items }: { name: string; icon: LucideIcon; tone: string; items: Row[] }) {
+  const openTask = useAppStore((s) => s.openTask);
   if (items.length === 0) return null;
   return (
     <div>
       <h3 className={`flex items-center gap-1.5 text-[11px] font-medium ${tone}`}><Icon size={12} strokeWidth={2.5} /> {name}</h3>
-      <ul className="mt-0.5 pl-[18px] text-xs text-white/80">{items.map((t, i) => <li key={i}>{t}</li>)}</ul>
+      <ul className="mt-0.5 text-xs text-white/80">
+        {items.map((t) => (
+          <li key={t.id}>
+            <button data-row onClick={(e) => openTask(t.id, e.detail === 0)} title="Open in To-Do"
+              className={`w-full min-h-6 py-0.5 pl-[18px] pr-1 rounded-md text-left break-words hover:bg-white/10 transition-colors cursor-pointer ${RING} focus-visible:ring-inset`}>
+              {t.text}
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -101,10 +113,10 @@ function CalendarWidget() {
   }, [tasks, today]);
 
   const done = tasks.filter((t) => t.completionDate === shown);
-  const completions = done.filter((t) => taskTiming(t, today) !== "done-late").map((t) => t.text);
+  const completions = done.filter((t) => taskTiming(t, today) !== "done-late");
   // A late task also tells when it should have been finished.
-  const lates = done.filter((t) => taskTiming(t, today) === "done-late").map((t) => lateItemLabel(t.text, dayName(t.deadlineDate!, today)));
-  const deadlines = tasks.filter((t) => t.deadlineDate === shown && !t.completed).map((t) => t.text);
+  const lates = done.filter((t) => taskTiming(t, today) === "done-late").map((t) => ({ id: t.id, text: lateItemLabel(t.text, dayName(t.deadlineDate!, today)) }));
+  const deadlines = tasks.filter((t) => t.deadlineDate === shown && !t.completed);
 
   /** Back to the day, as its month may have been left. */
   const closeCard = () => {
@@ -126,7 +138,7 @@ function CalendarWidget() {
     setActiveDateFilter(dateStr);
     flushSync(() => setShown(dateStr));
     // The card comes after all the days, so the keyboard is taken to it.
-    if (byKeyboard) popupRef.current?.querySelector<HTMLElement>("button")?.focus();
+    if (byKeyboard) (popupRef.current?.querySelector<HTMLElement>("[data-row]") ?? popupRef.current?.querySelector("button"))?.focus();
   };
 
   const cells: React.ReactNode[] = [];
@@ -173,6 +185,16 @@ function CalendarWidget() {
     );
   }
 
+  const viewingToday = today.startsWith(`${year}-${String(month + 1).padStart(2, "0")}-`);
+  const showToday = () => {
+    flushSync(() => {
+      setYear(Number(today.slice(0, 4)));
+      setMonth(Number(today.slice(5, 7)) - 1);
+    });
+    // The button is gone, so the keyboard goes on from today.
+    weeksRef.current?.querySelector<HTMLElement>(`[data-day='${today}']`)?.focus();
+  };
+
   // Centered on the viewed year so any year stays reachable via the dropdown.
   const yearOptions = Array.from({ length: 21 }, (_, i) => year - 10 + i);
 
@@ -189,6 +211,7 @@ function CalendarWidget() {
             <Select look="bare" value={year} onChange={(e) => setYear(Number(e.target.value))} title="Jump to year" aria-label="Year" className="!text-[13px] tabular-nums">
               {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
             </Select>
+            {!viewingToday && <button onClick={showToday} className={`${QUIET} ${SMALL} !px-1.5`}>Today</button>}
           </div>
           <IconButton icon={ChevronRight} name="Next month" onClick={nextMonth} />
         </div>

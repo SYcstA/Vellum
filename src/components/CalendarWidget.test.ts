@@ -93,3 +93,28 @@ it("a day opened by keyboard moves into its card", async () => {
   await click(day(10), 0);
   expect(card()!.contains(document.activeElement)).toBe(true);
 });
+
+const button = (text: string) => [...host.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === text);
+const header = () => host.querySelector<HTMLSelectElement>("[aria-label='Month']")!.value;
+
+it("offers Today only while another month is open, and goes back to it", async () => {
+  expect(button("Today")).toBeUndefined();
+  await click(host.querySelector("[aria-label='Next month']")!);
+  expect(header()).toBe("0");
+  await click(button("Today")!);
+  expect(header()).toBe("11");
+  expect(button("Today")).toBeUndefined();
+  expect(document.activeElement).toBe(day(15));
+});
+
+it("a task in the card opens in To-Do", async () => {
+  const openTask = vi.fn();
+  act(() => useAppStore.setState({ tasks: [task({ deadlineDate: "2026-12-18" })], openTask }));
+  await click(day(18), 0);
+  const row = button("Water the plants")!;
+  expect(document.activeElement).toBe(row);
+  await click(row);
+  expect(openTask).toHaveBeenLastCalledWith("t1", false);
+  await click(row, 0);
+  expect(openTask).toHaveBeenLastCalledWith("t1", true);
+});
