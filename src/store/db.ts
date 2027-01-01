@@ -6,7 +6,6 @@ import { dbUrl } from "./dbName";
 import { fromMain } from "./shared";
 import { LAST_SUMMARY } from "../utils/reminders";
 import { nextDue, shiftReminder } from "../utils/repeat";
-import { lateItemLabel } from "../utils/taskTiming";
 
 /** PRAGMA user_version of the file. Goes up only with a change that an older Vellum would misread: it refuses a higher
  *  one. Not with a column that may stay empty, which going back to an older version leaves alone. */
@@ -274,34 +273,6 @@ export async function fetchNoteTaskLinks(): Promise<
   }));
 }
 
-/**
- * Fetch tasks that have a date match (for calendar popover).
- * "completion" = finished on time (or no deadline); "late" = finished after
- * the deadline, so the two never list the same task.
- */
-export async function fetchTaskTitlesByDate(
-  date: string,
-  type: "completion" | "late" | "deadline"
-): Promise<string[]> {
-  const d = await getDb();
-  const column = type === "deadline" ? "Deadline_Date" : "Completion_Date";
-  // A completed task's deadline is resolved: it shows under "Completed" only,
-  // matching the calendar dots (a done task never also counts as a deadline).
-  const extra =
-    type === "deadline"
-      ? "AND Status <> 'completed'"
-      : type === "late"
-      ? "AND Deadline_Date IS NOT NULL AND Completion_Date > Deadline_Date"
-      : "AND (Deadline_Date IS NULL OR Completion_Date <= Deadline_Date)";
-  const rows = await d.select<{ Title: string; Deadline_Date: string | null }[]>(
-    `SELECT Title, Deadline_Date FROM Tasks WHERE ${column} = ?1 ${extra}`,
-    [date]
-  );
-  // A late task also tells when it should have been finished.
-  return rows.map((r) => (type === "late" && r.Deadline_Date ? lateItemLabel(r.Title, r.Deadline_Date) : r.Title));
-}
-
-/** Get all unique category names (tags) */
 export async function fetchAllTags(): Promise<string[]> {
   const d = await getDb();
   const rows = await d.select<{ Name: string }[]>(

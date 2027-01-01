@@ -166,8 +166,8 @@ describe("Vellum's own stores in a widget window", () => {
 
     child.chime.playChime("focus-done", "bell");
     expect(played).toHaveLength(1);
-    await child.db.fetchTaskTitlesByDate("2026-12-01", "deadline");
-    await main.db.fetchTaskTitlesByDate("2026-12-01", "deadline");
+    await child.db.fetchAllTags();
+    await main.db.fetchAllTags();
     expect(load).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
   });

@@ -116,6 +116,16 @@ it("says what to do when the export fails, and keeps the cause", async () => {
   host.remove();
 });
 
+it("offers a second folder for the daily copy under Backup", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(SettingsWidget)));
+  await openPage("Data");
+  expect([...host.querySelectorAll("button")].map((b) => b.textContent)).toContain("Choose folder…");
+  act(() => root.unmount());
+  host.remove();
+});
+
 it("says what happens to a note when its linked tasks are done", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);

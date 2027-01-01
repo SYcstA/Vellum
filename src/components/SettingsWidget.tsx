@@ -20,6 +20,7 @@ import { tidyFloating } from "../utils/floatWindows";
 import { tidyDashboard } from "../utils/widgets";
 import { newerVersion, RELEASE_PAGE } from "../utils/update";
 import { SIZES } from "../utils/zoom";
+import SecondCopy from "./SecondCopy";
 import { HEADING, IconButton, Message, NUMBER, percent, PLAIN, QUIET, Slider, SMALL, SOFT, SOFT_DANGER, Switch, Tabs } from "./ui";
 import WidgetFrame, { isFloating } from "./WidgetFrame";
 
@@ -486,6 +487,7 @@ function SettingsWidget() {
                   </div>
                   {copyFailed !== undefined && <Message wrong action={["Try again", () => void dailyCopy().catch(() => {})]}>{`Today's copy could not be saved: ${copyFailed}`}</Message>}
                   <p className={NOTE}>Vellum saves a copy of all data once a day and keeps the last 7.</p>
+                  <SecondCopy />
                 </Group>
                 <Group name="Danger Zone">
                   <button onClick={() => setResetAsk("first")} className={`${SOFT_DANGER} ${SMALL} !bg-red-500/15 hover:!bg-red-500/25`}><Trash2 size={13} strokeWidth={1.75} />Factory Reset — Delete All Data</button>
