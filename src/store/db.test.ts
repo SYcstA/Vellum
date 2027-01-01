@@ -173,9 +173,29 @@ describe("repeating tasks", () => {
     expect((await tasks()).map((t) => [t.id, t.completed])).toEqual([["t1", false], ["t2", true], ["t3", false]]);
   });
 
-  it("an undo that fails halfway leaves the next task alone", async () => {
+  it.each([["its tags", /INTO Task_Tags/], ["its note links", /INTO Note_Task_Tags/]])("a next task that could not get %s is not there, and has all of it once trying again works", async (_what, broken) => {
+    failWhen(broken);
+    await expect(db.toggleTaskCompletion(id, false, "2026-12-24")).rejects.toThrow("disk full");
+    failWhen(null);
+    expect((await tasks()).map((t) => [t.id, t.completed])).toEqual([["t1", false], ["t2", false]]);
+    await db.initSchema();
+    expect((await db.toggleTaskCompletion(id, false, "2026-12-24")).added).toMatchObject({ text: "Weekly report", tags: ["Work", "Office"] });
+    expect(all("SELECT Note_ID, Repeat_From FROM Note_Task_Tags JOIN Tasks ON ID = Task_ID ORDER BY ID")).toEqual([{ Note_ID: 1, Repeat_From: null }, { Note_ID: 1, Repeat_From: 2 }]);
+  });
+
+  it("finishing it again leaves the tags and notes that the next one has by now", async () => {
     await db.toggleTaskCompletion(id, false, "2026-12-24");
-    failWhen(/SET Status = 'pending'/);
+    await db.updateTaskFull(3, "Weekly report", ["Work"], "2026-12-28", "2026-12-26", "weekly");
+    await db.unlinkNoteFromTask(1, 3);
+    await db.toggleTaskCompletion(id, true, "2026-12-24");
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    expect((await tasks()).find((t) => t.id === "t3")!.tags).toEqual(["Work"]);
+    expect(all("SELECT Task_ID FROM Note_Task_Tags")).toEqual([{ Task_ID: 2 }]);
+  });
+
+  it.each([["the finished one", /SET Status = 'pending'/], ["the next one", /DELETE FROM Tasks/]])("an undo that fails at %s leaves both as they were", async (_what, broken) => {
+    await db.toggleTaskCompletion(id, false, "2026-12-24");
+    failWhen(broken);
     await expect(db.toggleTaskCompletion(id, true, "2026-12-24")).rejects.toThrow("disk full");
     failWhen(null);
     expect((await tasks()).map((t) => [t.id, t.completed])).toEqual([["t1", false], ["t2", true], ["t3", false]]);

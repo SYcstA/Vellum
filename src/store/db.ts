@@ -459,32 +459,30 @@ export async function updateNote(noteId: number, title: string, content: string)
 type RepeatRow = { Title: string; Deadline_Date: string | null; Reminder_Date: string | null; Completion_Date: string | null; Repeat: string | null };
 
 /**
- * Add the next occurrence of a repeating task; undefined when there is nothing
- * to add. The guard sits inside the INSERT, so one task never gets two.
+ * What adds the next occurrence of a repeating task, with its tags and note links.
  * A reminder of its own up to the day `over` is not made up for: it was over before the task was there.
  */
-async function addNextOccurrence(d: Database, taskId: number, row: RepeatRow, today: string, over: string): Promise<Task | undefined> {
-  if (!row.Repeat || !row.Deadline_Date) return undefined;
+function nextOccurrence(taskId: number, row: RepeatRow, today: string, over: string): Statement[] {
+  if (!row.Repeat || !row.Deadline_Date) return [];
   const due = nextDue(row.Repeat, row.Deadline_Date, today);
   const reminder = shiftReminder(row.Reminder_Date ?? undefined, row.Deadline_Date, due);
-  const result = await d.execute(
-    `INSERT INTO Tasks (Category_ID, Title, Status, Deadline_Date, Reminder_Date, Position, Repeat, Repeat_From, Reminded_Date)
-     SELECT Category_ID, Title, 'pending', ?2, ?3, COALESCE(Position, ID), Repeat, ID, ?4 FROM Tasks
-      WHERE ID = ?1 AND NOT EXISTS (SELECT 1 FROM Tasks WHERE Repeat_From = ?1)`,
-    [taskId, due, reminder ?? null, reminder && reminder <= over ? reminder : null]
-  );
-  if (result.rowsAffected !== 1) return undefined;
-  const newId = result.lastInsertId as number;
-  await d.execute("INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) SELECT ?2, Tag_ID FROM Task_Tags WHERE Task_ID = ?1", [taskId, newId]);
-  await d.execute("INSERT OR IGNORE INTO Note_Task_Tags (Note_ID, Task_ID) SELECT Note_ID, ?2 FROM Note_Task_Tags WHERE Task_ID = ?1", [taskId, newId]);
-  return (await fetchTasks()).find((t) => t.id === `t${newId}`);
+  const added = "(SELECT MAX(ID) FROM Tasks WHERE Repeat_From = ?1)";
+  return [
+    [
+      `INSERT INTO Tasks (Category_ID, Title, Status, Deadline_Date, Reminder_Date, Position, Repeat, Repeat_From, Reminded_Date)
+       SELECT Category_ID, Title, 'pending', ?2, ?3, COALESCE(Position, ID), Repeat, ID, ?4 FROM Tasks WHERE ID = ?1`,
+      [taskId, due, reminder ?? null, reminder && reminder <= over ? reminder : null],
+    ],
+    [`INSERT INTO Task_Tags (Task_ID, Tag_ID) SELECT ${added}, Tag_ID FROM Task_Tags WHERE Task_ID = ?1`, [taskId]],
+    [`INSERT INTO Note_Task_Tags (Note_ID, Task_ID) SELECT Note_ID, ${added} FROM Note_Task_Tags WHERE Task_ID = ?1`, [taskId]],
+  ];
 }
 
 /**
- * Undo of the above: delete the next occurrence unless the user has changed it.
- * Position doesn't count as a change, every drag rewrites it. Returns its ID.
+ * The next occurrence that reopening takes back: its ID, unless the user has changed it.
+ * Position doesn't count as a change, every drag rewrites it.
  */
-async function removeUntouchedNext(d: Database, taskId: number, row: RepeatRow): Promise<number | undefined> {
+async function untouchedNext(d: Database, taskId: number, row: RepeatRow): Promise<number | undefined> {
   if (!row.Repeat || !row.Deadline_Date || !row.Completion_Date) return undefined;
   const due = nextDue(row.Repeat, row.Deadline_Date, row.Completion_Date);
   const reminder = shiftReminder(row.Reminder_Date ?? undefined, row.Deadline_Date, due);
@@ -500,7 +498,6 @@ async function removeUntouchedNext(d: Database, taskId: number, row: RepeatRow):
       (await d.select<{ v: number }[]>(`SELECT ${column} AS v FROM ${table} WHERE Task_ID = ?1 ORDER BY v`, [id])).map((r) => r.v).join();
     if ((await ids(taskId)) !== (await ids(nextId))) return undefined;
   }
-  await d.execute("DELETE FROM Tasks WHERE ID = ?1", [nextId]);
   return nextId;
 }
 
@@ -516,8 +513,8 @@ export async function toggleTaskCompletion(
   over = ""
 ): Promise<{ added?: Task; removedId?: string }> {
   const d = await getDb();
-  const rows = await d.select<(RepeatRow & { Category_Name: string })[]>(
-    `SELECT Tasks.Title, Tasks.Deadline_Date, Tasks.Reminder_Date, Tasks.Completion_Date, Tasks.Repeat, Categories.Name AS Category_Name
+  const rows = await d.select<(RepeatRow & { Category_Name: string; Followed: number })[]>(
+    `SELECT EXISTS (SELECT 1 FROM Tasks AS Next WHERE Next.Repeat_From = Tasks.ID) AS Followed, Tasks.Title, Tasks.Deadline_Date, Tasks.Reminder_Date, Tasks.Completion_Date, Tasks.Repeat, Categories.Name AS Category_Name
        FROM Tasks JOIN Categories ON Tasks.Category_ID = Categories.ID WHERE Tasks.ID = ?1`,
     [taskId]
   );
@@ -526,17 +523,19 @@ export async function toggleTaskCompletion(
   const name = `task: "${row.Title}" in [${row.Category_Name}]`;
 
   if (currentlyCompleted) {
-    // This order too leaves nothing lost when it stops halfway.
-    await d.execute("UPDATE Tasks SET Status = 'pending', Completion_Date = NULL WHERE ID = ?1", [taskId]);
-    const removed = await removeUntouchedNext(d, taskId, row);
+    const removed = await untouchedNext(d, taskId, row);
+    await allOrNothing([
+      ["UPDATE Tasks SET Status = 'pending', Completion_Date = NULL WHERE ID = ?1", [taskId]],
+      ...(removed === undefined ? [] : [["DELETE FROM Tasks WHERE ID = ?1", [removed]] as Statement]),
+    ]);
     await logAction("TASK_REOPENED", `Reopened ${name}`);
     return { added: undefined, removedId: removed === undefined ? undefined : `t${removed}` };
   }
 
-  // Next one first: if Vellum dies in between, finishing again completes the
-  // job, while the other order would silently end the repeat.
-  const added = await addNextOccurrence(d, taskId, row, today, over);
-  await d.execute("UPDATE Tasks SET Status = 'completed', Completion_Date = ?2 WHERE ID = ?1", [taskId, today]);
+  // A task never gets two next ones.
+  const next = row.Followed ? [] : nextOccurrence(taskId, row, today, over);
+  await allOrNothing([...next, ["UPDATE Tasks SET Status = 'completed', Completion_Date = ?2 WHERE ID = ?1", [taskId, today]]]);
+  const added = next.length > 0 ? (await fetchTasks()).find((t) => t.repeatFrom === `t${taskId}`) : undefined;
   await logAction("TASK_COMPLETED", `Completed ${name}${added ? ` · next ${added.deadlineDate}` : ""}`);
   return { added, removedId: undefined };
 }
