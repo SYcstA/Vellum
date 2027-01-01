@@ -9,10 +9,11 @@ export const useSheet = () => sheetStyle(useAppStore((s) => s.widgetThemeColor))
 export const POPUP = "glass-noise fixed z-[9999] rounded-xl";
 
 /** A question or a small form over everything. `children` scroll when there is no room; `actions` are buttons, the filled one last.
- *  Escape is `onClose`. The keyboard starts on what has `autoFocus`, stays inside, and goes back to where it was. */
+ *  Escape is `onClose`; `onBackdrop` only a whole click beside it, not a drag that ends there. The keyboard starts on what has `autoFocus`, stays inside, and goes back to where it was. */
 export function Dialog({ title, aside, onClose, onBackdrop, actions, children }: { title: string; aside?: ReactNode; onClose: () => void; onBackdrop?: () => void; actions: ReactNode; children: ReactNode }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
   // Read before `autoFocus` moves it.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const close = useRef(onClose);
@@ -40,7 +41,8 @@ export function Dialog({ title, aside, onClose, onBackdrop, actions, children }:
     };
   }, []);
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onBackdrop}>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm"
+      onMouseDown={(e) => { pressed.current = e.target === e.currentTarget; }} onClick={() => { if (pressed.current) onBackdrop?.(); }}>
       <div ref={box} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} onClick={(e) => e.stopPropagation()} style={useSheet()}
         className="relative glass-noise outline-none w-[380px] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] p-5 rounded-2xl flex flex-col select-none">
         <div className="shrink-0 mb-3 flex items-baseline justify-between gap-3">

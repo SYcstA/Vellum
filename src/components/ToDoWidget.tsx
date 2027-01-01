@@ -204,6 +204,11 @@ function ToDoWidget() {
   const cancelFullEdit = () => {
     setFullEditTask(null);
   };
+  const fullEditChanged = () => {
+    const t = tasks.find((x) => x.id === fullEditTask!.taskId);
+    return fullEditTitle !== fullEditTask!.title || fullEditCategory !== fullEditTask!.category || fullEditDeadline !== fullEditTask!.deadline
+      || fullEditReminder !== (t?.reminderDate || "") || fullEditRepeat !== (t?.repeat ? repeatKind(t.repeat) : "");
+  };
 
   // A task matches the active filters when it satisfies BOTH the category filter
   // and the date filter (deadline OR completion falling on the picked date).
@@ -375,7 +380,7 @@ function ToDoWidget() {
 
       {/* Full edit modal */}
       {fullEditTask && (
-        <Dialog title="Edit Task" onClose={cancelFullEdit} onBackdrop={cancelFullEdit} actions={<>
+        <Dialog title="Edit Task" onClose={cancelFullEdit} onBackdrop={fullEditChanged() ? undefined : cancelFullEdit} actions={<>
           <button onClick={cancelFullEdit} className={`${PLAIN} ${LARGE}`}>Cancel</button>
           <button onClick={saveFullEdit} disabled={!fullEditTitle.trim()} className={`${MAIN} ${LARGE}`}>Save</button>
         </>}>

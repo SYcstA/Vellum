@@ -139,4 +139,22 @@ describe("Edit Task", () => {
     expect([title(), edited.length]).toEqual([null, 0]);
     expect(document.activeElement).toBe(button("Edit task details"));
   });
+
+  const backdrop = () => q("[role=dialog]").parentElement!;
+  const mouse = (el: Element, ...names: string[]) => act(() => names.forEach((n) => el.dispatchEvent(new MouseEvent(n, { bubbles: true }))));
+
+  it("text selected past the edge of the dialog does not close it", () => {
+    mouse(title(), "mousedown");
+    mouse(backdrop(), "mouseup", "click");
+    expect(title()).not.toBeNull();
+  });
+
+  it("a press beside it closes it, but not once something was changed", () => {
+    type(title(), "New name");
+    mouse(backdrop(), "mousedown", "mouseup", "click");
+    expect(title().value).toBe("New name");
+    type(title(), "Old task");
+    mouse(backdrop(), "mousedown", "mouseup", "click");
+    expect(title()).toBeNull();
+  });
 });
