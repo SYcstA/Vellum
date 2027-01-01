@@ -20,7 +20,7 @@ vi.mock("@tauri-apps/api/core", async () => {
   const { tauriCore } = await import("../store/testSqlite");
   return { ...tauriCore, invoke: async (cmd: string, args: unknown) => { calls.push(cmd); if (cmd === "notifications_off") return blocked.on; return tauriCore.invoke(cmd, args); } };
 });
-const io = vi.hoisted(() => ({ pickBackup: vi.fn(), importBackup: vi.fn(), resetEverything: vi.fn(), lastDailyCopy: vi.fn(), dailyCopy: vi.fn(async () => {}), showBackups: vi.fn() }));
+const io = vi.hoisted(() => ({ exportBackup: vi.fn(), pickBackup: vi.fn(), importBackup: vi.fn(), resetEverything: vi.fn(), lastDailyCopy: vi.fn(), dailyCopy: vi.fn(async () => {}), showBackups: vi.fn() }));
 vi.mock("../store/backupIO", async (original) => {
   const real = await original<typeof import("../store/backupIO")>();
   io.resetEverything.mockImplementation(real.resetEverything);
@@ -66,6 +66,17 @@ it("replaces the data only after Replace data, not when the file is picked or th
   await press("Import…");
   await press("Replace data");
   expect(io.importBackup).toHaveBeenCalledOnce();
+  act(() => root.unmount());
+  host.remove();
+});
+
+it("says what to do when the export fails, and keeps the cause", async () => {
+  io.exportBackup.mockRejectedValue("Access is denied. (os error 5)");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(SettingsWidget)));
+  await press("Export…");
+  expect(host.querySelector("[role=alert]")!.textContent).toBe("Could not export. Choose another folder and try again. (Access is denied. (os error 5))");
   act(() => root.unmount());
   host.remove();
 });

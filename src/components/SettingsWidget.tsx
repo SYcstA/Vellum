@@ -306,7 +306,7 @@ function SettingsWidget() {
       const path = await exportBackup();
       if (path) setBackupMsg({ ok: true, text: `Exported to ${path}` });
     } catch (err) {
-      setBackupMsg({ ok: false, text: `Export failed: ${String(err)}` });
+      setBackupMsg({ ok: false, text: `Could not export. Choose another folder and try again. (${String(err)})` });
     } finally {
       setBackupBusy(false);
     }
