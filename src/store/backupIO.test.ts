@@ -247,7 +247,7 @@ describe("a damaged file", () => {
   });
 
   it("is replaced by an older copy if the newest cannot be read", async () => {
-    files.set("backups/vellum-daily-20261227-070000.json", "{ half");
+    files.set("backups/dev/vellum-daily-20261227-070000.json", "{ half");
     await broken();
     expect(await copyToPutBack()).toMatchObject({ day: "2026-12-26" });
     await putBackCopy();

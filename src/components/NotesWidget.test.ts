@@ -126,6 +126,27 @@ it("keeps the form and the draft of a new note that could not be saved", async (
   expect([form(), loadDraft()?.content]).toEqual(["draft", "draft"]);
 });
 
+it("adds a new note once, also when Save is pressed again before it is stored", async () => {
+  let stored = (_id: string | false) => {};
+  const addNote = vi.fn(() => new Promise<string | false>((resolve) => { stored = resolve; }));
+  await act(async () => useAppStore.setState({ addNote, pendingNoteAction: "new" }));
+  typeDraft("draft");
+  await act(async () => { button("Save").click(); button("Save").click(); });
+  expect(addNote).toHaveBeenCalledTimes(1);
+  await act(async () => stored(false)); // it failed: Save works again
+  await act(async () => button("Save").click());
+  expect(addNote).toHaveBeenCalledTimes(2);
+  await act(async () => stored("n9"));
+});
+
+it("a Factory Reset does not bring back the draft of a form that is open", async () => {
+  act(() => useAppStore.setState({ pendingNoteAction: "new" }));
+  typeDraft("draft");
+  localStorage.clear(); // as the reset does
+  await act(async () => useAppStore.setState((s) => ({ dataEpoch: s.dataEpoch + 1 })));
+  expect(loadDraft()).toBeNull();
+});
+
 it("opens a new note after Save, marked and scrolled to, also when the search would hide it", async () => {
   const addNote = vi.fn(async (title: string, text: string) => { useAppStore.setState((s) => ({ notes: [...s.notes, { id: "n9", title, text }] })); return "n9"; });
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");

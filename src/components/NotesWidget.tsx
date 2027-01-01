@@ -219,7 +219,8 @@ function NotesWidget() {
   useEffect(() => {
     const save = () => {
       const d = draftRef.current;
-      if (d.adding) saveDraft({ title: d.title, content: d.content });
+      // Other data (import, Factory Reset): the draft was kept or deleted with the old.
+      if (d.adding && useAppStore.getState().dataEpoch === epoch) saveDraft({ title: d.title, content: d.content });
       return savePending();
     };
     unsaved.add(save);
@@ -249,11 +250,14 @@ function NotesWidget() {
   };
   const openNote = (noteId: string) => { parkDraft(); setActiveNoteId(noteId); setHighlightedNoteId(noteId); };
 
+  const adding = useRef(false);
   const handleAddNote = async () => {
+    if (adding.current) return;
+    adding.current = true;
     const title = newNoteTitle.trim() || "Untitled";
     const content = isBlank(newNoteContent) ? "" : newNoteContent;
     // A failed save keeps the form and the autosaved draft: nothing is lost.
-    const id = await addNote(title, content);
+    const id = await addNote(title, content).finally(() => { adding.current = false; });
     if (!id) return;
     discardDraft();
     setNoteSearch(""); // might hide it
@@ -294,7 +298,7 @@ function NotesWidget() {
     return (
       <div key={note.id} ref={setRef} {...dragProps} style={{ ...dragProps?.style, ...(isDragging && sheet) }}
         data-note={note.id} className={`group relative flex items-center rounded-lg transition-colors ${isSelected ? "bg-white/10" : "hover:bg-white/5"}`}>
-        <div role="button" tabIndex={0} onClick={() => openNote(note.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openNote(note.id); } }}
+        <div role="button" tabIndex={0} onClick={() => openNote(note.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!e.repeat) openNote(note.id); } }}
           aria-current={isSelected || undefined} title={note.title}
           className={`flex-1 min-w-0 h-[30px] pl-3 pr-2 flex items-center rounded-lg cursor-pointer text-[13px] group-hover:pr-[52px] group-focus-within:pr-[52px] [@media(hover:none)]:pr-[52px] ${RING} focus-visible:ring-inset ${isSelected ? "font-medium text-indigo-200" : note.archived ? "text-white/60" : "text-white/80"}`}>
           <span className="flex-1 truncate">{note.title}</span>
