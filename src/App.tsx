@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { getCurrentWindow, currentMonitor, primaryMonitor, PhysicalSize } from "@tauri-apps/api/window";
 import { saveWindowState, StateFlags } from "@tauri-apps/plugin-window-state";
 import Logo from "./components/Logo";
@@ -19,7 +20,7 @@ import { useAlbumStore } from "./store/useAlbumStore";
 import { useAppStore } from "./store/useAppStore";
 import { placeDashboard, settleDashboard, useWindowBoundaryGuard } from "./utils/window";
 import { tidyLayout, untouched, type Rect } from "./utils/layout";
-import { useDashboardWidgets, type Widget } from "./utils/widgets";
+import { openWidgets, useDashboardWidgets, type Widget } from "./utils/widgets";
 import { DEFAULT_GHOST_SHORTCUT, LEGACY_GHOST_SHORTCUT } from "./utils/shortcut";
 import { useDailyCopy } from "./utils/useDailyCopy";
 import { useDeadlineReminders } from "./utils/useDeadlineReminders";
@@ -29,6 +30,12 @@ import { useMiniSync } from "./utils/useMiniSync";
 import { useNoteHotkeys } from "./utils/useNoteHotkeys";
 import { useSoundSync } from "./utils/useSoundSync";
 import "./App.css";
+
+/** Typed by name, so that the compiler asks for a new widget here. */
+const ON_DASHBOARD: Record<Widget, ComponentType> = {
+  todo: ToDoWidget, calendar: CalendarWidget, notes: NotesWidget, log: LogWidget,
+  focus: FocusWidget, sound: SoundWidget, settings: SettingsWidget,
+};
 
 function App() {
   useWindowBoundaryGuard();
@@ -40,13 +47,7 @@ function App() {
   useNoteHotkeys();
   const { dashboard, notice } = useDisplayMode();
   useDashboardWidgets(dashboard);
-  const isToDoOpen = useAppStore((s) => s.isToDoOpen);
-  const isCalendarOpen = useAppStore((s) => s.isCalendarOpen);
-  const isNotesOpen = useAppStore((s) => s.isNotesOpen);
-  const isLogOpen = useAppStore((s) => s.isLogOpen);
-  const isFocusOpen = useAppStore((s) => s.isFocusOpen);
-  const isSoundOpen = useAppStore((s) => s.isSoundOpen);
-  const isSettingsOpen = useAppStore((s) => s.isSettingsOpen);
+  const open = useAppStore(useShallow(openWidgets));
   const loading = useAppStore((s) => s.loading);
   const loaded = useAppStore((s) => s.loaded);
   const [visible, setVisible] = useState(false);
@@ -196,13 +197,10 @@ function App() {
         <Logo />
       </div>
 
-      {isToDoOpen && <ToDoWidget />}
-      {isCalendarOpen && <CalendarWidget />}
-      {isNotesOpen && <NotesWidget />}
-      {isLogOpen && <LogWidget />}
-      {isFocusOpen && <FocusWidget />}
-      {isSoundOpen && <SoundWidget />}
-      {isSettingsOpen && <SettingsWidget />}
+      {open.map((name) => {
+        const Shown = ON_DASHBOARD[name];
+        return <Shown key={name} />;
+      })}
 
       <WindowControls />
       <div className="z-50">

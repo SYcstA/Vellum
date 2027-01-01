@@ -1,11 +1,11 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
+import { flushSync } from "react-dom";
 import { useAppStore } from "../store/useAppStore";
-import { fetchTaskTitlesByDate } from "../store/db";
-import { useLocalToday } from "../utils/date";
-import { lateCompletionDates } from "../utils/taskTiming";
+import { dayName, fullDay, useLocalToday } from "../utils/date";
+import { lateCompletionDates, lateItemLabel, taskTiming } from "../utils/taskTiming";
 import { ChevronLeft, ChevronRight, Check, X, Clock, type LucideIcon } from "lucide-react";
 import { useSheet } from "./Overlay";
-import { IconButton, RING, Select } from "./ui";
+import { IconButton, QUIET, RING, Select, SMALL } from "./ui";
 import WidgetFrame from "./WidgetFrame";
 
 const MONTHS = [
@@ -25,12 +25,24 @@ const Done = ({ late }: { late?: boolean }) => (
 const DUE = "w-1.5 h-1.5 rounded-full bg-current text-amber-300";
 const OVERDUE = "w-1.5 h-1.5 rounded-[1px] rotate-45 bg-current text-red-400 in-data-[theme=light]:text-red-700";
 
-function PopupGroup({ name, icon: Icon, tone, items }: { name: string; icon: LucideIcon; tone: string; items: string[] }) {
+type Row = { id: string; text: string };
+
+function PopupGroup({ name, icon: Icon, tone, items }: { name: string; icon: LucideIcon; tone: string; items: Row[] }) {
+  const openTask = useAppStore((s) => s.openTask);
   if (items.length === 0) return null;
   return (
     <div>
       <h3 className={`flex items-center gap-1.5 text-[11px] font-medium ${tone}`}><Icon size={12} strokeWidth={2.5} /> {name}</h3>
-      <ul className="mt-0.5 pl-[18px] text-xs text-white/80">{items.map((t, i) => <li key={i}>{t}</li>)}</ul>
+      <ul className="mt-0.5 text-xs text-white/80">
+        {items.map((t) => (
+          <li key={t.id}>
+            <button data-row onClick={(e) => openTask(t.id, e.detail === 0)} title="Open in To-Do"
+              className={`w-full min-h-6 py-0.5 pl-[18px] pr-1 rounded-md text-left break-words hover:bg-white/10 transition-colors cursor-pointer ${RING} focus-visible:ring-inset`}>
+              {t.text}
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -44,12 +56,8 @@ function CalendarWidget() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
-  const [popup, setPopup] = useState<{
-    date: string;
-    completions: string[];
-    lates: string[];
-    deadlines: string[];
-  } | null>(null);
+  /** The day whose card is open, else "". Its lists come from the tasks as they are now. */
+  const [shown, setShown] = useState("");
   const popupRef = useRef<HTMLDivElement>(null);
   const weeksRef = useRef<HTMLDivElement>(null);
 
@@ -58,20 +66,20 @@ function CalendarWidget() {
       const target = e.target as Element;
       // Pressing another day replaces the card. Closing it first would move that day away under the pointer.
       if (!popupRef.current?.contains(target) && !(weeksRef.current?.contains(target) && target.closest("button"))) {
-        setPopup(null);
+        setShown("");
       }
     };
-    if (popup) {
+    if (shown) {
       document.addEventListener("mousedown", handler);
       return () => document.removeEventListener("mousedown", handler);
     }
-  }, [popup]);
+  }, [shown]);
 
   // Where the weeks do not all fit above the card, the chosen one is the last to be seen.
   useLayoutEffect(() => {
     const weeks = weeksRef.current, chosen = weeks?.querySelector<HTMLElement>("[aria-pressed='true']");
-    if (popup && weeks && chosen) weeks.scrollTop = chosen.offsetTop + chosen.offsetHeight - weeks.clientHeight;
-  }, [popup]);
+    if (shown && weeks && chosen) weeks.scrollTop = chosen.offsetTop + chosen.offsetHeight - weeks.clientHeight;
+  }, [shown]);
 
   const firstDay = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -104,15 +112,33 @@ function CalendarWidget() {
     return { completionDates: completion, lateDates: lateCompletionDates(tasks, today), overdueDates: overdue, deadlineDates: deadline };
   }, [tasks, today]);
 
-  const handleDateClick = async (day: number) => {
+  const done = tasks.filter((t) => t.completionDate === shown);
+  const completions = done.filter((t) => taskTiming(t, today) !== "done-late");
+  // A late task also tells when it should have been finished.
+  const lates = done.filter((t) => taskTiming(t, today) === "done-late").map((t) => ({ id: t.id, text: lateItemLabel(t.text, dayName(t.deadlineDate!, today)) }));
+  const deadlines = tasks.filter((t) => t.deadlineDate === shown && !t.completed);
+
+  /** Back to the day, as its month may have been left. */
+  const closeCard = () => {
+    const weeks = weeksRef.current;
+    (weeks?.querySelector<HTMLElement>(`[data-day='${shown}']`) ?? weeks?.querySelector<HTMLElement>("button"))?.focus();
+    setShown("");
+  };
+  const onEscape = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !shown) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeCard();
+  };
+
+  const handleDateClick = (day: number, byKeyboard: boolean) => {
     const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     // Drive the To-Do widget to focus this date (opens it + clears category filter),
     // and show the in-calendar preview popup.
     setActiveDateFilter(dateStr);
-    const completions = await fetchTaskTitlesByDate(dateStr, "completion");
-    const lates = await fetchTaskTitlesByDate(dateStr, "late");
-    const deadlines = await fetchTaskTitlesByDate(dateStr, "deadline");
-    setPopup({ date: dateStr, completions, lates, deadlines });
+    flushSync(() => setShown(dateStr));
+    // The card comes after all the days, so the keyboard is taken to it.
+    if (byKeyboard) (popupRef.current?.querySelector<HTMLElement>("[data-row]") ?? popupRef.current?.querySelector("button"))?.focus();
   };
 
   const cells: React.ReactNode[] = [];
@@ -136,7 +162,8 @@ function CalendarWidget() {
       <button
         key={day}
         // Not the second press of a double click: the card has moved the weeks by then.
-        onClick={(e) => { if (e.detail < 2) void handleDateClick(day); }}
+        onClick={(e) => { if (e.detail < 2) handleDateClick(day, e.detail === 0); }}
+        data-day={dateStr}
         aria-label={[`${day} ${MONTHS[month]} ${year}`, ...marks].join(", ")}
         aria-pressed={isSelected}
         aria-current={isToday ? "date" : undefined}
@@ -158,6 +185,16 @@ function CalendarWidget() {
     );
   }
 
+  const viewingToday = today.startsWith(`${year}-${String(month + 1).padStart(2, "0")}-`);
+  const showToday = () => {
+    flushSync(() => {
+      setYear(Number(today.slice(0, 4)));
+      setMonth(Number(today.slice(5, 7)) - 1);
+    });
+    // The button is gone, so the keyboard goes on from today.
+    weeksRef.current?.querySelector<HTMLElement>(`[data-day='${today}']`)?.focus();
+  };
+
   // Centered on the viewed year so any year stays reachable via the dropdown.
   const yearOptions = Array.from({ length: 21 }, (_, i) => year - 10 + i);
 
@@ -165,7 +202,7 @@ function CalendarWidget() {
     <WidgetFrame name="calendar" title="Calendar" minWidth={300} minHeight={340} fallback={{ x: 500, y: 50, width: 360, height: 390 }}>
 
         {/* Month nav — arrows + instant jump-to selectors */}
-        <div className="shrink-0 flex items-center justify-between px-3 pt-2 pb-1">
+        <div onKeyDown={onEscape} className="shrink-0 flex items-center justify-between px-3 pt-2 pb-1">
           <IconButton icon={ChevronLeft} name="Previous month" onClick={prevMonth} />
           <div className="flex items-center gap-1">
             <Select look="bare" value={month} onChange={(e) => setMonth(Number(e.target.value))} title="Jump to month" aria-label="Month" className="!text-[13px]">
@@ -174,6 +211,7 @@ function CalendarWidget() {
             <Select look="bare" value={year} onChange={(e) => setYear(Number(e.target.value))} title="Jump to year" aria-label="Year" className="!text-[13px] tabular-nums">
               {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
             </Select>
+            {!viewingToday && <button onClick={showToday} className={`${QUIET} ${SMALL} !px-1.5`}>Today</button>}
           </div>
           <IconButton icon={ChevronRight} name="Next month" onClick={nextMonth} />
         </div>
@@ -185,27 +223,27 @@ function CalendarWidget() {
               <div key={d} className="text-center text-[11px] text-white/60 py-0.5">{d}</div>
             ))}
           </div>
-          <div className="flex-1 min-h-0">
+          <div className="flex-1 min-h-0" onKeyDown={onEscape}>
             <div ref={weeksRef} style={{ "--weeks": Math.ceil(cells.length / 7) } as React.CSSProperties}
-              className={`relative h-full grid grid-cols-7 auto-rows-fr gap-0.5 ${popup ? "calendar-weeks" : ""}`}>{cells}</div>
+              className={`relative h-full grid grid-cols-7 auto-rows-fr gap-0.5 ${shown ? "calendar-weeks" : ""}`}>{cells}</div>
           </div>
         </div>
 
         {/* What happened on the chosen day. */}
-        {popup && (
-          <div ref={popupRef} role="dialog" aria-label={popup.date} style={{ ...sheet, boxShadow: "none" }}
-            className="glass-noise relative min-h-0 mx-2 mt-1.5 rounded-xl p-3 pr-2 flex flex-col break-words">
+        {shown && (
+          <div ref={popupRef} data-popup onKeyDown={onEscape} tabIndex={-1} role="dialog" aria-label={fullDay(shown)} style={{ ...sheet, boxShadow: "none" }}
+            className="glass-noise relative min-h-0 mx-2 mt-1.5 rounded-xl p-3 pr-2 flex flex-col break-words outline-none">
             <div className="shrink-0 flex items-center justify-between mb-1">
-              <span className="text-[13px] font-semibold tabular-nums text-white/90">{popup.date}</span>
-              <IconButton icon={X} name="Close" small onClick={() => setPopup(null)} />
+              <span title={fullDay(shown)} className="text-[13px] font-semibold tabular-nums text-white/90">{dayName(shown, today)}</span>
+              <IconButton icon={X} name="Close" small onClick={closeCard} />
             </div>
             <div className="min-h-0 overflow-y-auto space-y-2.5">
-              {popup.completions.length === 0 && popup.lates.length === 0 && popup.deadlines.length === 0 && (
+              {completions.length === 0 && lates.length === 0 && deadlines.length === 0 && (
                 <p className="text-white/60 text-xs">No task activity on this date.</p>
               )}
-              <PopupGroup name="Completed" icon={Check} tone="text-emerald-300" items={popup.completions} />
-              <PopupGroup name="Completed late" icon={Check} tone="warn" items={popup.lates} />
-              <PopupGroup name="Deadlines" icon={Clock} tone="warn" items={popup.deadlines} />
+              <PopupGroup name="Completed" icon={Check} tone="text-emerald-300" items={completions} />
+              <PopupGroup name="Completed late" icon={Check} tone="warn" items={lates} />
+              <PopupGroup name="Deadlines" icon={Clock} tone="warn" items={deadlines} />
             </div>
           </div>
         )}

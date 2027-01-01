@@ -26,7 +26,7 @@ const TASTE: Record<PlaceName, Taste> = {
 /** The least width and height of each. */
 export const MIN = Object.fromEntries(Object.entries(TASTE).map(([n, { w, h }]) => [n, [w[0], h[0]]])) as Record<PlaceName, [number, number]>;
 /** From left to right by the first widget of a column, and from top to bottom in it. */
-const ORDER: PlaceName[] = ["calendar", "todo", "notes", "focus", "settings", "log", "sound", "soundBar"];
+export const ORDER: PlaceName[] = ["calendar", "todo", "notes", "focus", "settings", "log", "sound", "soundBar"];
 const ALL = ORDER.filter((n) => n !== "soundBar");
 /** Who gives way first when there is no room for all. */
 export const RANK: PlaceName[] = ["notes", "todo", "calendar", "sound", "soundBar", "focus", "settings", "log"];

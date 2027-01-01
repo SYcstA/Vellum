@@ -70,15 +70,6 @@ function WindowControls() {
           <IconButton icon={X} name="Quit" onClick={() => setShowQuitModal(true)} tone="text-white/60 hover:text-red-400" />
         </div>
       </div>
-      {/* Ghost Mode indicator: a click-through window can't take clicks, so show
-          a non-interactive badge with the exit hint (tray menu also exits). */}
-      {ghost && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[9999] pointer-events-none select-none">
-          <div className="glass-noise relative rounded-full px-4 py-2 text-xs font-medium tabular-nums text-sky-300" style={sheet}>
-            {ghostLine(ghostShortcut)}
-          </div>
-        </div>
-      )}
       <QuitModal open={showQuitModal} onCancel={() => setShowQuitModal(false)} />
     </>
   );

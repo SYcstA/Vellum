@@ -349,3 +349,18 @@ button:hover > .sound-cover.is-faded { filter: saturate(0.9); opacity: 0.85; }
 @keyframes sound-page { from { opacity: 0.3; transform: translateY(4px); } }
 @keyframes sound-arrives { from { opacity: 0.2; transform: scale(0.92); } }
 @keyframes sound-playing { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+
+/* A Windows contrast theme paints everything in its own colours and drops rings and fills: focus, the chosen one,
+   on and off, how far a slider is and what is open are drawn again with the colours of that theme. */
+@media (forced-colors: active) {
+  :focus-visible, input:focus, textarea:focus { outline: 2px solid Highlight; outline-offset: -2px; }
+  :root [aria-pressed="true"]:not(.dock-button, :has(> .switch-track)) { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  [aria-pressed="true"]:focus-visible:not(.dock-button) { outline-color: HighlightText; }
+  .switch-track { forced-color-adjust: none; background: Canvas; outline: 1px solid ButtonText; outline-offset: -1px; }
+  .switch-track > span { forced-color-adjust: none; background: ButtonText !important; }
+  :is([aria-checked="true"], [aria-pressed="true"]) > .switch-track { background: Highlight; outline-color: Highlight; }
+  :is([aria-checked="true"], [aria-pressed="true"]) > .switch-track > span { background: HighlightText !important; }
+  :root .vellum-range.vellum-range { forced-color-adjust: none; --range: Highlight; --range-rest: GrayText; }
+  :root .vellum-range.vellum-range::-webkit-slider-thumb { background: Highlight; }
+  :root .dock-button.dock-button::after { forced-color-adjust: none; background: Highlight; }
+}
