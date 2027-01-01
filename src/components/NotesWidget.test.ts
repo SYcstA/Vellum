@@ -42,8 +42,9 @@ it("saves a note's text once, 600 ms after the last key", () => {
   vi.advanceTimersByTime(599);
   expect(saveNoteContent).not.toHaveBeenCalled();
   vi.advanceTimersByTime(1);
+  expect(saveNoteContent.mock.calls).toEqual([[1, "<p>xy</p>"]]); // before Notes closes, which saves too
   act(() => root.render(null));
-  expect(saveNoteContent.mock.calls).toEqual([[1, "<p>xy</p>"]]);
+  expect(saveNoteContent).toHaveBeenCalledTimes(1);
 });
 
 it("saves the text at once when Notes closes sooner", () => {
@@ -115,6 +116,17 @@ it("saves a new note with only a title as an empty note", async () => {
   act(() => { title.dispatchEvent(new Event("input", { bubbles: true })); });
   await act(async () => button("Save").click());
   expect(addNote.mock.calls).toEqual([["Groceries", ""]]);
+});
+
+it("keeps the form and the draft of a new note that could not be saved", async () => {
+  localStorage.clear();
+  const addNote = vi.fn(async () => false as const);
+  await act(async () => useAppStore.setState({ addNote, pendingNoteAction: "new" }));
+  typeDraft("draft");
+  vi.advanceTimersByTime(600);
+  await act(async () => button("Save").click());
+  expect(addNote).toHaveBeenCalledTimes(1);
+  expect([host.querySelector("textarea")?.value, loadDraft()?.content]).toEqual(["draft", "draft"]);
 });
 
 describe("an unsaved new note", () => {
