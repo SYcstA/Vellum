@@ -2,7 +2,6 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
-import type Database from "@tauri-apps/plugin-sql";
 import { hasMain, shared, type WidgetName } from "./shared";
 import {
   initSchema,
@@ -313,24 +312,14 @@ function localToday(): string {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * mutate(): the single sanctioned write path for optimistic-UI + SQLite + log.
+ * mutate(): a change that is shown at once, and taken back if the database does
+ * not take it. For changes with a line in the log about what changed; the other
+ * actions do the same by hand.
  *
- * Lifecycle:
- *   1. Snapshot only the slices that may need rollback.
- *   2. Apply the optimistic patch to Zustand.
- *   3. Run the domain write. If it throws, restore the snapshot and rethrow —
- *      SQLite is in autocommit mode, so a thrown statement left the DB unchanged
- *      and the UI rollback matches the DB.
- *   4. Once the write succeeds it is committed; logging is BEST-EFFORT from here
- *      and must never roll back an already-applied mutation.
- *   5. Optional reconcile (e.g. tempId → real id), then refresh the live log.
- *
- * Atomicity caveat: plugin-sql backs SQLite with a multi-connection sqlx pool
- * and executes each statement as a prepared single statement, so a true
- * BEGIN/COMMIT spanning the domain write + log insert is NOT reliably atomic
- * from JS. Genuine atomicity would require a Rust command using pool.begin().
- * For a local single-user app the log insert effectively never fails after a
- * successful write, so safe-ordered best-effort logging is the pragmatic choice.
+ * `undo` puts back only what the change touched: while it was being stored, other
+ * changes may have been. What is written must be one statement, or go through
+ * allOrNothing (db.ts), so nothing of it is stored when it fails.
+ * The line in the log comes after that, and is never a reason to take a change back.
  * ───────────────────────────────────────────────────────────────────────── */
 
 type StoreSet = (
@@ -341,64 +330,62 @@ type StoreSet = (
 type StoreGet = () => AppState;
 
 interface MutateConfig<TResult> {
-  /** Optimistic patch applied to Zustand BEFORE the DB write. */
+  /** The window that tells whether it was saved. */
+  where: SavesIn;
   optimistic: (state: AppState) => Partial<AppState>;
-  /** Slices to snapshot so exactly these can be restored on failure. */
-  rollbackKeys: (keyof AppState)[];
-  /** Domain SQL. Receives the shared Database handle; returns a domain result. */
-  write: (db: Database) => Promise<TResult>;
-  /** Activity-Log entry, written best-effort after a successful write. */
-  log?: (result: TResult) => {
-    actionType: string;
-    detail: string;
-    entityType?: "task" | "note" | "category";
-    entityId?: number;
-  };
-  /** Post-write reconciliation, e.g. swap an optimistic tempId for the real id. */
-  reconcile?: (state: AppState, result: TResult) => Partial<AppState>;
+  undo: (state: AppState) => Partial<AppState>;
+  write: () => Promise<TResult>;
+  log: (result: TResult) => { actionType: string; detail: string; entityType: "task" | "note" | "category"; entityId?: number };
 }
 
-async function mutate<TResult>(
-  set: StoreSet,
-  get: StoreGet,
-  cfg: MutateConfig<TResult>
-): Promise<TResult> {
-  // 1. Snapshot only the rollback slices.
-  const snapshot = Object.fromEntries(
-    cfg.rollbackKeys.map((k) => [k, get()[k]])
-  ) as Partial<AppState>;
-
-  // 2. Optimistic UI.
-  set(cfg.optimistic(get()));
-
-  const db = await getDb();
-
-  // 3. Domain write — rollback the UI only if this throws.
+async function mutate<TResult>(set: StoreSet, get: StoreGet, cfg: MutateConfig<TResult>): Promise<TResult> {
+  set(cfg.optimistic);
   let result: TResult;
   try {
-    result = await cfg.write(db);
+    result = await cfg.write();
   } catch (err) {
-    set(snapshot);
+    set(cfg.undo);
+    told(set, cfg.where, false);
     throw err;
   }
-
-  // 4. Best-effort log (never rolls back an applied mutation).
-  if (cfg.log) {
-    try {
-      const { actionType, detail, entityType, entityId } = cfg.log(result);
-      await db.execute(
-        "INSERT INTO Logs (Action_Type, Detail, Entity_Type, Entity_ID) VALUES (?1, ?2, ?3, ?4)",
-        [actionType, detail, entityType ?? null, entityId ?? null]
-      );
-    } catch (logErr) {
-      console.error("mutate: log write failed (mutation already applied):", logErr);
-    }
+  told(set, cfg.where, true);
+  try {
+    const { actionType, detail, entityType, entityId } = cfg.log(result);
+    await (await getDb()).execute(
+      "INSERT INTO Logs (Action_Type, Detail, Entity_Type, Entity_ID) VALUES (?1, ?2, ?3, ?4)",
+      [actionType, detail, entityType, entityId ?? null]
+    );
+  } catch (err) {
+    console.error("Writing to the log failed:", err);
   }
-
-  // 5. Reconcile + refresh the live log.
-  if (cfg.reconcile) set(cfg.reconcile(get(), result));
   await showNewLog(get);
   return result;
+}
+
+/** The list of tags when a change that brought these is taken back: without them, except where a task has one by now. */
+const withoutTags = (tags: string[], brought: string[], tasks: Task[]): string[] => tags.filter((tag) => !brought.includes(tag) || tasks.some((t) => t.tags.includes(tag)));
+
+const sameLink = (a: { noteId: string; taskId: string }) => (b: typeof a) => a.noteId === b.noteId && a.taskId === b.taskId;
+/** Links that could not be removed, back in the list. */
+const linksBack = (links: { noteId: string; taskId: string }[]) => (s: AppState) => ({ noteTaskLinks: [...s.noteTaskLinks, ...links.filter((l) => !s.noteTaskLinks.some(sameLink(l)))] });
+
+/** Drags that are not stored yet, and the order that was stored last. */
+const drags = { tasks: { open: 0, order: [] as string[] }, notes: { open: 0, order: [] as string[] } };
+/** Shows an order at once and stores it. If that fails, the order stored last is back, unless a newer drag is still waiting. */
+async function drag(set: StoreSet, get: StoreGet, list: "tasks" | "notes", ids: string[], store: () => Promise<void>): Promise<void> {
+  const mine = drags[list];
+  const show = (order: string[]) => set((s) => {
+    const sorted = <T extends { id: string }>(rows: T[]): T[] => [...order.flatMap((id) => rows.find((r) => r.id === id) ?? []), ...rows.filter((r) => !order.includes(r.id))];
+    return list === "tasks" ? { tasks: sorted(s.tasks) } : { notes: sorted(s.notes) };
+  });
+  if (mine.open++ === 0) mine.order = get()[list].map((r) => r.id);
+  show(ids);
+  const shown = get()[list].map((r) => r.id);
+  let ok = true;
+  try { await store(); mine.order = shown; }
+  catch (err) { console.error("Storing the new order failed:", err); ok = false; }
+  if (--mine.open === 0 && !ok) show(mine.order);
+  told(set, list === "tasks" ? "todo" : "notes", ok);
 }
 
 function numericNoteId(id: string): number {
@@ -715,7 +702,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           return true;
         } catch (err) {
           console.error("Failed to create task, rolling back:", err);
-          set((s) => ({ tasks: s.tasks.filter((t) => t.id !== tempId), tags: state.tags }));
+          const brought = cleanTags.filter((tag) => !state.tags.includes(tag));
+          set((s) => { const tasks = s.tasks.filter((t) => t.id !== tempId); return { tasks, tags: withoutTags(s.tags, brought, tasks) }; });
           told(set, "todo", false);
           return false;
         }
@@ -776,11 +764,16 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       },
 
       editTaskTitle: async (taskId, newTitle) => {
-        const prev = get().tasks;
+        const prev = get().tasks.find((t) => numericId(t.id) === taskId);
         set((s) => ({ tasks: s.tasks.map((t) => (numericId(t.id) === taskId ? { ...t, text: newTitle } : t)) }));
         let ok = true;
         try { await updateTaskTitle(taskId, newTitle); }
-        catch (err) { console.error("Renaming the task failed:", err); set({ tasks: prev }); ok = false; }
+        catch (err) {
+          console.error("Renaming the task failed:", err);
+          // Not if it has another name again by now.
+          set((s) => ({ tasks: s.tasks.map((t) => (prev && t.id === prev.id && t.text === newTitle ? { ...t, text: prev.text } : t)) }));
+          ok = false;
+        }
         told(set, "todo", ok);
         await showNewLog(get);
         return ok;
@@ -791,8 +784,10 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         if (cleanTags.length === 0) cleanTags.push("General");
         // Capture the BEFORE state for the advanced-log delta.
         const prev = get().tasks.find((t) => numericId(t.id) === taskId);
+        const brought = cleanTags.filter((tag) => !get().tags.includes(tag));
         try {
           await mutate(set, get, {
+            where: "todo",
             optimistic: (s) => ({
               tasks: s.tasks.map((t) =>
                 numericId(t.id) === taskId
@@ -802,7 +797,11 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
               // Ensure every tag exists in the tags list
               tags: Array.from(new Set([...s.tags, ...cleanTags])).sort(),
             }),
-            rollbackKeys: ["tasks", "tags"],
+            undo: (s) => {
+              const { text, tags: had, deadlineDate: deadline, reminderDate: reminder, reminded, repeat: repeats } = prev ?? ({} as Task);
+              const tasks = s.tasks.map((t) => (prev && t.id === prev.id ? { ...t, text, tags: had, deadlineDate: deadline, reminderDate: reminder, reminded, repeat: repeats } : t));
+              return { tasks, tags: withoutTags(s.tags, brought, tasks) };
+            },
             write: () => updateTaskFull(taskId, title, cleanTags, deadlineDate, reminderDate, repeat),
             log: () => {
               // Build delta parts ("·"-separated). First segment = simple view;
@@ -829,13 +828,11 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
               };
             },
           });
-          told(set, "todo", true);
           await joinNotes(get, `t${taskId}`, cleanTags.filter((t) => !prev?.tags.includes(t)));
           return true;
         } catch (err) {
-          // mutate() already rolled back the optimistic UI; the edit modal stays open.
-          console.error("editTaskFully failed, rolled back:", err);
-          told(set, "todo", false);
+          // mutate() has taken it back; the edit dialog stays open.
+          console.error("Changing the task failed:", err);
           return false;
         }
       },
@@ -952,11 +949,10 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           // The last one first: it was deleted after the others.
           await undoDeleteDb([...rows].reverse().flatMap((r) => r.back), links.map((l) => ({ noteId: numericNoteId(l.noteId), taskId: numericId(l.taskId) })));
           const [tasks, notes, stored, tags] = await Promise.all([fetchTasks(), fetchNotes(), fetchNoteTaskLinks(), fetchAllTags()]);
-          const isLink = (a: { noteId: string; taskId: string }) => (b: typeof a) => a.noteId === b.noteId && a.taskId === b.taskId;
           const inPlace = <T extends { id: string }>(list: T[], found: T[]) => rows.reduceRight((l, r) => insertAt(l, r.at, found.find((x) => x.id === r.id)), list);
           set((s) => ({
             ...(where === "todo" ? { tasks: inPlace(rows.some((r) => r.tag !== undefined) ? s.tasks.map((t) => ({ ...t, tags: tasks.find((x) => x.id === t.id)?.tags ?? t.tags })) : s.tasks, tasks) } : { notes: inPlace(s.notes, notes) }),
-            noteTaskLinks: [...s.noteTaskLinks, ...links.filter((l) => stored.some(isLink(l)) && !s.noteTaskLinks.some(isLink(l)))],
+            noteTaskLinks: [...s.noteTaskLinks, ...links.filter((l) => stored.some(sameLink(l)) && !s.noteTaskLinks.some(sameLink(l)))],
             tags,
           }));
           told(set, where, true);
@@ -1047,10 +1043,10 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
 
       unlinkNote: async (noteId, taskId, from = "notes") => {
         const nid = numericNoteId(noteId); const tid = numericId(taskId);
-        const prev = get().noteTaskLinks;
-        set((s) => ({ noteTaskLinks: s.noteTaskLinks.filter((l) => !(l.noteId === noteId && l.taskId === taskId)) }));
+        const gone = get().noteTaskLinks.filter(sameLink({ noteId, taskId }));
+        set((s) => ({ noteTaskLinks: s.noteTaskLinks.filter((l) => !gone.includes(l)) }));
         try { await unlinkNoteFromTask(nid, tid); told(set, from, true); }
-        catch (err) { console.error("Unlinking the note failed:", err); set({ noteTaskLinks: prev }); told(set, from, false); }
+        catch (err) { console.error("Unlinking the note failed:", err); set(linksBack(gone)); told(set, from, false); }
       },
 
       linkNoteToTagName: async (noteId, tagName) => {
@@ -1071,11 +1067,11 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       },
 
       unlinkNoteFromTagName: async (noteId, tagName) => {
-        const prev = get().noteTaskLinks;
         const tagged = new Set(get().tasks.filter((t) => t.tags.includes(tagName)).map((t) => t.id));
-        set({ noteTaskLinks: prev.filter((l) => l.noteId !== noteId || !tagged.has(l.taskId)) });
+        const gone = get().noteTaskLinks.filter((l) => l.noteId === noteId && tagged.has(l.taskId));
+        set((s) => ({ noteTaskLinks: s.noteTaskLinks.filter((l) => !gone.includes(l)) }));
         try { await unlinkNoteFromTag(numericNoteId(noteId), tagName); told(set, "notes", true); }
-        catch (err) { console.error("Unlinking the tag failed:", err); set({ noteTaskLinks: prev }); told(set, "notes", false); }
+        catch (err) { console.error("Unlinking the tag failed:", err); set(linksBack(gone)); told(set, "notes", false); }
       },
 
       renameCategoryAction: async (oldName, newName) => {
@@ -1098,11 +1094,13 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         const gone = list.filter((t) => t.tags.length === 1 && t.tags[0] === name).map((t) => {
           const at = list.indexOf(t);
           list = list.filter((x) => x !== t);
-          return { id: t.id, at, links: linksOf(before, "taskId", t.id) };
+          return { task: t, at, links: linksOf(before, "taskId", t.id) };
         });
+        const isGone = (id: string) => gone.some((g) => g.task.id === id);
         try {
           const back = await mutate(set, get, {
-            // Snapshot → optimistic: drop the tag from every task. Tasks left
+            where: "todo",
+            // Drop the tag from every task. Tasks left
             // with NO tag are deleted (their note links too); multi-tag tasks
             // survive with the tag stripped. Clear any filter on it.
             optimistic: (s) => {
@@ -1116,7 +1114,16 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
                 activeCategoryFilter: s.activeCategoryFilter === name ? "" : s.activeCategoryFilter,
               };
             },
-            rollbackKeys: ["tags", "tasks", "noteTaskLinks", "activeCategoryFilter"],
+            undo: (s) => {
+              const had = (t: Task) => before.tasks.find((b) => b.id === t.id)?.tags.indexOf(name) ?? -1;
+              const kept = s.tasks.map((t) => (had(t) >= 0 && !t.tags.includes(name) ? { ...t, tags: insertAt(t.tags, had(t), name) } : t));
+              return {
+                tags: s.tags.includes(name) ? s.tags : [...s.tags, name].sort(),
+                tasks: gone.reduceRight((list, g) => insertAt(list, g.at, g.task), kept),
+                ...linksBack(before.noteTaskLinks.filter((l) => isGone(l.taskId)))(s),
+                activeCategoryFilter: before.activeCategoryFilter === name && s.activeCategoryFilter === "" ? name : s.activeCategoryFilter,
+              };
+            },
             write: () => deleteCategory(name),
             log: ({ id }) => ({
               actionType: "CATEGORY_DELETED",
@@ -1125,15 +1132,13 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
               entityId: id ?? undefined,
             }),
           });
-          told(set, "todo", true);
           if (back.id !== null) offerUndo(set, "todo", [
-            ...gone.map((g) => ({ ...g, back: back.tasks.get(numericId(g.id)) ?? [] })),
+            ...gone.map(({ task, at, links }) => ({ id: task.id, at, links, back: back.tasks.get(numericId(task.id)) ?? [] })),
             { id: "", at: 0, links: [], back: back.tag, tag: name },
           ]);
         } catch (err) {
-          // mutate() already restored the snapshot.
-          console.error("deleteCategoryAction failed, rolled back:", err);
-          told(set, "todo", false);
+          // mutate() has taken it back.
+          console.error("Deleting the tag failed:", err);
           throw err;
         }
       },
@@ -1142,27 +1147,9 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
 
       refreshNoteTaskLinks: async () => { const noteTaskLinks = await fetchNoteTaskLinks(); set({ noteTaskLinks }); },
 
-      reorderNotes: async (orderedIds) => {
-        const prev = get().notes;
-        const byId = new Map(prev.map((n) => [n.id, n]));
-        const reordered = orderedIds.map((id) => byId.get(id)).filter(Boolean) as Note[];
-        // Guard: keep any note not present in orderedIds (shouldn't happen) at end.
-        const extras = prev.filter((n) => !orderedIds.includes(n.id));
-        set({ notes: [...reordered, ...extras] });
-        try { await reorderNotesDb([...reordered, ...extras].map((n) => numericNoteId(n.id))); told(set, "notes", true); }
-        catch (err) { console.error("reorderNotes failed:", err); set({ notes: prev }); told(set, "notes", false); }
-      },
-
-      reorderTasks: async (orderedPendingIds) => {
-        const prev = get().tasks;
-        const byId = new Map(prev.map((t) => [t.id, t]));
-        const newPending = orderedPendingIds.map((id) => byId.get(id)).filter(Boolean) as Task[];
-        const rest = prev.filter((t) => !orderedPendingIds.includes(t.id)); // completed + any unlisted
-        set({ tasks: [...newPending, ...rest] });
-        // Persist Position for the dragged (pending) tasks only; completed keep theirs.
-        try { await reorderTasksDb(newPending.map((t) => numericId(t.id))); told(set, "todo", true); }
-        catch (err) { console.error("reorderTasks failed:", err); set({ tasks: prev }); told(set, "todo", false); }
-      },
+      reorderNotes: (orderedIds) => drag(set, get, "notes", orderedIds, () => reorderNotesDb(get().notes.map((n) => numericNoteId(n.id)))),
+      // Only those that were dragged: completed ones keep their Position.
+      reorderTasks: (orderedPendingIds) => drag(set, get, "tasks", orderedPendingIds, () => reorderTasksDb(orderedPendingIds.map(numericId))),
     }),
     {
       name: "productivity-app-storage",
