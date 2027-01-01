@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { all, failWhen, freshSqlite } from "./testSqlite";
+import { all, exec, failWhen, freshSqlite } from "./testSqlite";
 import { initSchema } from "./db";
 import { useAppStore } from "./useAppStore";
 
@@ -15,7 +15,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date("2026-12-24T10:00:00"));
   freshSqlite();
   await initSchema();
-  useAppStore.setState({ tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [] });
+  useAppStore.setState({ tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [], isLogOpen: true });
   await s().addTask("First", ["Work"]);
   await s().addTask("Weekly report", ["Work"], "2026-12-21", undefined, "weekly");
   await s().addTask("Last", ["Work"]);
@@ -84,6 +84,21 @@ describe("editing the repeat", () => {
   });
 });
 
+it("remembers every setting over a restart, except what is listed here", () => {
+  const forgotten = [
+    // Read from the database, or about what is going on right now.
+    "activeDateFilter", "askArchive", "autoArchived", "dataEpoch", "deleted", "focusLog", "focusShrunk", "ghost", "loadError", "loadFailed", "loaded", "loading", "logs",
+    "noteSelectionEpoch", "noteTaskLinks", "notes", "olderLogs", "pendingNoteAction", "raised", "saveFailed", "shownTask", "tags", "taskDraft", "tasks", "widgetsHidden",
+  ];
+  const first = useAppStore.getInitialState();
+  s().setUiSize(1.25); // writes the saved list
+  const saved = JSON.parse(localStorage.getItem("productivity-app-storage")!).state;
+  expect(saved.uiSize).toBe(1.25);
+  s().setUiSize(1);
+  const all = Object.entries(first).filter(([, value]) => typeof value !== "function").map(([key]) => key);
+  expect(all.filter((key) => !(key in saved)).sort()).toEqual(forgotten);
+});
+
 it("remembers the Sound widget and the reminder sound choice", () => {
   expect([s().isSoundOpen, s().reminderSoundInDnd]).toEqual([false, false]);
   s().toggleSound();
@@ -121,6 +136,39 @@ it.each([
   await s().addNote("Note", "x");
   await act();
   expect(s().logs[0]?.actionType).toBe(type);
+});
+
+describe("reading the log", () => {
+  const more = (n: number) => exec(`WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < ${n}) INSERT INTO Logs (Action_Type, Detail) SELECT 'TASK_EDITED', i FROM c`);
+
+  it("takes the newest 300 lines, and older ones when they are asked for", async () => {
+    more(700);
+    await s().refreshLogs(300);
+    expect([s().logs.length, s().logs[0].detail, s().logs[299].detail, s().olderLogs]).toEqual([300, "700", "401", true]);
+    await s().refreshLogs(600);
+    expect([s().logs.length, s().olderLogs]).toEqual([600, true]);
+    await s().addTask("New", ["Work"]);
+    expect([s().logs.length, s().logs[0].actionType]).toEqual([600, "TASK_CREATED"]);
+    exec("DELETE FROM Logs WHERE ID <= 104");
+    await s().refreshLogs(600);
+    expect([s().logs.length, s().olderLogs]).toEqual([600, false]);
+  });
+
+  it("is left alone while its window is closed", async () => {
+    useAppStore.setState({ isLogOpen: false, logs: [] });
+    await s().toggleTask(1, false);
+    await s().addTask("New", ["Work"]);
+    expect(s().logs).toEqual([]);
+    await s().refreshFocusLog();
+    expect(s().focusLog).toEqual([]);
+  });
+
+  it("gives Focus the finished sessions of today only", async () => {
+    exec(`INSERT INTO Logs (Timestamp, Action_Type, Detail) VALUES ('2026-12-23 23:59:59', 'FOCUS_COMPLETED', 'Focused 5 min'), ('2026-12-24 08:00:00', 'FOCUS_COMPLETED', 'Focused 25 min'),
+      ('2026-12-24 09:00:00', 'FOCUS_STOPPED', 'Stopped focus after 2 of 25 min'), ('2026-12-24 09:30:00', 'FOCUS_COMPLETED', 'Focused 30 min')`);
+    await s().refreshFocusLog();
+    expect(s().focusLog.map((l) => l.detail)).toEqual(["Focused 30 min", "Focused 25 min"]);
+  });
 });
 
 describe("a note linked to tasks", () => {

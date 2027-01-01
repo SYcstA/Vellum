@@ -72,7 +72,8 @@ async function report(event: FocusEvent, breakMin: number, sound: ChimeId): Prom
   if (!line) return;
   try {
     await logAction(line.actionType, line.detail);
-    await useAppStore.getState().refreshLogs();
+    const { refreshLogs, refreshFocusLog } = useAppStore.getState();
+    await Promise.all([refreshLogs(), refreshFocusLog()]);
   } catch (err) {
     console.error("Focus log failed:", err);
   }

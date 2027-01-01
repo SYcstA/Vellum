@@ -8,36 +8,68 @@ import { LAST_SUMMARY } from "../utils/reminders";
 import { nextDue, shiftReminder } from "../utils/repeat";
 import { lateItemLabel } from "../utils/taskTiming";
 
+/** PRAGMA user_version of the file. Goes up only with a change that an older Vellum would misread: it refuses a higher
+ *  one. Not with a column that may stay empty, which going back to an older version leaves alone. */
+const SCHEMA = 1;
+const NEWER = "This data is from a newer Vellum. Install the newest version to open it. Nothing was changed.";
+
+let url = dbUrl(import.meta.env.DEV);
 let db: Database | null = null;
+/** The file is not one of a newer Vellum. */
+let checked = false;
 
 /** One connection for all windows: loading again would replace the pool in use. */
 export const getDb = fromMain("getDb", () => async (): Promise<Database> => {
-  if (db) return db;
-  db = await Database.load(dbUrl(import.meta.env.DEV));
+  if (db && checked) return db;
+  db ??= await load();
+  const [version] = await db.select<{ user_version: number }[]>("SELECT user_version FROM pragma_user_version");
+  if (version?.user_version > SCHEMA) throw new Error(NEWER);
+  checked = true;
+  return db;
+});
+
+async function load(): Promise<Database> {
+  const d = await Database.load(url);
   // NOTE: sqlx (plugin-sql's backend) already issues `PRAGMA foreign_keys = ON`
   // on every pooled connection by default, so ON DELETE CASCADE is reliably
   // active. This call reaffirms intent but only affects whichever pooled
   // connection serves it — it is NOT the actual guarantee, just documentation.
   try {
-    await db.execute("PRAGMA foreign_keys = ON");
+    await d.execute("PRAGMA foreign_keys = ON");
   } catch {
     // Non-fatal: the sqlx per-connection default already enforces this.
   }
-  return db;
-});
+  return d;
+}
+
+/** Why the data could not be opened, for DataFailed. */
+export type LoadError = { why: "newer" | "damaged" | "other"; text: string };
+export function loadErrorOf(err: unknown): LoadError {
+  const text = (err instanceof Error ? err.message : String(err)).replace(/^error returned from database: /, "");
+  // SQLITE_CORRUPT and SQLITE_NOTADB, and their extended codes. Never a file that is locked, or a full disk.
+  const damaged = [11, 26].includes(Number(/^\(code: (\d+)\)/.exec(text)?.[1]) & 255);
+  return { why: text === NEWER ? "newer" : damaged ? "damaged" : "other", text };
+}
 
 export type Statement = [sql: string, values: (string | number | null)[]];
 /** Every statement or none, also when Vellum ends before the last one (src-tauri/src/database.rs). Main window only. */
 async function allOrNothing(statements: Statement[]): Promise<void> {
   await getDb();
-  await invoke("run_transaction", { db: dbUrl(import.meta.env.DEV), statements });
+  await invoke("run_transaction", { db: url, statements });
 }
 
 /** The last one resets the AUTOINCREMENT counters: new rows start from ID 1 again, or after the highest one put in with its ID. */
 const EMPTY_ALL = ["Note_Task_Tags", "Task_Tags", "Logs", "Notes", "Tasks", "Categories", "sqlite_sequence"].map((table): Statement => [`DELETE FROM ${table}`, []]);
 
 export async function initSchema(): Promise<void> {
+  checked = false; // "Try again" looks again
   const d = await getDb();
+  // Only a missing column is added, so a step that fails says why: SQLite has no ADD COLUMN IF NOT EXISTS.
+  const lacks = async (table: string, column: string) =>
+    !(await d.select<{ name: string }[]>("SELECT name FROM pragma_table_info(?1)", [table])).some((c) => c.name === column);
+  const addColumn = async (table: string, column: string, type: string) => {
+    if (await lacks(table, column)) await d.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  };
 
   await d.execute(`
     CREATE TABLE IF NOT EXISTS Categories (
@@ -83,12 +115,8 @@ export async function initSchema(): Promise<void> {
     )
   `);
 
-  // Migration: add Title column if missing (pre-v5 databases)
-  try {
-    await d.execute("ALTER TABLE Notes ADD COLUMN Title TEXT NOT NULL DEFAULT 'Untitled'");
-  } catch {
-    // Column already exists — ignore
-  }
+  // Pre-v5 databases.
+  await addColumn("Notes", "Title", "TEXT NOT NULL DEFAULT 'Untitled'");
 
   await d.execute(`
     CREATE TABLE IF NOT EXISTS Note_Task_Tags (
@@ -110,63 +138,33 @@ export async function initSchema(): Promise<void> {
   `);
 
   // Phase 2: richer Logs columns so the Activity Log can deep-link back to the
-  // entity it describes. SQLite has no `ADD COLUMN IF NOT EXISTS`, so guard each.
-  try {
-    await d.execute("ALTER TABLE Logs ADD COLUMN Entity_Type TEXT");
-  } catch {
-    // Column already exists — ignore
-  }
-  try {
-    await d.execute("ALTER TABLE Logs ADD COLUMN Entity_ID INTEGER");
-  } catch {
-    // Column already exists — ignore
-  }
+  // entity it describes.
+  await addColumn("Logs", "Entity_Type", "TEXT");
+  await addColumn("Logs", "Entity_ID", "INTEGER");
 
   // Phase 4: manual drag-reorder needs a persisted sort key on Tasks + Notes.
-  // Guarded ALTER (no ADD COLUMN IF NOT EXISTS in SQLite); backfill Position=ID
-  // so existing rows keep their current (ID) order until the user drags.
+  // Backfill Position=ID so existing rows keep their current (ID) order until the user drags.
   for (const tbl of ["Tasks", "Notes"]) {
-    try {
-      await d.execute(`ALTER TABLE ${tbl} ADD COLUMN Position INTEGER`);
-    } catch {
-      // Column already exists — ignore
-    }
+    await addColumn(tbl, "Position", "INTEGER");
     await d.execute(`UPDATE ${tbl} SET Position = ID WHERE Position IS NULL`);
   }
 
-  // v0.3: optional per-task reminder day (guarded ALTER, like the columns above).
-  try {
-    await d.execute("ALTER TABLE Tasks ADD COLUMN Reminder_Date TEXT");
-  } catch {
-    // Column already exists — ignore
-  }
+  // v0.3: optional per-task reminder day.
+  await addColumn("Tasks", "Reminder_Date", "TEXT");
 
   // v0.4: repeating tasks. Repeat_From points at the occurrence this one follows.
-  for (const column of ["Repeat TEXT", "Repeat_From INTEGER REFERENCES Tasks(ID) ON DELETE SET NULL"]) {
-    try {
-      await d.execute(`ALTER TABLE Tasks ADD COLUMN ${column}`);
-    } catch {
-      // Column already exists — ignore
-    }
-  }
+  await addColumn("Tasks", "Repeat", "TEXT");
+  await addColumn("Tasks", "Repeat_From", "INTEGER REFERENCES Tasks(ID) ON DELETE SET NULL");
 
   // v0.5.2: notes that are put away.
-  try {
-    await d.execute("ALTER TABLE Notes ADD COLUMN Archived INTEGER NOT NULL DEFAULT 0");
-  } catch {
-    // Column already exists — ignore
-  }
+  await addColumn("Notes", "Archived", "INTEGER NOT NULL DEFAULT 0");
 
   // v0.5.3: the reminder day that was shown, so it is never shown twice. The daily summary has had those until its last day.
-  try {
-    // Together: with the column there, the next start would leave out the second.
-    await allOrNothing([
-      ["ALTER TABLE Tasks ADD COLUMN Reminded_Date TEXT", []],
-      ["UPDATE Tasks SET Reminded_Date = Reminder_Date WHERE Reminder_Date <= ?1", [localStorage.getItem(LAST_SUMMARY)]],
-    ]);
-  } catch {
-    // Column already exists — ignore
-  }
+  // Together: with the column there, the next start would leave out the second.
+  if (await lacks("Tasks", "Reminded_Date")) await allOrNothing([
+    ["ALTER TABLE Tasks ADD COLUMN Reminded_Date TEXT", []],
+    ["UPDATE Tasks SET Reminded_Date = Reminder_Date WHERE Reminder_Date <= ?1", [localStorage.getItem(LAST_SUMMARY)]],
+  ]);
 
   // Phase 2: indexes for the new read paths (calendar sync, bidirectional links,
   // category cascade, and reverse-chronological log reads).
@@ -176,6 +174,8 @@ export async function initSchema(): Promise<void> {
   await d.execute("CREATE INDEX IF NOT EXISTS idx_tasks_comp ON Tasks(Completion_Date)");
   await d.execute("CREATE INDEX IF NOT EXISTS idx_tasks_dead ON Tasks(Deadline_Date)");
   await d.execute("CREATE INDEX IF NOT EXISTS idx_logs_ts ON Logs(Timestamp DESC)");
+
+  await d.execute(`PRAGMA user_version = ${SCHEMA}`);
 }
 
 /** Mark the database as "seeded" so older builds that DID insert placeholder
@@ -184,7 +184,7 @@ export async function markSeeded(): Promise<void> {
   localStorage.setItem("vellum_seeded", "true");
 }
 
-/** Fetch all tasks with category name */
+/** Fetch all tasks with category name. A new one has no Position until the next start: then it gets its ID, so it counts as that here too. */
 export async function fetchTasks(): Promise<Task[]> {
   const d = await getDb();
   // Aggregate ALL tags per task from Task_Tags. \x1f (unit separator) avoids
@@ -214,7 +214,7 @@ export async function fetchTasks(): Promise<Task[]> {
               WHERE TT.Task_ID = Tasks.ID) AS Tags
      FROM Tasks
      JOIN Categories PC ON Tasks.Category_ID = PC.ID
-     ORDER BY Tasks.Position, Tasks.ID`
+     ORDER BY COALESCE(Tasks.Position, Tasks.ID), Tasks.ID`
   );
   return rows.map((r) => {
     const raw = r.Tags ? r.Tags.split("\x1f") : [];
@@ -237,17 +237,6 @@ export async function fetchTasks(): Promise<Task[]> {
   });
 }
 
-/** Get a category's ID, creating it if missing. */
-async function getOrCreateCategoryId(d: Database, name: string): Promise<number> {
-  const rows = await d.select<{ ID: number }[]>(
-    "SELECT ID FROM Categories WHERE Name = ?1",
-    [name]
-  );
-  if (rows.length > 0) return rows[0].ID;
-  const result = await d.execute("INSERT INTO Categories (Name) VALUES (?1)", [name]);
-  return result.lastInsertId as number;
-}
-
 /** Creates the category if missing. */
 const addTag = (name: string): Statement => ["INSERT INTO Categories (Name) SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM Categories WHERE Name = ?1)", [name]];
 
@@ -255,7 +244,7 @@ const addTag = (name: string): Statement => ["INSERT INTO Categories (Name) SELE
 export async function fetchNotes(): Promise<Note[]> {
   const d = await getDb();
   const rows = await d.select<{ ID: number; Title: string; Content: string; Archived: number }[]>(
-    "SELECT ID, Title, Content, Archived FROM Notes ORDER BY Position, ID"
+    "SELECT ID, Title, Content, Archived FROM Notes ORDER BY COALESCE(Position, ID), ID"
   );
   return rows.map((r) => ({
     id: `n${r.ID}`,
@@ -352,37 +341,6 @@ export async function createTask(
   return { taskId: lastRows[0]?.ID };
 }
 
-/** Add a single tag to a task (creates the category if missing). */
-export async function addTaskTag(taskId: number, tagName: string): Promise<void> {
-  const d = await getDb();
-  const catId = await getOrCreateCategoryId(d, tagName.trim());
-  await d.execute("INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ?2)", [taskId, catId]);
-  await logAction("TASK_EDITED", `Tagged task #${taskId} with [${tagName}]`);
-}
-
-/** Remove a tag from a task. Refuses to drop the last tag; repoints the primary
- *  (Category_ID) to a surviving tag if the removed one was primary. */
-export async function removeTaskTag(taskId: number, tagName: string): Promise<void> {
-  const d = await getDb();
-  const rows = await d.select<{ ID: number }[]>("SELECT ID FROM Categories WHERE Name = ?1", [tagName]);
-  if (rows.length === 0) return;
-  const tagId = rows[0].ID;
-
-  const remaining = await d.select<{ Tag_ID: number }[]>(
-    "SELECT Tag_ID FROM Task_Tags WHERE Task_ID = ?1 AND Tag_ID != ?2",
-    [taskId, tagId]
-  );
-  if (remaining.length === 0) return; // never leave a task tag-less
-
-  await d.execute("DELETE FROM Task_Tags WHERE Task_ID = ?1 AND Tag_ID = ?2", [taskId, tagId]);
-  // If we removed the primary, repoint Category_ID to a survivor.
-  await d.execute(
-    "UPDATE Tasks SET Category_ID = ?1 WHERE ID = ?2 AND Category_ID = ?3",
-    [remaining[0].Tag_ID, taskId, tagId]
-  );
-  await logAction("TASK_EDITED", `Removed tag [${tagName}] from task #${taskId}`);
-}
-
 /** Update task title (inline edit) */
 export async function updateTaskTitle(
   taskId: number,
@@ -462,32 +420,30 @@ export async function updateNote(noteId: number, title: string, content: string)
 type RepeatRow = { Title: string; Deadline_Date: string | null; Reminder_Date: string | null; Completion_Date: string | null; Repeat: string | null };
 
 /**
- * Add the next occurrence of a repeating task; undefined when there is nothing
- * to add. The guard sits inside the INSERT, so one task never gets two.
+ * What adds the next occurrence of a repeating task, with its tags and note links.
  * A reminder of its own up to the day `over` is not made up for: it was over before the task was there.
  */
-async function addNextOccurrence(d: Database, taskId: number, row: RepeatRow, today: string, over: string): Promise<Task | undefined> {
-  if (!row.Repeat || !row.Deadline_Date) return undefined;
+function nextOccurrence(taskId: number, row: RepeatRow, today: string, over: string): Statement[] {
+  if (!row.Repeat || !row.Deadline_Date) return [];
   const due = nextDue(row.Repeat, row.Deadline_Date, today);
   const reminder = shiftReminder(row.Reminder_Date ?? undefined, row.Deadline_Date, due);
-  const result = await d.execute(
-    `INSERT INTO Tasks (Category_ID, Title, Status, Deadline_Date, Reminder_Date, Position, Repeat, Repeat_From, Reminded_Date)
-     SELECT Category_ID, Title, 'pending', ?2, ?3, COALESCE(Position, ID), Repeat, ID, ?4 FROM Tasks
-      WHERE ID = ?1 AND NOT EXISTS (SELECT 1 FROM Tasks WHERE Repeat_From = ?1)`,
-    [taskId, due, reminder ?? null, reminder && reminder <= over ? reminder : null]
-  );
-  if (result.rowsAffected !== 1) return undefined;
-  const newId = result.lastInsertId as number;
-  await d.execute("INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) SELECT ?2, Tag_ID FROM Task_Tags WHERE Task_ID = ?1", [taskId, newId]);
-  await d.execute("INSERT OR IGNORE INTO Note_Task_Tags (Note_ID, Task_ID) SELECT Note_ID, ?2 FROM Note_Task_Tags WHERE Task_ID = ?1", [taskId, newId]);
-  return (await fetchTasks()).find((t) => t.id === `t${newId}`);
+  const added = "(SELECT MAX(ID) FROM Tasks WHERE Repeat_From = ?1)";
+  return [
+    [
+      `INSERT INTO Tasks (Category_ID, Title, Status, Deadline_Date, Reminder_Date, Position, Repeat, Repeat_From, Reminded_Date)
+       SELECT Category_ID, Title, 'pending', ?2, ?3, COALESCE(Position, ID), Repeat, ID, ?4 FROM Tasks WHERE ID = ?1`,
+      [taskId, due, reminder ?? null, reminder && reminder <= over ? reminder : null],
+    ],
+    [`INSERT INTO Task_Tags (Task_ID, Tag_ID) SELECT ${added}, Tag_ID FROM Task_Tags WHERE Task_ID = ?1`, [taskId]],
+    [`INSERT INTO Note_Task_Tags (Note_ID, Task_ID) SELECT Note_ID, ${added} FROM Note_Task_Tags WHERE Task_ID = ?1`, [taskId]],
+  ];
 }
 
 /**
- * Undo of the above: delete the next occurrence unless the user has changed it.
- * Position doesn't count as a change, every drag rewrites it. Returns its ID.
+ * The next occurrence that reopening takes back: its ID, unless the user has changed it.
+ * Position doesn't count as a change, every drag rewrites it.
  */
-async function removeUntouchedNext(d: Database, taskId: number, row: RepeatRow): Promise<number | undefined> {
+async function untouchedNext(d: Database, taskId: number, row: RepeatRow): Promise<number | undefined> {
   if (!row.Repeat || !row.Deadline_Date || !row.Completion_Date) return undefined;
   const due = nextDue(row.Repeat, row.Deadline_Date, row.Completion_Date);
   const reminder = shiftReminder(row.Reminder_Date ?? undefined, row.Deadline_Date, due);
@@ -503,7 +459,6 @@ async function removeUntouchedNext(d: Database, taskId: number, row: RepeatRow):
       (await d.select<{ v: number }[]>(`SELECT ${column} AS v FROM ${table} WHERE Task_ID = ?1 ORDER BY v`, [id])).map((r) => r.v).join();
     if ((await ids(taskId)) !== (await ids(nextId))) return undefined;
   }
-  await d.execute("DELETE FROM Tasks WHERE ID = ?1", [nextId]);
   return nextId;
 }
 
@@ -519,8 +474,8 @@ export async function toggleTaskCompletion(
   over = ""
 ): Promise<{ added?: Task; removedId?: string }> {
   const d = await getDb();
-  const rows = await d.select<(RepeatRow & { Category_Name: string })[]>(
-    `SELECT Tasks.Title, Tasks.Deadline_Date, Tasks.Reminder_Date, Tasks.Completion_Date, Tasks.Repeat, Categories.Name AS Category_Name
+  const rows = await d.select<(RepeatRow & { Category_Name: string; Followed: number })[]>(
+    `SELECT EXISTS (SELECT 1 FROM Tasks AS Next WHERE Next.Repeat_From = Tasks.ID) AS Followed, Tasks.Title, Tasks.Deadline_Date, Tasks.Reminder_Date, Tasks.Completion_Date, Tasks.Repeat, Categories.Name AS Category_Name
        FROM Tasks JOIN Categories ON Tasks.Category_ID = Categories.ID WHERE Tasks.ID = ?1`,
     [taskId]
   );
@@ -529,17 +484,19 @@ export async function toggleTaskCompletion(
   const name = `task: "${row.Title}" in [${row.Category_Name}]`;
 
   if (currentlyCompleted) {
-    // This order too leaves nothing lost when it stops halfway.
-    await d.execute("UPDATE Tasks SET Status = 'pending', Completion_Date = NULL WHERE ID = ?1", [taskId]);
-    const removed = await removeUntouchedNext(d, taskId, row);
+    const removed = await untouchedNext(d, taskId, row);
+    await allOrNothing([
+      ["UPDATE Tasks SET Status = 'pending', Completion_Date = NULL WHERE ID = ?1", [taskId]],
+      ...(removed === undefined ? [] : [["DELETE FROM Tasks WHERE ID = ?1", [removed]] as Statement]),
+    ]);
     await logAction("TASK_REOPENED", `Reopened ${name}`);
     return { added: undefined, removedId: removed === undefined ? undefined : `t${removed}` };
   }
 
-  // Next one first: if Vellum dies in between, finishing again completes the
-  // job, while the other order would silently end the repeat.
-  const added = await addNextOccurrence(d, taskId, row, today, over);
-  await d.execute("UPDATE Tasks SET Status = 'completed', Completion_Date = ?2 WHERE ID = ?1", [taskId, today]);
+  // A task never gets two next ones.
+  const next = row.Followed ? [] : nextOccurrence(taskId, row, today, over);
+  await allOrNothing([...next, ["UPDATE Tasks SET Status = 'completed', Completion_Date = ?2 WHERE ID = ?1", [taskId, today]]]);
+  const added = next.length > 0 ? (await fetchTasks()).find((t) => t.repeatFrom === `t${taskId}`) : undefined;
   await logAction("TASK_COMPLETED", `Completed ${name}${added ? ` · next ${added.deadlineDate}` : ""}`);
   return { added, removedId: undefined };
 }
@@ -554,7 +511,8 @@ export async function linkNoteToTask(
     "INSERT OR IGNORE INTO Note_Task_Tags (Note_ID, Task_ID) VALUES (?1, ?2)",
     [noteId, taskId]
   );
-  await logAction("NOTE_LINKED", `Linked note #${noteId} to task #${taskId}`);
+  await logAction("NOTE_LINKED", d.select<{ Note: string; Task: string }[]>("SELECT Notes.Title AS Note, Tasks.Title AS Task FROM Notes, Tasks WHERE Notes.ID = ?1 AND Tasks.ID = ?2", [noteId, taskId])
+    .then(([row]) => `Linked note: "${row.Note}" to "${row.Task}"`));
 }
 
 /** Unlink a note from a task */
@@ -585,7 +543,8 @@ export async function linkNoteToTag(
     [noteId, tagName]
   );
   if (linkedCount > 0) {
-    await logAction("NOTE_LINKED", `Linked note #${noteId} to tag "${tagName}" (${linkedCount} tasks)`);
+    await logAction("NOTE_LINKED", d.select<{ Title: string }[]>("SELECT Title FROM Notes WHERE ID = ?1", [noteId])
+      .then(([row]) => `Linked note: "${row.Title}" to ${linkedCount} ${linkedCount === 1 ? "task" : "tasks"} with the tag "${tagName}"`));
   }
 }
 
@@ -735,18 +694,22 @@ export async function createNote(
   return { noteId };
 }
 
-/** Fetch all logs */
-export async function fetchLogs(): Promise<LogEntry[]> {
+type LogRow = { ID: number; Timestamp: string; Action_Type: string; Detail: string };
+const logEntry = (r: LogRow): LogEntry => ({ id: r.ID, timestamp: r.Timestamp, actionType: r.Action_Type, detail: r.Detail });
+
+/** The newest lines of the log, and whether there are older ones. */
+export async function fetchLogs(limit: number): Promise<{ logs: LogEntry[]; older: boolean }> {
   const d = await getDb();
-  const rows = await d.select<
-    { ID: number; Timestamp: string; Action_Type: string; Detail: string }[]
-  >("SELECT ID, Timestamp, Action_Type, Detail FROM Logs ORDER BY ID DESC");
-  return rows.map((r) => ({
-    id: r.ID,
-    timestamp: r.Timestamp,
-    actionType: r.Action_Type,
-    detail: r.Detail,
-  }));
+  const rows = await d.select<LogRow[]>("SELECT ID, Timestamp, Action_Type, Detail FROM Logs ORDER BY ID DESC LIMIT ?1", [limit + 1]);
+  return { logs: rows.slice(0, limit).map(logEntry), older: rows.length > limit };
+}
+
+/** The focus sessions finished on this day. */
+export async function fetchFocusLog(day: string): Promise<LogEntry[]> {
+  const d = await getDb();
+  const rows = await d.select<LogRow[]>(
+    "SELECT ID, Timestamp, Action_Type, Detail FROM Logs WHERE Timestamp BETWEEN ?1 AND ?1 || ' 23:59:59' AND Action_Type = 'FOCUS_COMPLETED' ORDER BY ID DESC", [day]);
+  return rows.map(logEntry);
 }
 
 /** Factory reset: delete all data from all tables. If it fails nothing has changed. */
@@ -764,39 +727,52 @@ export async function factoryReset(): Promise<void> {
   localStorage.removeItem("is_fake_maximized");
 }
 
+/** One drag after the other, so the last one is what stays. */
+let dragged: Promise<void> = Promise.resolve();
 /** Persist a manual drag order: Position = index in the given id list. */
-export async function reorderTasksDb(orderedIds: number[]): Promise<void> {
-  const d = await getDb();
-  for (let i = 0; i < orderedIds.length; i++) {
-    await d.execute("UPDATE Tasks SET Position = ?1 WHERE ID = ?2", [i, orderedIds[i]]);
-  }
+function storeOrder(table: "Tasks" | "Notes", orderedIds: number[]): Promise<void> {
+  const stored = dragged.then(() => allOrNothing(orderedIds.map((id, i): Statement => [`UPDATE ${table} SET Position = ?1 WHERE ID = ?2`, [i, id]])));
+  dragged = stored.catch(() => {});
+  return stored;
 }
-
-/** Persist a manual drag order for notes. */
-export async function reorderNotesDb(orderedIds: number[]): Promise<void> {
-  const d = await getDb();
-  for (let i = 0; i < orderedIds.length; i++) {
-    await d.execute("UPDATE Notes SET Position = ?1 WHERE ID = ?2", [i, orderedIds[i]]);
-  }
-}
+export const reorderTasksDb = (orderedIds: number[]): Promise<void> => storeOrder("Tasks", orderedIds);
+export const reorderNotesDb = (orderedIds: number[]): Promise<void> => storeOrder("Notes", orderedIds);
 
 /** Log an action. Best effort: what it is about is stored already, and must not look as if it failed. */
 export async function logAction(
   actionType: string,
-  detail: string
+  detail: string | Promise<string>
 ): Promise<void> {
   try {
+    const text = await detail;
     const d = await getDb();
     await d.execute(
       "INSERT INTO Logs (Action_Type, Detail) VALUES (?1, ?2)",
-      [actionType, detail]
+      [actionType, text]
     );
   } catch (err) {
     console.error("Writing to the log failed:", err);
   }
 }
 
-/** What a backup holds of each table: its name, columns and order. */
+/** The text of a note went from so many characters to so many. Every pause in typing saves it, so what
+ *  comes within ten minutes of a line about that note goes into it. Best effort, like every line. */
+export async function logNoteEdit(noteId: number, title: string, from: number, to: number): Promise<void> {
+  const line = (start: number) => `Edited note: "${title}" · ${to >= start ? "+" : "−"}${Math.abs(to - start)} chars (${start} → ${to})`;
+  try {
+    const d = await getDb();
+    const [last] = await d.select<{ ID: number; Detail: string }[]>(
+      `SELECT ID, Detail FROM Logs WHERE Timestamp BETWEEN datetime('now', 'localtime', '-10 minutes') AND datetime('now', 'localtime')
+          AND Action_Type = 'NOTE_EDITED' AND Entity_Type = 'note' AND Entity_ID = ?1 ORDER BY ID DESC LIMIT 1`, [noteId]);
+    const start = /\((\d+) → \d+\)$/.exec(last?.Detail ?? "");
+    if (start) await d.execute("UPDATE Logs SET Detail = ?2 WHERE ID = ?1", [last.ID, line(Number(start[1]))]);
+    else await d.execute("INSERT INTO Logs (Action_Type, Detail, Entity_Type, Entity_ID) VALUES ('NOTE_EDITED', ?1, 'note', ?2)", [line(from), noteId]);
+  } catch (err) {
+    console.error("Writing to the log failed:", err);
+  }
+}
+
+/** What a backup holds of each table: its name, columns and order. Also the order of an import: a row comes after what it points at. */
 const DUMP: Record<keyof BackupTables, [table: string, columns: string, order: string]> = {
   categories: ["Categories", "ID, Name", "ID"],
   tasks: ["Tasks", "ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position, Repeat, Repeat_From, Reminded_Date", "ID"],
@@ -825,21 +801,30 @@ export async function dumpTables(): Promise<BackupTables> {
 export async function replaceAllTables(b: BackupTables): Promise<void> {
   await allOrNothing([
     ...EMPTY_ALL,
-    ...b.categories.map((c): Statement => ["INSERT INTO Categories (ID, Name) VALUES (?1, ?2)", [c.ID, c.Name]]),
-    // By ID, so a task exists before the one that follows it points at it.
-    ...[...b.tasks].sort((x, y) => x.ID - y.ID).map((t): Statement => [
-      "INSERT INTO Tasks (ID, Category_ID, Title, Deadline_Date, Completion_Date, Reminder_Date, Status, Position, Repeat, Repeat_From, Reminded_Date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-      [t.ID, t.Category_ID, t.Title, t.Deadline_Date, t.Completion_Date, t.Reminder_Date, t.Status, t.Position, t.Repeat, t.Repeat_From, t.Reminded_Date],
-    ]),
-    ...b.taskTags.map((r): Statement => ["INSERT INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ?2)", [r.Task_ID, r.Tag_ID]]),
-    ...b.notes.map((n): Statement => [
-      "INSERT INTO Notes (ID, Title, Content, Position, Archived) VALUES (?1, ?2, ?3, ?4, ?5)",
-      [n.ID, n.Title, n.Content, n.Position, n.Archived],
-    ]),
-    ...b.noteTaskTags.map((r): Statement => ["INSERT INTO Note_Task_Tags (Note_ID, Task_ID) VALUES (?1, ?2)", [r.Note_ID, r.Task_ID]]),
-    ...b.logs.map((l): Statement => [
-      "INSERT INTO Logs (Timestamp, Action_Type, Detail, Entity_Type, Entity_ID) VALUES (?1, ?2, ?3, ?4, ?5)",
-      [l.Timestamp, l.Action_Type, l.Detail, l.Entity_Type, l.Entity_ID],
-    ]),
+    ...(Object.keys(DUMP) as (keyof BackupTables)[]).flatMap((key) => {
+      const [table, list] = DUMP[key];
+      const columns = list.split(", ");
+      const sql = `INSERT INTO ${table} (${list}) VALUES (${columns.map((_, i) => `?${i + 1}`).join(", ")})`;
+      const rows = b[key] as Row[];
+      // By ID, so a task exists before the one that follows it points at it.
+      return (key === "tasks" ? [...rows].sort((x, y) => Number(x.ID) - Number(y.ID)) : rows).map((row): Statement => [sql, columns.map((c) => row[c])]);
+    }),
   ]);
+}
+
+/**
+ * For a damaged file: the backup goes into a new one, and only when that is whole does it take the
+ * place of the damaged one, which stays next to it under the name that comes back (src-tauri/src/database.rs).
+ */
+export async function replaceDamaged(b: BackupTables, day: string): Promise<string> {
+  const damaged = url;
+  const use = (file: string) => { url = file; db = null; checked = false; };
+  try {
+    use(damaged.replace(/\.db$/, "-new.db"));
+    await initSchema();
+    await replaceAllTables(b);
+  } finally {
+    use(damaged);
+  }
+  return invoke<string>("replace_damaged", { db: damaged, day });
 }

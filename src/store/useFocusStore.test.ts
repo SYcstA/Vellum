@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const logAction = vi.fn(async (_type: string, _detail: string) => {});
 const refreshLogs = vi.fn(async () => {});
+const refreshFocusLog = vi.fn(async () => {});
 const notify = vi.fn(async (_title: string, _body: string) => {});
 vi.mock("./db", () => ({ logAction }));
-vi.mock("./useAppStore", () => ({ useAppStore: { getState: () => ({ refreshLogs }) } }));
+vi.mock("./useAppStore", () => ({ useAppStore: { getState: () => ({ refreshLogs, refreshFocusLog }) } }));
 vi.mock("../utils/notify", () => ({ notify }));
 const playChime = vi.fn((_kind: string, _sound: string) => {});
 vi.mock("../utils/chime", async (original) => ({ ...(await original<typeof import("../utils/chime")>()), playChime }));
@@ -38,6 +39,7 @@ describe("useFocusStore", () => {
     expect(notify.mock.calls).toEqual([["Focus done", '"Write report", 25 min. Take a 5 min break.']]);
     expect(s.getState().timer.phase).toBe("break");
     await vi.waitFor(() => expect(refreshLogs).toHaveBeenCalledTimes(1));
+    expect(refreshFocusLog).toHaveBeenCalledTimes(1);
     seconds(s, 5 * 60);
     expect(notify.mock.calls[1]).toEqual(["Break over", "Ready for the next session."]);
     expect(s.getState().timer).toMatchObject({ phase: "idle", task });

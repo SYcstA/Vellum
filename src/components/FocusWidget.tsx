@@ -32,13 +32,15 @@ export function MinutesInput({ label, value, max, onCommit }: { label: string; v
 }
 
 function FocusWidget() {
-  const logs = useAppStore((s) => s.logs);
-  const refreshLogs = useAppStore((s) => s.refreshLogs);
+  const log = useAppStore((s) => s.focusLog);
+  const refreshFocusLog = useAppStore((s) => s.refreshFocusLog);
+  const loaded = useAppStore((s) => s.loaded);
+  const dataEpoch = useAppStore((s) => s.dataEpoch);
   const { timer, focusMin, breakMin, autoMini, sound, setLengths, setAutoMini, setSound, pause, resume, stop } = useFocusStore();
 
-  useEffect(() => { refreshLogs().catch((err) => console.error("Loading the log failed:", err)); }, [refreshLogs]);
   const today = useLocalToday();
-  const total = useMemo(() => focusToday(logs, today), [logs, today]);
+  useEffect(() => { refreshFocusLog().catch((err) => console.error("Loading the log failed:", err)); }, [refreshFocusLog, today, loaded, dataEpoch]);
+  const total = useMemo(() => focusToday(log, today), [log, today]);
 
   const { phase, running } = timer;
   const chimeName = CHIMES.find((c) => c.id === sound)?.name;

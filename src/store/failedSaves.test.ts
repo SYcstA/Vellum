@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { all, failWhen, freshSqlite, holdWhen } from "./testSqlite";
-import { dumpTables, initSchema } from "./db";
+import { dumpTables, fetchAllTags, fetchNotes, fetchNoteTaskLinks, fetchTasks, initSchema } from "./db";
 import { useAppStore } from "./useAppStore";
 import { saveTyped } from "../utils/draft";
 
@@ -82,6 +82,84 @@ describe("a save that fails", () => {
     expect(all("SELECT Title FROM Tasks").map((t) => t.Title)).toEqual(["Renamed", "New"]);
     expect(s().tasks.map((t) => t.text)).toEqual(["Renamed", "New"]);
     expect(s().saveFailed.todo).toBeUndefined();
+  });
+});
+
+describe("a save that fails while something else is saved", () => {
+  const screen = (now: Pick<ReturnType<typeof s>, "tasks" | "notes" | "noteTaskLinks" | "tags">) => ({
+    tasks: now.tasks.map((t) => [t.id, t.text, [...t.tags].sort(), t.deadlineDate]), notes: now.notes.map((n) => [n.id, n.title]),
+    links: now.noteTaskLinks.map((l) => l.noteId + l.taskId).sort(), tags: now.tags,
+  });
+  const stored = async () => screen({ tasks: await fetchTasks(), notes: await fetchNotes(), noteTaskLinks: await fetchNoteTaskLinks(), tags: await fetchAllTags() });
+  const everything = async () => { await s().addTask("Meanwhile", ["Urgent"]); await s().addNote("Meanwhile", ""); await s().linkNote("n2", "t3"); };
+
+  it.each<[string, RegExp, () => Promise<unknown>, (() => Promise<unknown>)?]>([
+    ["a new task", /INSERT INTO Tasks/, () => s().addTask("New", ["Home"]), () => s().addCategoryAction("Urgent")],
+    ["a task's name", /SET Title/, () => s().editTaskTitle(1, "Renamed")],
+    ["a task's details", /SET Title/, () => s().editTaskFully(1, "Renamed", ["Home"], "2027-01-01")],
+    ["a deleted tag", /DELETE FROM Categories/, () => s().deleteCategoryAction("Office").catch(() => {})],
+    ["a new order of the tasks", /SET Position/, () => s().reorderTasks(["t2", "t1"])],
+    ["a new order of the notes", /SET Position/, () => s().reorderNotes(["n2", "n1"])],
+    ["a removed link", /DELETE FROM Note_Task_Tags/, () => s().unlinkNote("n1", "t1")],
+    ["a removed link to a tag", /DELETE FROM Note_Task_Tags/, () => s().unlinkNoteFromTagName("n1", "Work")],
+  ])("takes back only its own change: %s", async (_what, sql, act, meanwhile = everything) => {
+    await s().editTaskFully(1, "Report", ["Work", "Office"], "2026-12-30");
+    await s().editTaskFully(2, "Second", ["Office"]);
+    let free = () => {};
+    holdWhen(sql, new Promise((done) => { free = done; }));
+    const done = act();
+    await vi.advanceTimersByTimeAsync(1);
+    await meanwhile();
+    failWhen(sql);
+    free();
+    await done;
+    failWhen(null);
+    expect(Object.values(s().saveFailed)).toContain("Could not save.");
+    expect(screen(s())).toEqual(await stored());
+    expect(s().tags).toContain("Urgent");
+  });
+
+  it("leaves a task that was changed once more as it is by then", async () => {
+    let free = () => {};
+    holdWhen(/SET Title/, new Promise((done) => { free = done; }));
+    const done = s().editTaskTitle(1, "Renamed");
+    await vi.advanceTimersByTimeAsync(1);
+    holdWhen(/nothing/, Promise.resolve());
+    await s().editTaskTitle(1, "Renamed again");
+    failWhen(/SET Title/);
+    free();
+    await done;
+    expect(s().tasks[0].text).toBe("Renamed again");
+  });
+
+  it("of several drags shows the order that was stored last", async () => {
+    await s().addTask("Third", ["Work"]);
+    const ids = () => s().tasks.map((t) => t.id);
+    const drags = async (...fail: boolean[]) => {
+      const free: (() => void)[] = [];
+      const orders = [["t2", "t1", "t3"], ["t3", "t2", "t1"], ["t1", "t3", "t2"]];
+      holdWhen(/SET Position/, new Promise((done) => { free.push(done); }));
+      const all = orders.map((o) => s().reorderTasks(o));
+      await vi.advanceTimersByTimeAsync(1);
+      for (const [i, broken] of fail.entries()) {
+        const release = free[i];
+        if (i < 2) holdWhen(/SET Position/, new Promise((done) => { free.push(done); }));
+        failWhen(broken ? /SET Position/ : null);
+        release();
+        await all[i];
+        await vi.advanceTimersByTimeAsync(1);
+      }
+      failWhen(null);
+      expect(ids()).toEqual((await fetchTasks()).map((t) => t.id));
+    };
+    await drags(true, false, false);
+    expect(ids()).toEqual(["t1", "t3", "t2"]);
+    await s().reorderTasks(["t1", "t2", "t3"]);
+    await drags(false, true, true);
+    expect(ids()).toEqual(["t2", "t1", "t3"]);
+    await s().reorderTasks(["t1", "t2", "t3"]);
+    await drags(true, true, true);
+    expect(ids()).toEqual(["t1", "t2", "t3"]);
   });
 });
 

@@ -30,6 +30,7 @@ beforeEach(async () => {
   await s().linkNote("n2", "t2");
   await s().linkNote("n1", "t2");
   await s().linkNote("n2", "t3");
+  useAppStore.setState({ isLogOpen: true });
   await s().markReminded(["t2"]);
   await s().reorderTasks(["t3", "t2", "t1"]);
   await s().reorderNotes(["n3", "n2", "n1"]);
