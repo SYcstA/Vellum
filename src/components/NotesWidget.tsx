@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useRef, useEffect, useCallback } from "react";
+import { lazy, Suspense, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { noteContentToHtml, stripHtml } from "../utils/notes";
 import { Archive, ArchiveRestore, ChevronRight, Circle, CircleCheck, GripVertical, X } from "lucide-react";
@@ -32,7 +32,7 @@ function NotesWidget() {
   const setNoteArchived = useAppStore((s) => s.setNoteArchived);
   const addNote = useAppStore((s) => s.addNote);
   const reorderNotes = useAppStore((s) => s.reorderNotes);
-  const light = useAppStore((s) => s.widgetThemeColor === "light");
+  const theme = useAppStore((s) => s.widgetThemeColor);
   const loaded = useAppStore((s) => s.loaded);
   const sheet = useSheet();
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
@@ -68,10 +68,12 @@ function NotesWidget() {
 
   // Manual search over note title + plain-text (HTML-stripped) content.
   const noteQuery = noteSearch.trim().toLowerCase();
-  const found = noteQuery
-    ? notes.filter((n) => n.title.toLowerCase().includes(noteQuery) || stripHtml(n.text).toLowerCase().includes(noteQuery))
-    : notes;
-  const filteredNotes = found.filter((n) => !n.archived), filteredArchived = found.filter((n) => n.archived);
+  const [found, filteredNotes, filteredArchived] = useMemo(() => {
+    const found = noteQuery
+      ? notes.filter((n) => n.title.toLowerCase().includes(noteQuery) || stripHtml(n.text).toLowerCase().includes(noteQuery))
+      : notes;
+    return [found, found.filter((n) => !n.archived), found.filter((n) => n.archived)];
+  }, [notes, noteQuery]);
   const canReorderNotes = noteQuery === "" && filteredNotes.length > 1;
   const [archivedExpanded, setArchivedExpanded] = useState(false);
   // Also when a search finds nothing else.
@@ -227,8 +229,9 @@ function NotesWidget() {
 
   /** Makes way for another note; "Continue draft" brings the draft back. */
   const parkDraft = () => {
-    if (!addingNote) return;
-    saveDraft({ title: newNoteTitle, content: newNoteContent, parked: true });
+    const { adding, title, content } = draftRef.current;
+    if (!adding) return;
+    saveDraft({ title, content, parked: true });
     setAddingNote(false);
   };
   const openNote = (noteId: string) => { parkDraft(); setActiveNoteId(noteId); setHighlightedNoteId(noteId); };
@@ -289,6 +292,48 @@ function NotesWidget() {
     );
   };
 
+  // Typing in a note or in the new one draws the window again, but not this. What it calls must not hold the draft: see parkDraft.
+  const rows = useMemo(() => (
+    <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pb-4">
+      {loaded && !noteQuery && filteredNotes.length === 0 && <p className={`${EMPTY} pl-1`}>No notes.</p>}
+      {noteQuery && found.length === 0 && <p className={`${EMPTY} pl-1`}>No match.</p>}
+      {/* Drag-reorder only on the full (unsearched) list — reordering a
+          filtered subset is ambiguous. While searching, render plain. */}
+      {canReorderNotes ? (
+        <DragDropContext onDragEnd={onNotesDragEnd}>
+          <Droppable droppableId="notes-list">
+            {(dp) => (
+              <div ref={dp.innerRef} {...dp.droppableProps}>
+                {filteredNotes.map((note, idx) => (
+                  <Draggable key={note.id} draggableId={note.id} index={idx}>
+                    {(drag, snapshot) => {
+                      const node = renderNoteItem(note, drag.innerRef, drag.draggableProps, drag.dragHandleProps, snapshot.isDragging);
+                      // Portal dragging clone to <body> — Rnd's transform offsets it otherwise.
+                      return snapshot.isDragging ? createPortal(node, document.body) : node;
+                    }}
+                  </Draggable>
+                ))}
+                {dp.placeholder}
+              </div>
+            )}
+          </Droppable>
+        </DragDropContext>
+      ) : (
+        filteredNotes.map((note) => renderNoteItem(note))
+      )}
+      {/* As Completed in To-Do: collapsible, never draggable. */}
+      {filteredArchived.length > 0 && (
+        <div className="mt-2">
+          <button onClick={() => setArchivedExpanded(!archivedExpanded)} aria-expanded={archivedOpen} title="Archived notes" className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-1.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
+            <ChevronRight size={16} strokeWidth={1.75} className={`shrink-0 text-white/60 transition-transform duration-150 motion-reduce:transition-none ${archivedOpen ? "rotate-90" : ""}`} />
+            <span className="truncate tabular-nums">Archived ({filteredArchived.length})</span>
+          </button>
+          {archivedOpen && filteredArchived.map((note) => renderNoteItem(note))}
+        </div>
+      )}
+    </div>
+  ), [filteredNotes, activeNoteId, highlightedNoteId, archivedExpanded, loaded, theme, setNoteArchived]);
+
   return (
     <>
       <WidgetFrame name="notes" title="Notes" minWidth={380} minHeight={280} fallback={{ x: 900, y: 50, width: 480, height: 400 }}>
@@ -300,44 +345,7 @@ function NotesWidget() {
                 </button>
                 <input ref={searchRef} type="text" value={noteSearch} onChange={(e) => setNoteSearch(e.target.value)} placeholder="Search notes…" className={FIELD} />
               </div>
-              <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pb-4">
-              {loaded && !noteQuery && filteredNotes.length === 0 && <p className={`${EMPTY} pl-1`}>No notes.</p>}
-              {noteQuery && found.length === 0 && <p className={`${EMPTY} pl-1`}>No match.</p>}
-              {/* Drag-reorder only on the full (unsearched) list — reordering a
-                  filtered subset is ambiguous. While searching, render plain. */}
-              {canReorderNotes ? (
-                <DragDropContext onDragEnd={onNotesDragEnd}>
-                  <Droppable droppableId="notes-list">
-                    {(dp) => (
-                      <div ref={dp.innerRef} {...dp.droppableProps}>
-                        {filteredNotes.map((note, idx) => (
-                          <Draggable key={note.id} draggableId={note.id} index={idx}>
-                            {(drag, snapshot) => {
-                              const node = renderNoteItem(note, drag.innerRef, drag.draggableProps, drag.dragHandleProps, snapshot.isDragging);
-                              // Portal dragging clone to <body> — Rnd's transform offsets it otherwise.
-                              return snapshot.isDragging ? createPortal(node, document.body) : node;
-                            }}
-                          </Draggable>
-                        ))}
-                        {dp.placeholder}
-                      </div>
-                    )}
-                  </Droppable>
-                </DragDropContext>
-              ) : (
-                filteredNotes.map((note) => renderNoteItem(note))
-              )}
-              {/* As Completed in To-Do: collapsible, never draggable. */}
-              {filteredArchived.length > 0 && (
-                <div className="mt-2">
-                  <button onClick={() => setArchivedExpanded(!archivedExpanded)} aria-expanded={archivedOpen} title="Archived notes" className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-1.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
-                    <ChevronRight size={16} strokeWidth={1.75} className={`shrink-0 text-white/60 transition-transform duration-150 motion-reduce:transition-none ${archivedOpen ? "rotate-90" : ""}`} />
-                    <span className="truncate tabular-nums">Archived ({filteredArchived.length})</span>
-                  </button>
-                  {archivedOpen && filteredArchived.map((note) => renderNoteItem(note))}
-                </div>
-              )}
-              </div>
+              {rows}
             </div>
             {/* Draggable splitter: resize note list vs editor canvas. */}
             <div className="relative z-10 w-0 shrink-0">
@@ -371,7 +379,7 @@ function NotesWidget() {
                     : <LinkPicker by={list.by} label="Link tasks" placeholder="Search tasks and tags…" groups={pickGroups(selectedNote.id)} empty="No tasks yet." onClose={() => setList(null)} />)}
                   <div className="flex-1 min-h-0">
                     <Suspense fallback={<div className={`${EMPTY} h-full flex items-center justify-center`}>Loading editor…</div>}>
-                      <RichTextEditor value={contentValue} onChange={handleContentChange} dark={!light} />
+                      <RichTextEditor value={contentValue} onChange={handleContentChange} dark={theme !== "light"} />
                     </Suspense>
                   </div>
                 </>

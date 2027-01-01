@@ -223,6 +223,22 @@ it("moves notes by a handle like the one of To-Do; a click on it opens the note"
   expect(editorOf()).toBe("Two");
 });
 
+it("does not draw the list again for a key typed in a note or in the new one", async () => {
+  let drawn = 0;
+  const two = { id: "n2", text: "b", get title() { drawn++; return "Two"; } };
+  await act(async () => useAppStore.setState((s) => ({ notes: [s.notes[0], two] })));
+  expect(drawn).toBeGreaterThan(0);
+  drawn = 0;
+  act(() => type.body("<p>x</p>"));
+  expect(drawn).toBe(0);
+  act(() => useAppStore.setState({ pendingNoteAction: "new" }));
+  drawn = 0;
+  typeDraft("draft");
+  expect(drawn).toBe(0);
+  act(() => named("Move Two").click());
+  expect([editorOf(), loadDraft()?.content]).toEqual(["Two", "draft"]);
+});
+
 describe("the archive", () => {
   beforeEach(() => setNoteArchived.mockClear());
   const setNoteArchived = vi.fn(async (id: string, archived: boolean) => {
