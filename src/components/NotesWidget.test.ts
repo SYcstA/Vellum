@@ -108,7 +108,7 @@ const button = (text: string) => [...document.querySelectorAll("button")].find((
 const editorOf = () => host.querySelector<HTMLInputElement>("input[placeholder='Note title']")?.value;
 
 it("saves a new note with only a title as an empty note", async () => {
-  const addNote = vi.fn(async () => true);
+  const addNote = vi.fn(async () => "n9");
   await act(async () => useAppStore.setState({ addNote, pendingNoteAction: "new" }));
   const title = host.querySelector<HTMLInputElement>("input[placeholder='Note title']")!;
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(title, "Groceries");

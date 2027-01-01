@@ -163,6 +163,9 @@ export interface AppState {
   /** What happens to a note once all tasks linked to it are done. */
   notesDone: "ask" | "archive" | "keep";
   setNotesDone: (what: "ask" | "archive" | "keep") => void;
+  /** To-Do sorted by deadline instead of by hand. */
+  todoByDue: boolean;
+  setTodoByDue: (on: boolean) => void;
   setRemindersEnabled: (on: boolean) => void;
   setReminderWhenClosed: (on: boolean) => void;
   setReminderTime: (time: string) => void;
@@ -257,7 +260,8 @@ export interface AppState {
   /** The question about them is answered. */
   clearAskArchive: () => void;
   /** Resolves true once the note is in the database, false if the save failed. */
-  addNote: (title: string, content: string) => Promise<boolean>;
+  /** The new note's id, or false when it could not be saved. */
+  addNote: (title: string, content: string) => Promise<string | false>;
   resetAllData: () => Promise<void>;
 
   /* Tagging */
@@ -575,6 +579,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       setNoteSearchKey: (accelerator) => set({ noteSearchKey: accelerator }),
       notesDone: "ask" as const,
       setNotesDone: (what) => set({ notesDone: what }),
+      todoByDue: false,
+      setTodoByDue: (on) => set({ todoByDue: on }),
       setRemindersEnabled: (on) => set({ remindersEnabled: on }),
       setReminderWhenClosed: (on) => set({ reminderWhenClosed: on }),
       setReminderTime: (time) => set({ reminderTime: time }),
@@ -967,10 +973,10 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         const tempId = `n${maxId + 1}`;
         set({ notes: [...state.notes, { id: tempId, title, text: content }] });
         try {
-          const result = await createNoteDb(title, content);
-          set((s) => ({ notes: s.notes.map((n) => (n.id === tempId ? { ...n, id: `n${result.noteId}` } : n)) }));
+          const id = `n${(await createNoteDb(title, content)).noteId}`;
+          set((s) => ({ notes: s.notes.map((n) => (n.id === tempId ? { ...n, id } : n)) }));
           told(set, "notes", true);
-          return true;
+          return id;
         } catch (err) {
           console.error("Failed to create note, rolling back:", err);
           set((s) => ({ notes: s.notes.filter((n) => n.id !== tempId) }));
@@ -1156,6 +1162,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         noteNewKey: state.noteNewKey,
         noteSearchKey: state.noteSearchKey,
         notesDone: state.notesDone,
+        todoByDue: state.todoByDue,
         remindersEnabled: state.remindersEnabled,
         reminderWhenClosed: state.reminderWhenClosed,
         reminderTime: state.reminderTime,

@@ -315,3 +315,21 @@ describe("a note whose linked tasks are all done", () => {
     expect(JSON.parse(localStorage.getItem("productivity-app-storage")!).state.notesDone).toBe("archive");
   });
 });
+
+describe("sorting To-Do by deadline", () => {
+  it("is off until it is chosen, and then remembered", () => {
+    expect(s().todoByDue).toBe(false);
+    s().setTodoByDue(true);
+    expect(s().todoByDue).toBe(true);
+    expect(JSON.parse(localStorage.getItem("productivity-app-storage")!).state.todoByDue).toBe(true);
+    s().setTodoByDue(false);
+  });
+});
+
+describe("a new note", () => {
+  it("is told by its id, so it can be opened", async () => {
+    const id = await s().addNote("Just made", "x");
+    expect(s().notes.find((n) => n.title === "Just made")?.id).toBe(id);
+    expect(id).toMatch(/^n\d+$/);
+  });
+});
