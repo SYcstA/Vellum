@@ -225,3 +225,50 @@ describe("the name of a task", () => {
     expect([name().title, name().classList.contains("cursor-pointer")]).toEqual(["Double-click to edit", false]);
   });
 });
+
+describe.each(["New", "Edit task details"])("the tags field of %s", (way) => {
+  const field = () => q<HTMLInputElement>("[placeholder^='Tags']");
+  const type = (value: string, el = field()) => act(() => {
+    el.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const offered = () => [...document.querySelectorAll("[role=option]")].map((e) => e.textContent);
+  const saved: unknown[] = [];
+  beforeEach(() => {
+    saved.length = 0;
+    const save = (at: number) => async (...a: unknown[]) => { saved.push(a[at]); return true; };
+    act(() => useAppStore.setState({ tags: ["Home", "Hobby", "Urgent", "Work"], addTask: save(1), editTaskFully: save(2) } as never));
+    click(way);
+  });
+
+  it("suggests for the tag that is being typed, and keeps the others", () => {
+    type("Ho");
+    expect(offered()).toEqual(["Home", "Hobby"]);
+    type("Home, ho");
+    expect(offered()).toEqual(["Hobby"]); // not the one that is there
+    type("Home, urg");
+    act(() => q("[role=option]").click());
+    expect([field().value, offered(), document.activeElement]).toEqual(["Home, Urgent", [], field()]);
+    expect(document.querySelector("datalist")).toBeNull();
+  });
+
+  it("the arrows and Enter pick one, and Escape only closes the list", () => {
+    type("ho");
+    expect(field().getAttribute("aria-expanded")).toBe("true");
+    press(field(), "ArrowDown"); press(field(), "ArrowDown");
+    expect(document.getElementById(field().getAttribute("aria-activedescendant")!)!.textContent).toBe("Hobby");
+    press(field(), "Enter");
+    expect([field().value, saved]).toEqual(["Hobby", []]);
+    type("Hobby, ho");
+    press(field(), "Escape");
+    expect([offered(), field().value]).toEqual([[], "Hobby, ho"]);
+  });
+
+  it("Enter saves from there too", async () => {
+    type("Write", q<HTMLInputElement>("[placeholder='Task title…']"));
+    type("Home, New one");
+    await act(async () => { press(field(), "Enter"); });
+    expect(saved).toEqual([["Home", "New one"]]);
+  });
+});

@@ -17,7 +17,8 @@ import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
 import { Linked, LinkedList, LinkPicker, type LinkedItem, type PickRow } from "./Links";
 import { Dialog, useSheet } from "./Overlay";
-import { Box, choice, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, Message, PLAIN, RING, Select, SMALL, SOFT, TAG } from "./ui";
+import { Box, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, Message, PLAIN, RING, Select, SMALL, SOFT, TAG } from "./ui";
+import TagField from "./TagField";
 import WidgetFrame from "./WidgetFrame";
 
 const INPUT = `${FIELD} text-ellipsis`;
@@ -25,7 +26,6 @@ const HINT = "text-white/60 bg-white/5";
 
 function ToDoWidget() {
   const tasks = useAppStore((s) => s.tasks);
-  const tags = useAppStore((s) => s.tags);
   const notes = useAppStore((s) => s.notes);
   const noteTaskLinks = useAppStore((s) => s.noteTaskLinks);
   const linkNote = useAppStore((s) => s.linkNote);
@@ -53,7 +53,6 @@ function ToDoWidget() {
   const [inputRepeat, setInputRepeat] = useState<RepeatKind | "">(draft?.repeat ?? "");
   const [showAddForm, setShowAddForm] = useState(draft !== null);
   const [completedExpanded, setCompletedExpanded] = useState(false);
-  const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<{ taskId: string; taskTitle: string } | null>(null);
@@ -87,14 +86,6 @@ function ToDoWidget() {
     setTaskDraft(isToDoOpen ? draftRef.current : null);
   }, []);
 
-  const tagDatalistId = "todo-tag-suggestions";
-
-  const handleTagInput = (value: string) => {
-    setInputTag(value);
-    if (value.trim()) setTagSuggestions(tags.filter((t) => t.toLowerCase().includes(value.toLowerCase())));
-    else setTagSuggestions([]);
-  };
-  const selectTagSuggestion = (tag: string) => { setInputTag(tag); setTagSuggestions([]); };
   // Tags entered comma-separated → array (trimmed, de-duped, non-empty).
   const parseTags = (raw: string) => Array.from(new Set(raw.split(",").map((t) => t.trim()).filter(Boolean)));
   const handleSave = useCallback(async () => {
@@ -107,7 +98,7 @@ function ToDoWidget() {
     const { deadline, repeat } = repeatOnSave({ kind: inputRepeat, deadline: inputDeadline, today: localDateStr() });
     // Not saved: the form stays as it is.
     if (!(await addTask(title, tags, deadline || undefined, inputReminder || undefined, repeat))) return;
-    setInputRepeat(""); setInputTitle(""); setInputTag(""); setInputDeadline(""); setInputReminder(""); setReminderError(""); setShowAddForm(false); setTagSuggestions([]);
+    setInputRepeat(""); setInputTitle(""); setInputTag(""); setInputDeadline(""); setInputReminder(""); setReminderError(""); setShowAddForm(false);
   }, [inputTitle, inputTag, inputDeadline, inputReminder, inputRepeat, reminderTime, addTask]);
   const handleToggle = (taskId: string, currentlyCompleted: boolean) => toggleTask(parseInt(taskId.replace("t", ""), 10), currentlyCompleted);
   const handleDoubleClick = (taskId: string, currentText: string) => { clearTimeout(titleClick.current); setList(null); setEditingTaskId(taskId); setEditValue(currentText); };
@@ -310,14 +301,8 @@ function ToDoWidget() {
               <div className="pb-2 space-y-2">
                 <input type="text" value={inputTitle} onChange={(e) => setInputTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSave(); }} placeholder="Task title…" autoFocus className={INPUT} />
                 <div className="flex gap-2">
-                  <div className="flex-1 min-w-0 relative">
-                    <input type="text" value={inputTag} onChange={(e) => handleTagInput(e.target.value)} list={tagDatalistId} placeholder="Tags (comma-separated, e.g. PKL, Urgent)" className={INPUT} />
-                    <datalist id={tagDatalistId}>{tags.map((t) => (<option key={t} value={t} />))}</datalist>
-                    {tagSuggestions.length > 0 && (
-                      <div className="glass-noise absolute top-full left-0 right-0 mt-1 rounded-xl max-h-32 overflow-y-auto p-1 z-10" style={sheet}>
-                        {tagSuggestions.map((t) => (<button key={t} onClick={() => selectTagSuggestion(t)} className={choice()}>{t}</button>))}
-                      </div>
-                    )}
+                  <div className="flex-1 min-w-0">
+                    <TagField value={inputTag} onChange={setInputTag} onEnter={() => void handleSave()} />
                   </div>
                   <DatePicker value={inputDeadline} onChange={changeInputDeadline} />
                 </div>
@@ -392,10 +377,7 @@ function ToDoWidget() {
         </>}>
             <div className="space-y-2">
               <input type="text" value={fullEditTitle} onChange={(e) => setFullEditTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void saveFullEdit(); }} placeholder="Task title…" autoFocus className={INPUT} />
-              <input type="text" value={fullEditCategory} onChange={(e) => setFullEditCategory(e.target.value)} placeholder="Tags (comma-separated)…" list="edit-tag-suggestions" className={INPUT} />
-              <datalist id="edit-tag-suggestions">
-                {tags.map((t) => (<option key={t} value={t} />))}
-              </datalist>
+              <TagField value={fullEditCategory} onChange={setFullEditCategory} onEnter={() => void saveFullEdit()} />
               <div className="pt-2 grid grid-cols-[auto_1fr_24px] items-center gap-x-2 gap-y-2 text-[13px] text-white/70">
                 <span>Deadline:</span>
                 <DatePicker value={fullEditDeadline} onChange={changeEditDeadline} />
