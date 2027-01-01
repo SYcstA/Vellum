@@ -63,7 +63,7 @@ function CategoryCombobox() {
   const sameName = tags.find((t) => t.toLowerCase() === search.trim().toLowerCase());
   const isNewCategory = search.trim() && !sameName;
 
-  usePlacedPopup(isOpen && !confirmDelete, containerRef, panelRef, { minHeight: 120 }, [filteredTags.length, isNewCategory, renameError]);
+  usePlacedPopup(isOpen && !confirmDelete, containerRef, panelRef, { minWidth: 260, minHeight: 120 }, [filteredTags.length, isNewCategory, renameError]);
 
   /** Once it is drawn. Only the last one asked for: the search field must not take the keyboard from a name that is being changed. */
   const focusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);

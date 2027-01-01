@@ -342,9 +342,9 @@ function ToDoWidget() {
                 <button onClick={handleSave} disabled={!inputTitle.trim()} className={`${MAIN} ${LARGE} w-full`}>+ Add Task</button>
               </div>
             )}
-            <CategoryCombobox />
             <div className="flex items-center gap-1.5">
-              <input type="text" value={taskSearch} onChange={(e) => setTaskSearch(e.target.value)} placeholder="Search tasks…" className={INPUT} />
+              <div className="flex-1 min-w-0"><CategoryCombobox /></div>
+              <input type="text" value={taskSearch} onChange={(e) => setTaskSearch(e.target.value)} placeholder="Search tasks…" className={`${INPUT} flex-1 min-w-0`} />
               <IconButton icon={CalendarArrowDown} name="Sort by deadline" aria-pressed={byDue} tone={byDue ? "text-indigo-300 bg-white/10" : undefined} onClick={() => setByDue(!byDue)} />
             </div>
             {activeDateFilter && (

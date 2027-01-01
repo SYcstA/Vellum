@@ -87,6 +87,11 @@ it("says which tag has no tasks", () => {
   expect(host.textContent).toContain('No tasks tagged "Home".');
   });
 
+it("the tag filter and the search share one line, so that more tasks are in sight", () => {
+  const line = q("[placeholder='Search tasks…']").parentElement!;
+  expect([line.contains(button("Filter by tag")), line.contains(button("Sort by deadline"))]).toEqual([true, true]);
+});
+
 describe("tag list", () => {
   const search = () => q<HTMLInputElement>("[title='Search or create tag']");
   const trigger = () => button("Filter by tag");
