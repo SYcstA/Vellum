@@ -8,23 +8,45 @@ import { LAST_SUMMARY } from "../utils/reminders";
 import { nextDue, shiftReminder } from "../utils/repeat";
 import { lateItemLabel } from "../utils/taskTiming";
 
+/** PRAGMA user_version of the file. Goes up only with a change that an older Vellum would misread: it refuses a higher
+ *  one. Not with a column that may stay empty, which going back to an older version leaves alone. */
+const SCHEMA = 1;
+const NEWER = "This data is from a newer Vellum. Install the newest version to open it. Nothing was changed.";
+
 let db: Database | null = null;
+/** The file is not one of a newer Vellum. */
+let checked = false;
 
 /** One connection for all windows: loading again would replace the pool in use. */
 export const getDb = fromMain("getDb", () => async (): Promise<Database> => {
-  if (db) return db;
-  db = await Database.load(dbUrl(import.meta.env.DEV));
+  if (db && checked) return db;
+  db ??= await load();
+  const [version] = await db.select<{ user_version: number }[]>("SELECT user_version FROM pragma_user_version");
+  if (version?.user_version > SCHEMA) throw new Error(NEWER);
+  checked = true;
+  return db;
+});
+
+async function load(): Promise<Database> {
+  const d = await Database.load(dbUrl(import.meta.env.DEV));
   // NOTE: sqlx (plugin-sql's backend) already issues `PRAGMA foreign_keys = ON`
   // on every pooled connection by default, so ON DELETE CASCADE is reliably
   // active. This call reaffirms intent but only affects whichever pooled
   // connection serves it — it is NOT the actual guarantee, just documentation.
   try {
-    await db.execute("PRAGMA foreign_keys = ON");
+    await d.execute("PRAGMA foreign_keys = ON");
   } catch {
     // Non-fatal: the sqlx per-connection default already enforces this.
   }
-  return db;
-});
+  return d;
+}
+
+/** Why the data could not be opened, for DataFailed. */
+export type LoadError = { why: "newer" | "other"; text: string };
+export function loadErrorOf(err: unknown): LoadError {
+  const text = err instanceof Error ? err.message : String(err);
+  return { why: text === NEWER ? "newer" : "other", text: text.replace(/^error returned from database: /, "") };
+}
 
 export type Statement = [sql: string, values: (string | number | null)[]];
 /** Every statement or none, also when Vellum ends before the last one (src-tauri/src/database.rs). Main window only. */
@@ -37,7 +59,14 @@ async function allOrNothing(statements: Statement[]): Promise<void> {
 const EMPTY_ALL = ["Note_Task_Tags", "Task_Tags", "Logs", "Notes", "Tasks", "Categories", "sqlite_sequence"].map((table): Statement => [`DELETE FROM ${table}`, []]);
 
 export async function initSchema(): Promise<void> {
+  checked = false; // "Try again" looks again
   const d = await getDb();
+  // Only a missing column is added, so a step that fails says why: SQLite has no ADD COLUMN IF NOT EXISTS.
+  const lacks = async (table: string, column: string) =>
+    !(await d.select<{ name: string }[]>("SELECT name FROM pragma_table_info(?1)", [table])).some((c) => c.name === column);
+  const addColumn = async (table: string, column: string, type: string) => {
+    if (await lacks(table, column)) await d.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  };
 
   await d.execute(`
     CREATE TABLE IF NOT EXISTS Categories (
@@ -83,12 +112,8 @@ export async function initSchema(): Promise<void> {
     )
   `);
 
-  // Migration: add Title column if missing (pre-v5 databases)
-  try {
-    await d.execute("ALTER TABLE Notes ADD COLUMN Title TEXT NOT NULL DEFAULT 'Untitled'");
-  } catch {
-    // Column already exists — ignore
-  }
+  // Pre-v5 databases.
+  await addColumn("Notes", "Title", "TEXT NOT NULL DEFAULT 'Untitled'");
 
   await d.execute(`
     CREATE TABLE IF NOT EXISTS Note_Task_Tags (
@@ -110,63 +135,33 @@ export async function initSchema(): Promise<void> {
   `);
 
   // Phase 2: richer Logs columns so the Activity Log can deep-link back to the
-  // entity it describes. SQLite has no `ADD COLUMN IF NOT EXISTS`, so guard each.
-  try {
-    await d.execute("ALTER TABLE Logs ADD COLUMN Entity_Type TEXT");
-  } catch {
-    // Column already exists — ignore
-  }
-  try {
-    await d.execute("ALTER TABLE Logs ADD COLUMN Entity_ID INTEGER");
-  } catch {
-    // Column already exists — ignore
-  }
+  // entity it describes.
+  await addColumn("Logs", "Entity_Type", "TEXT");
+  await addColumn("Logs", "Entity_ID", "INTEGER");
 
   // Phase 4: manual drag-reorder needs a persisted sort key on Tasks + Notes.
-  // Guarded ALTER (no ADD COLUMN IF NOT EXISTS in SQLite); backfill Position=ID
-  // so existing rows keep their current (ID) order until the user drags.
+  // Backfill Position=ID so existing rows keep their current (ID) order until the user drags.
   for (const tbl of ["Tasks", "Notes"]) {
-    try {
-      await d.execute(`ALTER TABLE ${tbl} ADD COLUMN Position INTEGER`);
-    } catch {
-      // Column already exists — ignore
-    }
+    await addColumn(tbl, "Position", "INTEGER");
     await d.execute(`UPDATE ${tbl} SET Position = ID WHERE Position IS NULL`);
   }
 
-  // v0.3: optional per-task reminder day (guarded ALTER, like the columns above).
-  try {
-    await d.execute("ALTER TABLE Tasks ADD COLUMN Reminder_Date TEXT");
-  } catch {
-    // Column already exists — ignore
-  }
+  // v0.3: optional per-task reminder day.
+  await addColumn("Tasks", "Reminder_Date", "TEXT");
 
   // v0.4: repeating tasks. Repeat_From points at the occurrence this one follows.
-  for (const column of ["Repeat TEXT", "Repeat_From INTEGER REFERENCES Tasks(ID) ON DELETE SET NULL"]) {
-    try {
-      await d.execute(`ALTER TABLE Tasks ADD COLUMN ${column}`);
-    } catch {
-      // Column already exists — ignore
-    }
-  }
+  await addColumn("Tasks", "Repeat", "TEXT");
+  await addColumn("Tasks", "Repeat_From", "INTEGER REFERENCES Tasks(ID) ON DELETE SET NULL");
 
   // v0.5.2: notes that are put away.
-  try {
-    await d.execute("ALTER TABLE Notes ADD COLUMN Archived INTEGER NOT NULL DEFAULT 0");
-  } catch {
-    // Column already exists — ignore
-  }
+  await addColumn("Notes", "Archived", "INTEGER NOT NULL DEFAULT 0");
 
   // v0.5.3: the reminder day that was shown, so it is never shown twice. The daily summary has had those until its last day.
-  try {
-    // Together: with the column there, the next start would leave out the second.
-    await allOrNothing([
-      ["ALTER TABLE Tasks ADD COLUMN Reminded_Date TEXT", []],
-      ["UPDATE Tasks SET Reminded_Date = Reminder_Date WHERE Reminder_Date <= ?1", [localStorage.getItem(LAST_SUMMARY)]],
-    ]);
-  } catch {
-    // Column already exists — ignore
-  }
+  // Together: with the column there, the next start would leave out the second.
+  if (await lacks("Tasks", "Reminded_Date")) await allOrNothing([
+    ["ALTER TABLE Tasks ADD COLUMN Reminded_Date TEXT", []],
+    ["UPDATE Tasks SET Reminded_Date = Reminder_Date WHERE Reminder_Date <= ?1", [localStorage.getItem(LAST_SUMMARY)]],
+  ]);
 
   // Phase 2: indexes for the new read paths (calendar sync, bidirectional links,
   // category cascade, and reverse-chronological log reads).
@@ -176,6 +171,8 @@ export async function initSchema(): Promise<void> {
   await d.execute("CREATE INDEX IF NOT EXISTS idx_tasks_comp ON Tasks(Completion_Date)");
   await d.execute("CREATE INDEX IF NOT EXISTS idx_tasks_dead ON Tasks(Deadline_Date)");
   await d.execute("CREATE INDEX IF NOT EXISTS idx_logs_ts ON Logs(Timestamp DESC)");
+
+  await d.execute(`PRAGMA user_version = ${SCHEMA}`);
 }
 
 /** Mark the database as "seeded" so older builds that DID insert placeholder

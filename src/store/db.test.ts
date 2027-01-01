@@ -255,3 +255,83 @@ describe("a backup holds every column of every table", () => {
     }
   });
 });
+
+describe("opening the database of an older Vellum", () => {
+  const v01 = `
+    CREATE TABLE Categories (ID INTEGER PRIMARY KEY AUTOINCREMENT, Name TEXT NOT NULL UNIQUE);
+    CREATE TABLE Tasks (ID INTEGER PRIMARY KEY AUTOINCREMENT, Category_ID INTEGER NOT NULL, Title TEXT NOT NULL, Deadline_Date TEXT, Completion_Date TEXT,
+      Status TEXT NOT NULL DEFAULT 'pending', FOREIGN KEY (Category_ID) REFERENCES Categories(ID) ON DELETE CASCADE);
+    CREATE TABLE Notes (ID INTEGER PRIMARY KEY AUTOINCREMENT, Title TEXT NOT NULL DEFAULT 'Untitled', Content TEXT NOT NULL);
+    CREATE TABLE Note_Task_Tags (Note_ID INTEGER NOT NULL, Task_ID INTEGER NOT NULL, PRIMARY KEY (Note_ID, Task_ID),
+      FOREIGN KEY (Note_ID) REFERENCES Notes(ID) ON DELETE CASCADE, FOREIGN KEY (Task_ID) REFERENCES Tasks(ID) ON DELETE CASCADE);
+    CREATE TABLE Logs (ID INTEGER PRIMARY KEY AUTOINCREMENT, Timestamp TEXT NOT NULL DEFAULT (datetime('now','localtime')), Action_Type TEXT NOT NULL, Detail TEXT NOT NULL);
+    ALTER TABLE Logs ADD COLUMN Entity_Type TEXT; ALTER TABLE Logs ADD COLUMN Entity_ID INTEGER;
+    INSERT INTO Categories VALUES (3, 'Work');
+    INSERT INTO Tasks (ID, Category_ID, Title, Deadline_Date, Status) VALUES (8, 3, 'Report', '2026-12-21', 'pending'), (9, 3, 'Done', NULL, 'completed');
+    INSERT INTO Notes (ID, Title, Content) VALUES (4, 'Ideas', '<p>x</p>');
+    INSERT INTO Note_Task_Tags VALUES (4, 8);
+    INSERT INTO Logs VALUES (1, '2026-10-01 09:00:00', 'TASK_CREATED', 'x', NULL, NULL);`;
+  const v03 = `${v01}
+    CREATE TABLE Task_Tags (Task_ID INTEGER NOT NULL, Tag_ID INTEGER NOT NULL, PRIMARY KEY (Task_ID, Tag_ID),
+      FOREIGN KEY (Task_ID) REFERENCES Tasks(ID) ON DELETE CASCADE, FOREIGN KEY (Tag_ID) REFERENCES Categories(ID) ON DELETE CASCADE);
+    INSERT INTO Task_Tags VALUES (8, 3), (9, 3);
+    ALTER TABLE Tasks ADD COLUMN Position INTEGER; ALTER TABLE Notes ADD COLUMN Position INTEGER; ALTER TABLE Tasks ADD COLUMN Reminder_Date TEXT;
+    UPDATE Tasks SET Position = 17 - ID; UPDATE Notes SET Position = 0;`;
+  const v053 = `${v03}
+    ALTER TABLE Tasks ADD COLUMN Repeat TEXT; ALTER TABLE Tasks ADD COLUMN Repeat_From INTEGER REFERENCES Tasks(ID) ON DELETE SET NULL;
+    ALTER TABLE Notes ADD COLUMN Archived INTEGER NOT NULL DEFAULT 0; ALTER TABLE Tasks ADD COLUMN Reminded_Date TEXT;
+    UPDATE Tasks SET Repeat = 'weekly' WHERE ID = 8; UPDATE Notes SET Archived = 1;`;
+  const report = { ID: 8, Category_ID: 3, Title: "Report", Deadline_Date: "2026-12-21", Completion_Date: null, Status: "pending", Reminder_Date: null, Repeat: null, Repeat_From: null, Reminded_Date: null };
+
+  it.each([
+    ["v0.1", v01, { ...report, Position: 8 }, 0],
+    ["v0.3", v03, { ...report, Position: 9 }, 0],
+    ["v0.5.3", v053, { ...report, Position: 9, Repeat: "weekly" }, 1],
+  ])("%s keeps every row, has all columns then, and is given a version number", async (_v, shape, task, archived) => {
+    exec(shape);
+    for (let start = 0; start < 2; start++) {
+      await db.initSchema();
+      expect(all("SELECT * FROM Tasks WHERE ID = 8")).toEqual([task]);
+      expect(all("SELECT * FROM Notes")).toEqual([{ ID: 4, Title: "Ideas", Content: "<p>x</p>", Position: shape === v01 ? 4 : 0, Archived: archived }]);
+      expect(all("SELECT * FROM Task_Tags")).toEqual([{ Task_ID: 8, Tag_ID: 3 }, { Task_ID: 9, Tag_ID: 3 }]);
+      expect(all("SELECT * FROM Note_Task_Tags")).toEqual([{ Note_ID: 4, Task_ID: 8 }]);
+      expect(all("SELECT * FROM Logs")).toHaveLength(1);
+      expect(all("PRAGMA user_version")).toEqual([{ user_version: 1 }]);
+    }
+  });
+
+  it("does not hide why a step failed, and goes on from there the next time", async () => {
+    exec(v03);
+    failWhen(/ALTER TABLE Notes ADD COLUMN Archived/);
+    await expect(db.initSchema()).rejects.toThrow("disk full");
+    expect(all("PRAGMA user_version")).toEqual([{ user_version: 0 }]);
+    failWhen(null);
+    await db.initSchema();
+    expect((await db.fetchNotes())[0]).toMatchObject({ id: "n4", archived: false });
+  });
+
+  it("tries no step again on one that is up to date", async () => {
+    exec(v053);
+    failWhen(/ALTER/);
+    await expect(db.initSchema()).resolves.toBeUndefined();
+    failWhen(null);
+  });
+});
+
+describe("the database of a newer Vellum", () => {
+  const everything = () => JSON.stringify([all("SELECT * FROM sqlite_master"), all("SELECT * FROM Tasks"), all("SELECT * FROM Logs"), all("PRAGMA user_version")]);
+  it("is refused and never changed, also by an import, a reset or the log", async () => {
+    await db.initSchema();
+    await db.createTask("Kept", ["Work"]);
+    exec("PRAGMA user_version = 2");
+    const before = everything();
+    await expect(db.initSchema()).rejects.toThrow(/newer Vellum/);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(db.replaceAllTables({ categories: [], tasks: [], taskTags: [], notes: [], noteTaskTags: [], logs: [] })).rejects.toThrow(/newer Vellum/);
+    await expect(db.factoryReset()).rejects.toThrow(/newer Vellum/);
+    await db.logAction("FOCUS_COMPLETED", "Focused 25 min");
+    error.mockRestore();
+    expect(everything()).toBe(before);
+    expect(before).toContain("Kept");
+  });
+});

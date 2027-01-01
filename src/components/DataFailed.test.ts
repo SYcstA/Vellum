@@ -6,7 +6,7 @@ vi.mock("@tauri-apps/plugin-sql", async () => (await import("../store/testSqlite
 vi.mock("@tauri-apps/api/core", async () => (await import("../store/testSqlite")).tauriCore);
 
 import { initSchema } from "../store/db";
-import { freshSqlite } from "../store/testSqlite";
+import { exec, failWhen, freshSqlite } from "../store/testSqlite";
 import { useAppStore } from "../store/useAppStore";
 import CalendarWidget from "./CalendarWidget";
 import LogWidget from "./LogWidget";
@@ -47,4 +47,30 @@ it.each(WINDOWS.slice(0, 2))("%s is not called empty while the data is still bei
   await show(widget);
   expect(host.textContent).not.toContain(empty);
   expect(host.querySelector("[role=alert]")).toBeNull();
+});
+
+it("says why, as a database that is full or in use can be helped", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  useAppStore.setState({ ...useAppStore.getInitialState(), loaded: false, loadFailed: false });
+  exec("ALTER TABLE Notes DROP COLUMN Archived");
+  failWhen(/ALTER TABLE Notes/);
+  await useAppStore.getState().openData();
+  await show(ToDoWidget);
+  expect(host.querySelector("[role=alert]")!.textContent).toBe("Your data could not be opened. Nothing was deleted.");
+  expect(host.textContent).toContain("Reason: disk full");
+  failWhen(null);
+  await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click());
+  expect(useAppStore.getState()).toMatchObject({ loaded: true, loadFailed: false, loadError: null });
+  error.mockRestore();
+});
+
+it("tells when the data is from a newer Vellum, where trying again does not help", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  useAppStore.setState({ ...useAppStore.getInitialState(), loaded: false, loadFailed: false });
+  exec("PRAGMA user_version = 2");
+  await useAppStore.getState().openData();
+  await show(ToDoWidget);
+  expect(host.querySelector("[role=alert]")!.textContent).toBe("This data is from a newer Vellum. Install the newest version to open it. Nothing was changed.");
+  expect([...host.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Try again");
+  error.mockRestore();
 });

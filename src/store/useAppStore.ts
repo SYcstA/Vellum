@@ -39,6 +39,8 @@ import {
   factoryReset,
   logAction,
   getDb,
+  loadErrorOf,
+  type LoadError,
   type Statement,
 } from "./db";
 import { unsaved } from "../utils/draft";
@@ -192,6 +194,8 @@ export interface AppState {
   loaded: boolean;
   /** The data could not be opened or read: with `loaded` false the lists are empty for that reason only. */
   loadFailed: boolean;
+  /** Why, since the last time it failed. */
+  loadError: LoadError | null;
   /** Goes up when all data was replaced: an ID a widget still holds may be another row now. */
   dataEpoch: number;
   /** A task To-Do has to show; `focus` puts the keyboard on it. A new object each time, and null once it is shown. */
@@ -634,6 +638,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       loading: false,
       loaded: false,
       loadFailed: false,
+      loadError: null,
       saveFailed: {},
       deleted: {},
       dataEpoch: 0,
@@ -649,7 +654,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           await markSeeded();
         } catch (err) {
           console.error("Database init failed:", err);
-          set({ loading: false, loadFailed: true });
+          set({ loading: false, loadFailed: true, loadError: loadErrorOf(err) });
           return;
         }
         await get().loadData();
@@ -661,13 +666,13 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           const [tasks, notes, noteTaskLinks, tags] = await Promise.all([
             fetchTasks(), fetchNotes(), fetchNoteTaskLinks(), fetchAllTags(),
           ]);
-          set({ tasks, notes: withKept(notes), noteTaskLinks, tags, loaded: true, loadFailed: false, loading: false });
+          set({ tasks, notes: withKept(notes), noteTaskLinks, tags, loaded: true, loadFailed: false, loadError: null, loading: false });
           // Not in this database, say because the user put an older file back.
           for (const [id, note] of [...kept]) if (!notes.some((n) => numericNoteId(n.id) === id) && await get().addNote(note.title, note.text)) forgetKept(id);
           tryLater(set, get);
         } catch (err) {
           console.error("Failed to load data from SQLite:", err);
-          set({ loading: false, loadFailed: true });
+          set({ loading: false, loadFailed: true, loadError: loadErrorOf(err) });
         }
       },
 
@@ -993,7 +998,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         // could still reference vanished categories/dates.
         set((s) => ({
           tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [], askArchive: [], autoArchived: [],
-          loaded: true, loadFailed: false, saveFailed: {},
+          loaded: true, loadFailed: false, loadError: null, saveFailed: {},
           highlightedNoteId: null,
           activeCategoryFilter: "",
           activeDateFilter: "",
