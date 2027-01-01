@@ -1,7 +1,7 @@
 import { act, createElement, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { placePopup, usePlacedPopup } from "./popup";
+import { placePopup, stepDay, usePlacedPopup } from "./popup";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -70,5 +70,17 @@ describe("usePlacedPopup", () => {
     expect(popup.style.top).toBe("94px");
     expect(failed).not.toHaveBeenCalled();
     window.removeEventListener("error", failed);
+  });
+});
+
+describe("stepDay", () => {
+  it("knows the day and week arrows and the month keys, and no other key", () => {
+    expect(stepDay("2027-03-01", "ArrowLeft")).toBe("2027-02-28");
+    expect(stepDay("2027-02-28", "ArrowRight")).toBe("2027-03-01");
+    expect(stepDay("2027-01-03", "ArrowUp")).toBe("2026-12-27");
+    expect(stepDay("2026-12-27", "ArrowDown")).toBe("2027-01-03");
+    expect(stepDay("2027-01-15", "PageUp")).toBe("2026-12-15");
+    expect(stepDay("2028-01-31", "PageDown")).toBe("2028-02-29");
+    expect(stepDay("2027-01-15", "Enter")).toBeNull();
   });
 });

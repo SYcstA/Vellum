@@ -63,3 +63,33 @@ it("the card names its day and the day a late task was due, as every window does
   expect(card()!.querySelector("span[title]")?.getAttribute("title")).toBe("Tue 15 Dec 2026");
   expect(card()!.textContent).toContain("Water the plants · due Fri 11 Dec");
 });
+
+const press = (el: Element, key: string) => {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  act(() => { el.dispatchEvent(event); });
+  return event;
+};
+
+it("Escape closes the card of a day, from the card or from the days, and returns to the day", async () => {
+  await click(day(10));
+  const close = card()!.querySelector<HTMLElement>("[aria-label='Close']")!;
+  close.focus();
+  expect(press(close, "Escape").defaultPrevented).toBe(true);
+  expect(card()).toBeNull();
+  expect(document.activeElement).toBe(day(10));
+  await click(day(10));
+  press(day(20), "Escape");
+  expect(card()).toBeNull();
+  expect(document.activeElement).toBe(day(10));
+});
+
+it("the x of the card gives the keyboard back to the day", async () => {
+  await click(day(10));
+  act(() => { card()!.querySelector<HTMLElement>("[aria-label='Close']")!.click(); });
+  expect(document.activeElement).toBe(day(10));
+});
+
+it("a day opened by keyboard moves into its card", async () => {
+  await click(day(10), 0);
+  expect(card()!.contains(document.activeElement)).toBe(true);
+});

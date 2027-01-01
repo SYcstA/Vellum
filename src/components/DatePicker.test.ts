@@ -31,3 +31,91 @@ it("the field names the day as every window does, with the full date in its tool
   show("2026-12-16");
   expect(field().textContent).toBe("Tomorrow");
 });
+
+const panel = () => document.querySelector<HTMLElement>("[data-popup]");
+const focused = () => document.activeElement as HTMLElement;
+const press = (key: string, shiftKey = false) => {
+  const event = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true });
+  act(() => { focused().dispatchEvent(event); });
+  return event;
+};
+const open = () => act(() => { field().focus(); field().click(); });
+
+it("opens with the keyboard on the chosen day, else on today", () => {
+  show("2026-11-20");
+  open();
+  expect(focused().getAttribute("aria-label")).toBe("Fri 20 Nov 2026");
+  press("Escape");
+  show("");
+  open();
+  expect(focused().getAttribute("aria-label")).toBe("Tue 15 Dec 2026");
+  expect(focused().getAttribute("aria-current")).toBe("date");
+});
+
+it("arrows go by day and week, PageUp and PageDown by month, into other months too", () => {
+  show("2026-12-31");
+  open();
+  const on = (key: string) => { press(key); return focused().getAttribute("aria-label"); };
+  expect(on("ArrowRight")).toBe("Fri 1 Jan 2027");
+  expect(on("ArrowLeft")).toBe("Thu 31 Dec 2026");
+  expect(on("ArrowUp")).toBe("Thu 24 Dec 2026");
+  expect(on("ArrowDown")).toBe("Thu 31 Dec 2026");
+  expect(on("PageDown")).toBe("Sun 31 Jan 2027");
+  expect(on("PageDown")).toBe("Sun 28 Feb 2027");
+  expect(on("PageUp")).toBe("Thu 28 Jan 2027");
+});
+
+it("only one day of the month is a Tab stop, also after another month is chosen", () => {
+  show("2026-12-18");
+  open();
+  const stops = () => [...panel()!.querySelectorAll<HTMLElement>("[data-day]")].filter((b) => b.tabIndex === 0).map((b) => b.dataset.day);
+  expect(stops()).toEqual(["2026-12-18"]);
+  act(() => { panel()!.querySelector<HTMLElement>("[aria-label='Next month']")!.click(); });
+  expect(stops()).toEqual(["2027-01-01"]);
+});
+
+it("keeps the keyboard off days that have passed", () => {
+  show("", "2026-12-15");
+  open();
+  press("ArrowLeft");
+  press("PageUp");
+  expect(focused().getAttribute("aria-label")).toBe("Tue 15 Dec 2026");
+});
+
+it("Escape closes only the picker and returns to its field", () => {
+  const outside = vi.fn();
+  document.addEventListener("keydown", outside);
+  show("2026-12-18");
+  open();
+  const event = press("Escape");
+  document.removeEventListener("keydown", outside);
+  expect(panel()).toBeNull();
+  expect(focused()).toBe(field());
+  expect(event.defaultPrevented).toBe(true);
+  expect(outside).not.toHaveBeenCalled();
+});
+
+it("Tab past either end closes it", () => {
+  show("2026-12-18");
+  open();
+  expect(press("Tab").defaultPrevented).toBe(false);
+  expect(panel()).not.toBeNull();
+  const all = [...panel()!.querySelectorAll<HTMLElement>("button:not([tabindex='-1']):not(:disabled), select")];
+  act(() => all[all.length - 1].focus());
+  press("Tab");
+  expect(panel()).toBeNull();
+  expect(focused()).toBe(field());
+  open();
+  act(() => panel()!.querySelector<HTMLElement>("[aria-label='Previous month']")!.focus());
+  expect(press("Tab", true).defaultPrevented).toBe(true);
+  expect(panel()).toBeNull();
+  expect(focused()).toBe(field());
+});
+
+it("a chosen day gives the keyboard back to the field", () => {
+  show("");
+  open();
+  act(() => focused().click());
+  expect(picked).toHaveBeenCalledWith("2026-12-15");
+  expect(focused()).toBe(field());
+});

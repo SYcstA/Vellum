@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
+import { flushSync } from "react-dom";
 import { useAppStore } from "../store/useAppStore";
 import { dayName, fullDay, useLocalToday } from "../utils/date";
 import { lateCompletionDates, lateItemLabel, taskTiming } from "../utils/taskTiming";
@@ -105,12 +106,27 @@ function CalendarWidget() {
   const lates = done.filter((t) => taskTiming(t, today) === "done-late").map((t) => lateItemLabel(t.text, dayName(t.deadlineDate!, today)));
   const deadlines = tasks.filter((t) => t.deadlineDate === shown && !t.completed).map((t) => t.text);
 
-  const handleDateClick = (day: number) => {
+  /** Back to the day, as its month may have been left. */
+  const closeCard = () => {
+    const weeks = weeksRef.current;
+    (weeks?.querySelector<HTMLElement>(`[data-day='${shown}']`) ?? weeks?.querySelector<HTMLElement>("button"))?.focus();
+    setShown("");
+  };
+  const onEscape = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !shown) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeCard();
+  };
+
+  const handleDateClick = (day: number, byKeyboard: boolean) => {
     const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     // Drive the To-Do widget to focus this date (opens it + clears category filter),
     // and show the in-calendar preview popup.
     setActiveDateFilter(dateStr);
-    setShown(dateStr);
+    flushSync(() => setShown(dateStr));
+    // The card comes after all the days, so the keyboard is taken to it.
+    if (byKeyboard) popupRef.current?.querySelector<HTMLElement>("button")?.focus();
   };
 
   const cells: React.ReactNode[] = [];
@@ -134,7 +150,8 @@ function CalendarWidget() {
       <button
         key={day}
         // Not the second press of a double click: the card has moved the weeks by then.
-        onClick={(e) => { if (e.detail < 2) handleDateClick(day); }}
+        onClick={(e) => { if (e.detail < 2) handleDateClick(day, e.detail === 0); }}
+        data-day={dateStr}
         aria-label={[`${day} ${MONTHS[month]} ${year}`, ...marks].join(", ")}
         aria-pressed={isSelected}
         aria-current={isToday ? "date" : undefined}
@@ -163,7 +180,7 @@ function CalendarWidget() {
     <WidgetFrame name="calendar" title="Calendar" minWidth={300} minHeight={340} fallback={{ x: 500, y: 50, width: 360, height: 390 }}>
 
         {/* Month nav — arrows + instant jump-to selectors */}
-        <div className="shrink-0 flex items-center justify-between px-3 pt-2 pb-1">
+        <div onKeyDown={onEscape} className="shrink-0 flex items-center justify-between px-3 pt-2 pb-1">
           <IconButton icon={ChevronLeft} name="Previous month" onClick={prevMonth} />
           <div className="flex items-center gap-1">
             <Select look="bare" value={month} onChange={(e) => setMonth(Number(e.target.value))} title="Jump to month" aria-label="Month" className="!text-[13px]">
@@ -183,7 +200,7 @@ function CalendarWidget() {
               <div key={d} className="text-center text-[11px] text-white/60 py-0.5">{d}</div>
             ))}
           </div>
-          <div className="flex-1 min-h-0">
+          <div className="flex-1 min-h-0" onKeyDown={onEscape}>
             <div ref={weeksRef} style={{ "--weeks": Math.ceil(cells.length / 7) } as React.CSSProperties}
               className={`relative h-full grid grid-cols-7 auto-rows-fr gap-0.5 ${shown ? "calendar-weeks" : ""}`}>{cells}</div>
           </div>
@@ -191,11 +208,11 @@ function CalendarWidget() {
 
         {/* What happened on the chosen day. */}
         {shown && (
-          <div ref={popupRef} role="dialog" aria-label={fullDay(shown)} style={{ ...sheet, boxShadow: "none" }}
-            className="glass-noise relative min-h-0 mx-2 mt-1.5 rounded-xl p-3 pr-2 flex flex-col break-words">
+          <div ref={popupRef} data-popup onKeyDown={onEscape} tabIndex={-1} role="dialog" aria-label={fullDay(shown)} style={{ ...sheet, boxShadow: "none" }}
+            className="glass-noise relative min-h-0 mx-2 mt-1.5 rounded-xl p-3 pr-2 flex flex-col break-words outline-none">
             <div className="shrink-0 flex items-center justify-between mb-1">
               <span title={fullDay(shown)} className="text-[13px] font-semibold tabular-nums text-white/90">{dayName(shown, today)}</span>
-              <IconButton icon={X} name="Close" small onClick={() => setShown("")} />
+              <IconButton icon={X} name="Close" small onClick={closeCard} />
             </div>
             <div className="min-h-0 overflow-y-auto space-y-2.5">
               {completions.length === 0 && lates.length === 0 && deadlines.length === 0 && (

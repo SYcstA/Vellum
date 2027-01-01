@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
+import { addDays } from "./date";
 
 /* A floating widget window can be as small as the widget, and nothing is drawn outside it. */
 
@@ -25,6 +26,19 @@ export function placePopup(anchor: Box, popup: Size, viewport: Size, minHeight =
   }
   const maxHeight = Math.min(popup.height, viewport.height - GAP * 2);
   return { top: viewport.height - GAP - maxHeight, left, maxHeight };
+}
+
+const DAY_STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+
+/** Where a key takes the keyboard from `day` in a month of days, or null for another key. */
+export function stepDay(day: string, key: string): string | null {
+  if (key in DAY_STEPS) return addDays(day, DAY_STEPS[key]);
+  if (key !== "PageUp" && key !== "PageDown") return null;
+  const [y, m, d] = day.split("-").map(Number);
+  const month = m - 1 + (key === "PageUp" ? -1 : 1);
+  // The 31st goes to the last day of a shorter month.
+  const to = new Date(Date.UTC(y, month, Math.min(d, new Date(Date.UTC(y, month + 1, 0)).getUTCDate())));
+  return to.toISOString().slice(0, 10);
 }
 
 /** Keeps a `position: fixed` popup by its anchor. `size` lists what changes the popup's height. */
