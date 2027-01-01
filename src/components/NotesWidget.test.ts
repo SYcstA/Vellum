@@ -7,11 +7,11 @@ import NotesWidget from "./NotesWidget";
 import { quitApp } from "./QuitModal";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const type = vi.hoisted(() => ({ body: (_html: string) => {} }));
+const type = vi.hoisted(() => ({ body: (_html: string) => {}, value: "" }));
 const invoke = vi.hoisted(() => vi.fn(async (_cmd: string) => null));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-window-state", () => ({ saveWindowState: vi.fn(async () => {}), StateFlags: {} }));
-vi.mock("./RichTextEditor", () => ({ default: ({ onChange }: { onChange: (html: string) => void }) => { type.body = onChange; return "editor"; } }));
+vi.mock("./RichTextEditor", () => ({ default: ({ value, onChange }: { value: string; onChange: (html: string) => void }) => { Object.assign(type, { body: onChange, value }); return "editor"; } }));
 vi.mock("./WidgetFrame", () => ({ default: ({ children }: { children: unknown }) => children }));
 
 Element.prototype.scrollIntoView = () => {}; // not in jsdom
@@ -42,8 +42,9 @@ it("saves a note's text once, 600 ms after the last key", () => {
   vi.advanceTimersByTime(599);
   expect(saveNoteContent).not.toHaveBeenCalled();
   vi.advanceTimersByTime(1);
+  expect(saveNoteContent.mock.calls).toEqual([[1, "<p>xy</p>"]]); // before Notes closes, which saves too
   act(() => root.render(null));
-  expect(saveNoteContent.mock.calls).toEqual([[1, "<p>xy</p>"]]);
+  expect(saveNoteContent).toHaveBeenCalledTimes(1);
 });
 
 it("saves the text at once when Notes closes sooner", () => {
@@ -79,8 +80,7 @@ it("keeps the last letters of a note that is deleted, for Undo", async () => {
   const deleteNoteById = async () => { deleted.push(`after ${saveNoteContent.mock.calls.length} save`); };
   await act(async () => useAppStore.setState({ deleteNoteById }));
   act(() => type.body("<p>x</p>"));
-  act(() => host.querySelector<HTMLButtonElement>("[aria-label='Delete One']")!.click());
-  await act(async () => button("Delete").click());
+  await act(async () => named("Delete One").click());
   expect([deleted, saveNoteContent.mock.calls]).toEqual([["after 1 save"], [[1, "<p>x</p>"]]]);
 });
 
@@ -98,11 +98,9 @@ it.each([[0, "typed"], [600, "being saved"]])("quits only after the text is stor
   expect(invoke.mock.calls).toEqual([["kill_app"]]);
 });
 
-const typeDraft = (value: string) => {
-  const text = host.querySelector("textarea")!;
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(text, value);
-  act(() => { text.dispatchEvent(new Event("input", { bubbles: true })); });
-};
+const typeDraft = (value: string) => act(() => type.body(value));
+/** What the form of a new note holds; null while it is closed. */
+const form = () => (button("Cancel") ? type.value : null);
 const row = (title: string) => [...host.querySelectorAll<HTMLElement>(".truncate")].find((el) => el.textContent === title)!.parentElement!;
 const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === text)!;
 const editorOf = () => host.querySelector<HTMLInputElement>("input[placeholder='Note title']")?.value;
@@ -117,40 +115,99 @@ it("saves a new note with only a title as an empty note", async () => {
   expect(addNote.mock.calls).toEqual([["Groceries", ""]]);
 });
 
+it("keeps the form and the draft of a new note that could not be saved", async () => {
+  localStorage.clear();
+  const addNote = vi.fn(async () => false as const);
+  await act(async () => useAppStore.setState({ addNote, pendingNoteAction: "new" }));
+  typeDraft("draft");
+  vi.advanceTimersByTime(600);
+  await act(async () => button("Save").click());
+  expect(addNote).toHaveBeenCalledTimes(1);
+  expect([form(), loadDraft()?.content]).toEqual(["draft", "draft"]);
+});
+
+it("opens a new note after Save, marked and scrolled to, also when the search would hide it", async () => {
+  const addNote = vi.fn(async (title: string, text: string) => { useAppStore.setState((s) => ({ notes: [...s.notes, { id: "n9", title, text }] })); return "n9"; });
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  localStorage.clear();
+  const search = host.querySelector<HTMLInputElement>("input[placeholder^='Search notes']")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "one");
+  act(() => { search.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => useAppStore.setState({ addNote, pendingNoteAction: "new" }));
+  typeDraft("<p>Milk</p>");
+  vi.advanceTimersByTime(600);
+  scroll.mockClear();
+  await act(async () => button("Save").click());
+  await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+  expect(addNote.mock.calls).toEqual([["Untitled", "<p>Milk</p>"]]);
+  expect([form(), editorOf(), type.value, loadDraft(), search.value]).toEqual([null, "Untitled", "<p>Milk</p>", null, ""]);
+  expect(host.querySelector("[aria-current]")!.textContent).toBe("Untitled");
+  expect(scroll.mock.contexts.map((e) => (e as Element).textContent)).toEqual(["Untitled"]);
+  expect(document.activeElement).toBe(host.querySelector("[aria-current]"));
+  scroll.mockRestore();
+});
+
+it("starts a new note in its title, with an editor of its own, while another note is open", async () => {
+  localStorage.clear();
+  const before = host.querySelector("input[placeholder='Note title']");
+  await act(async () => button("+ New Note").click());
+  const title = host.querySelector("input[placeholder='Note title']");
+  expect([title === before, document.activeElement === title, form()]).toEqual([false, true, ""]);
+});
+
+it("opens the draft an older version stored as plain text, letter for letter", async () => {
+  act(() => root.render(null));
+  localStorage.setItem("vellum_note_draft", JSON.stringify({ title: "Old", content: "a <b> & c\nd" }));
+  await act(async () => root.render(createElement(NotesWidget)));
+  expect([form(), editorOf()]).toEqual(["a &lt;b&gt; &amp; c<br>d", "Old"]);
+});
+
+it("says so when a new note is too large to be kept as a draft", () => {
+  localStorage.clear();
+  act(() => useAppStore.setState({ pendingNoteAction: "new" }));
+  const told = () => host.querySelector("[role=alert]")?.textContent;
+  typeDraft(`<p>Trip</p><img src="data:image/png;base64,${"A".repeat(2_000_000)}">`);
+  act(() => { vi.advanceTimersByTime(600); });
+  expect([told(), loadDraft()?.content]).toEqual(["Too large for a draft. Save the note to keep its pictures.", "<p>Trip</p>"]);
+  typeDraft("<p>Trip</p>");
+  act(() => { vi.advanceTimersByTime(600); });
+  expect(told()).toBeUndefined();
+});
+
 describe("an unsaved new note", () => {
   beforeEach(() => { localStorage.clear(); act(() => useAppStore.setState({ pendingNoteAction: "new" })); typeDraft("draft"); });
 
   it("makes way for a note from the list, and comes back with Continue draft", async () => {
     await act(async () => row("Two").click());
-    expect(host.querySelector("textarea")).toBeNull();
+    expect(form()).toBeNull();
     expect(editorOf()).toBe("Two");
     expect(document.body.textContent).not.toContain("Unsaved new note");
     expect(loadDraft()).toMatchObject({ content: "draft" });
     act(() => button("Continue draft").click());
     expect(button("+ New Note")).toBeDefined();
-    expect(host.querySelector("textarea")!.value).toBe("draft");
+    expect(form()).toBe("draft");
   });
 
   it("makes way for a note opened from To-Do, also when Notes was closed", async () => {
     await act(async () => useAppStore.setState({ isNotesOpen: true }));
     await act(async () => useAppStore.getState().openNotesWithHighlight("n2"));
-    expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "Two"]);
+    expect([form(), editorOf()]).toEqual([null, "Two"]);
     act(() => button("Continue draft").click());
     act(() => root.render(null));
     await act(async () => useAppStore.getState().openNotesWithHighlight("n1"));
     await act(async () => root.render(createElement(NotesWidget)));
-    expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "One"]);
+    expect([form(), editorOf()]).toEqual([null, "One"]);
     act(() => button("Continue draft").click());
-    expect(host.querySelector("textarea")!.value).toBe("draft");
+    expect(form()).toBe("draft");
   });
 
   it("does not cover the note that was open when Notes opens again", async () => {
     await act(async () => row("Two").click());
     act(() => root.render(null));
     await act(async () => root.render(createElement(NotesWidget)));
-    expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "Two"]);
+    expect([form(), editorOf()]).toEqual([null, "Two"]);
     act(() => button("Continue draft").click());
-    expect(host.querySelector("textarea")!.value).toBe("draft");
+    expect(form()).toBe("draft");
   });
 
   it("is still asked about on Cancel, and gone after Discard", async () => {
@@ -159,16 +216,14 @@ describe("an unsaved new note", () => {
     await act(async () => button("Discard").click());
     expect(loadDraft()).toBeNull();
     act(() => button("+ New Note").click());
-    expect(host.querySelector("textarea")!.value).toBe("");
+    expect(form()).toBe("");
   });
 });
 
 it("keeps the draft of a new note typed right before quitting", async () => {
   localStorage.clear();
   act(() => useAppStore.setState({ pendingNoteAction: "new" }));
-  const text = host.querySelector("textarea")!;
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(text, "draft");
-  act(() => { text.dispatchEvent(new Event("input", { bubbles: true })); });
+  typeDraft("draft");
   await act(async () => quitApp());
   expect(loadDraft()).toEqual({ title: "", content: "draft" });
 });
@@ -209,6 +264,83 @@ it("moves notes by a handle like the one of To-Do; a click on it opens the note"
   expect(row("Two").hasAttribute("data-rfd-drag-handle-draggable-id")).toBe(false);
   await act(async () => handle.click());
   expect(editorOf()).toBe("Two");
+});
+
+it("does not draw the list again for a key typed in a note or in the new one", async () => {
+  let drawn = 0;
+  const two = { id: "n2", text: "b", get title() { drawn++; return "Two"; } };
+  await act(async () => useAppStore.setState((s) => ({ notes: [s.notes[0], two] })));
+  expect(drawn).toBeGreaterThan(0);
+  drawn = 0;
+  act(() => type.body("<p>x</p>"));
+  expect(drawn).toBe(0);
+  act(() => useAppStore.setState({ pendingNoteAction: "new" }));
+  drawn = 0;
+  typeDraft("draft");
+  expect(drawn).toBe(0);
+  act(() => named("Move Two").click());
+  expect([editorOf(), loadDraft()?.content]).toEqual(["Two", "draft"]);
+});
+
+it("deletes a note without a question and goes on with the next row, also after the last one and when none is left", async () => {
+  const deleteNoteById = vi.fn(async (id: string) => { useAppStore.setState((s) => ({ notes: s.notes.filter((n) => n.id !== id) })); });
+  await act(async () => useAppStore.setState({ deleteNoteById, notes: ["One", "Two", "Three"].map((title, i) => ({ id: `n${i + 1}`, title, text: "" })) }));
+  const remove = async (title: string, detail = 0) => {
+    await act(async () => { named(`Delete ${title}`).dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    return document.activeElement!.textContent;
+  };
+  expect(await remove("Two", 1)).toBe("Three");
+  // The second click of a double click hits the row that moved up.
+  await remove("Three", 2);
+  expect(deleteNoteById).toHaveBeenCalledTimes(1);
+  expect(document.querySelector("[role=dialog]")).toBeNull();
+  expect(await remove("Three")).toBe("One");
+  expect(await remove("One")).toBe("+ New Note");
+});
+
+describe("the width of the list", () => {
+  const KEY = "vellum_notes_list_width";
+  const list = () => host.querySelector<HTMLElement>("[class*='@container']")!;
+  const line = () => host.querySelector<HTMLElement>("[title='Drag to resize']")!;
+  const again = async () => { act(() => root.render(null)); await act(async () => root.render(createElement(NotesWidget))); };
+  const mouse = (on: EventTarget, kind: string, clientX: number) => act(() => { on.dispatchEvent(new MouseEvent(kind, { bubbles: true, clientX })); });
+
+  it("is a quarter of the window, 140 to 220 px, and is kept only once it was dragged", async () => {
+    expect([list().style.width, localStorage.getItem(KEY)]).toEqual(["clamp(140px, 25%, 220px)", null]);
+    Object.defineProperty(list(), "offsetWidth", { value: 200 });
+    mouse(line(), "mousedown", 200);
+    mouse(window, "mousemove", 240);
+    mouse(window, "mouseup", 240);
+    expect(list().style.width).toBe("240px");
+    await again();
+    expect(list().style.width).toBe("240px");
+  });
+
+  it("is changed with the arrows on the line beside it, within the limits of the mouse", () => {
+    Object.defineProperty(list(), "offsetWidth", { configurable: true, get: () => parseInt(list().style.width, 10) || 200 });
+    const press = (key: string, times = 1, more = {}) => { for (let i = 0; i < times; i++) act(() => { line().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })); }); };
+    expect([line().getAttribute("role"), line().tabIndex, line().getAttribute("aria-orientation")]).toEqual(["separator", 0, "vertical"]);
+    act(() => line().focus());
+    expect(line().getAttribute("aria-valuenow")).toBe("200");
+    press("ArrowRight", 2);
+    expect([list().style.width, line().getAttribute("aria-valuenow"), localStorage.getItem(KEY)]).toEqual(["220px", "220", "220px"]);
+    press("ArrowRight", 1, { ctrlKey: true });
+    expect(list().style.width).toBe("220px");
+    press("ArrowRight", 40);
+    expect(list().style.width).toBe("400px");
+    press("ArrowLeft", 40);
+    expect(list().style.width).toBe("90px");
+  });
+
+  it("takes the 140 that older versions stored by themselves for none, and any other for dragged", async () => {
+    localStorage.setItem(KEY, "140");
+    await again();
+    expect(list().style.width).toBe("clamp(140px, 25%, 220px)");
+    localStorage.setItem(KEY, "180");
+    await again();
+    expect(list().style.width).toBe("180px");
+  });
 });
 
 describe("the archive", () => {

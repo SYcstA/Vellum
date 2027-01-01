@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState, useRef, useEffect, useCallback } from "react";
+import { Fragment, lazy, Suspense, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useAppStore } from "../store/useAppStore";
-import { noteContentToHtml, stripHtml } from "../utils/notes";
+import { isBlank, noteContentToHtml, stripHtml } from "../utils/notes";
 import { Archive, ArchiveRestore, ChevronRight, Circle, CircleCheck, GripVertical, X } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 // TinyMCE is ~1.4 MB: load it only when a note is first opened.
@@ -11,7 +11,7 @@ import { loadDraft, saveDraft, clearDraft, unsaved } from "../utils/draft";
 import WidgetFrame from "./WidgetFrame";
 import { useSheet } from "./Overlay";
 import { Linked, LinkedList, LinkPicker, type LinkedItem, type PickRow } from "./Links";
-import { EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, PLAIN, RING, SMALL, SOFT } from "./ui";
+import { EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, Message, PLAIN, RING, SMALL, SOFT } from "./ui";
 
 function NotesWidget() {
   const notes = useAppStore((s) => s.notes);
@@ -32,7 +32,7 @@ function NotesWidget() {
   const setNoteArchived = useAppStore((s) => s.setNoteArchived);
   const addNote = useAppStore((s) => s.addNote);
   const reorderNotes = useAppStore((s) => s.reorderNotes);
-  const light = useAppStore((s) => s.widgetThemeColor === "light");
+  const theme = useAppStore((s) => s.widgetThemeColor);
   const loaded = useAppStore((s) => s.loaded);
   const sheet = useSheet();
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
@@ -44,15 +44,16 @@ function NotesWidget() {
   const [newNoteTitle, setNewNoteTitle] = useState(initialDraft?.title ?? "");
   const [newNoteContent, setNewNoteContent] = useState(initialDraft?.content ?? "");
   const [contentValue, setContentValue] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState<{ noteId: string; noteTitle: string } | null>(null);
   const [noteSearch, setNoteSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingNoteAction = useAppStore((s) => s.pendingNoteAction);
   const clearNoteAction = useAppStore((s) => s.clearNoteAction);
-  // Resizable list↔editor splitter; width persisted across sessions.
-  const [listWidth, setListWidth] = useState<number>(() => {
+  // Resizable list↔editor splitter; width persisted across sessions. Null until it was dragged:
+  // a bare "140" is what older versions stored by themselves, a chosen width has its "px".
+  const listRef = useRef<HTMLDivElement>(null);
+  const [listWidth, setListWidth] = useState<number | null>(() => {
     const v = localStorage.getItem("vellum_notes_list_width");
-    return v ? parseInt(v, 10) : 140;
+    return v && v !== "140" ? parseInt(v, 10) || null : null;
   });
   const splitDragRef = useRef<{ startX: number; startW: number } | null>(null);
   const [epoch] = useState(() => useAppStore.getState().dataEpoch);
@@ -68,10 +69,12 @@ function NotesWidget() {
 
   // Manual search over note title + plain-text (HTML-stripped) content.
   const noteQuery = noteSearch.trim().toLowerCase();
-  const found = noteQuery
-    ? notes.filter((n) => n.title.toLowerCase().includes(noteQuery) || stripHtml(n.text).toLowerCase().includes(noteQuery))
-    : notes;
-  const filteredNotes = found.filter((n) => !n.archived), filteredArchived = found.filter((n) => n.archived);
+  const [found, filteredNotes, filteredArchived] = useMemo(() => {
+    const found = noteQuery
+      ? notes.filter((n) => n.title.toLowerCase().includes(noteQuery) || stripHtml(n.text).toLowerCase().includes(noteQuery))
+      : notes;
+    return [found, found.filter((n) => !n.archived), found.filter((n) => n.archived)];
+  }, [notes, noteQuery]);
   const canReorderNotes = noteQuery === "" && filteredNotes.length > 1;
   const [archivedExpanded, setArchivedExpanded] = useState(false);
   // Also when a search finds nothing else.
@@ -109,7 +112,7 @@ function NotesWidget() {
     if (!highlightedNoteId || !highlightRef.current || scrolledTo.current === wanted) return;
     scrolledTo.current = wanted;
     highlightRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [highlightedNoteId, noteSelectionEpoch, archivedExpanded]);
+  }, [highlightedNoteId, noteSelectionEpoch, archivedExpanded, filteredNotes]);
 
   const savePending = () => {
     const pending = pendingRef.current;
@@ -170,15 +173,25 @@ function NotesWidget() {
     pendingRef.current = { noteId: selectedNote.id, html: value, timer: setTimeout(savePending, 600) };
   }, [selectedNote, saveNoteContent]);
 
-  useEffect(() => { localStorage.setItem("vellum_notes_list_width", String(listWidth)); }, [listWidth]);
+  useEffect(() => { if (listWidth !== null) localStorage.setItem("vellum_notes_list_width", `${listWidth}px`); }, [listWidth]);
+
+  const listLimits = (width: number) => Math.min(400, Math.max(90, width));
+  /** For who cannot see the line; set when it gets the keyboard, as the width may still follow the window. */
+  const [measured, setMeasured] = useState(140);
+  const onSplitKey = (e: React.KeyboardEvent) => {
+    const by = { ArrowLeft: -10, ArrowRight: 10 }[e.key];
+    if (!by || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    setListWidth(listLimits(listRef.current!.offsetWidth + by));
+  };
 
   const onSplitDown = (e: React.MouseEvent) => {
     e.preventDefault();
-    splitDragRef.current = { startX: e.clientX, startW: listWidth };
+    splitDragRef.current = { startX: e.clientX, startW: listRef.current!.offsetWidth };
     const move = (ev: MouseEvent) => {
       if (!splitDragRef.current) return;
       const dx = ev.clientX - splitDragRef.current.startX;
-      setListWidth(Math.min(400, Math.max(90, splitDragRef.current.startW + dx)));
+      setListWidth(listLimits(splitDragRef.current.startW + dx));
     };
     const up = () => { splitDragRef.current = null; window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
     window.addEventListener("mousemove", move);
@@ -186,7 +199,7 @@ function NotesWidget() {
   };
 
   // Cancel discards the draft. If there is anything typed, ask first and offer to save it.
-  const typed = newNoteTitle.trim() !== "" || newNoteContent.trim() !== "";
+  const typed = newNoteTitle.trim() !== "" || !isBlank(newNoteContent);
   const hasDraft = addingNote && typed;
   const [askLeave, setAskLeave] = useState(false);
 
@@ -213,10 +226,12 @@ function NotesWidget() {
     return () => { unsaved.delete(save); void save(); };
   }, []);
 
+  /** Its pictures do not fit in the draft. */
+  const [tooLarge, setTooLarge] = useState(false);
   // Debounced autosave while the New Note form is open.
   useEffect(() => {
     if (!addingNote) return;
-    const t = setTimeout(() => saveDraft({ title: newNoteTitle, content: newNoteContent }), 600);
+    const t = setTimeout(() => setTooLarge(!saveDraft({ title: newNoteTitle, content: newNoteContent })), 600);
     return () => clearTimeout(t);
   }, [addingNote, newNoteTitle, newNoteContent]);
 
@@ -227,29 +242,39 @@ function NotesWidget() {
 
   /** Makes way for another note; "Continue draft" brings the draft back. */
   const parkDraft = () => {
-    if (!addingNote) return;
-    saveDraft({ title: newNoteTitle, content: newNoteContent, parked: true });
+    const { adding, title, content } = draftRef.current;
+    if (!adding) return;
+    saveDraft({ title, content, parked: true });
     setAddingNote(false);
   };
   const openNote = (noteId: string) => { parkDraft(); setActiveNoteId(noteId); setHighlightedNoteId(noteId); };
 
   const handleAddNote = async () => {
     const title = newNoteTitle.trim() || "Untitled";
-    const content = newNoteContent.trim();
+    const content = isBlank(newNoteContent) ? "" : newNoteContent;
     // A failed save keeps the form and the autosaved draft: nothing is lost.
-    if (!(await addNote(title, content))) return;
+    const id = await addNote(title, content);
+    if (!id) return;
     discardDraft();
+    setNoteSearch(""); // might hide it
+    setHighlightedNoteId(id);
+    // The button that had the keyboard is gone.
+    setTimeout(() => highlightRef.current?.querySelector<HTMLElement>("[role=button]")?.focus({ preventScroll: true }));
   };
 
-  const archive = (e: React.MouseEvent, note: typeof notes[0]) => {
+  const newRef = useRef<HTMLButtonElement>(null);
+  /** Takes a row away, and the keyboard goes on where it was. */
+  const takeAway = (e: React.MouseEvent, change: () => void, stay = false) => {
     // The second click of a double click would hit the note that moved up.
     if (e.detail > 1) return;
     const list = e.currentTarget.closest(".overflow-y-auto")!, rows = () => [...list.querySelectorAll<HTMLElement>("[data-note]")];
     const at = rows().findIndex((row) => row.contains(e.currentTarget));
-    void setNoteArchived(note.id, !note.archived);
-    // By keyboard: go on where the row was.
-    if (e.detail === 0) setTimeout(() => { const left = rows(); left[Math.min(at, left.length - 1)]?.querySelector<HTMLElement>("[role=button]")?.focus(); });
+    change();
+    if (!stay) setTimeout(() => { const left = rows(); (left[Math.min(at, left.length - 1)]?.querySelector<HTMLElement>("[role=button]") ?? newRef.current)?.focus(); });
   };
+  const archive = (e: React.MouseEvent, note: typeof notes[0]) => takeAway(e, () => void setNoteArchived(note.id, !note.archived), e.detail > 0);
+  // After the mouse too: Ctrl+Z brings the note back while the keyboard is in this window.
+  const remove = (e: React.MouseEvent, note: typeof notes[0]) => takeAway(e, () => { void savePending(); void deleteNoteById(note.id); });
 
   // Single note row; reused for static + draggable rendering. dnd props are
   // optional so the same markup works in both modes. Merges the drag ref with
@@ -268,7 +293,7 @@ function NotesWidget() {
     };
     return (
       <div key={note.id} ref={setRef} {...dragProps} style={{ ...dragProps?.style, ...(isDragging && sheet) }}
-        data-note className={`group relative flex items-center rounded-lg transition-colors ${isSelected ? "bg-white/10" : "hover:bg-white/5"}`}>
+        data-note={note.id} className={`group relative flex items-center rounded-lg transition-colors ${isSelected ? "bg-white/10" : "hover:bg-white/5"}`}>
         <div role="button" tabIndex={0} onClick={() => openNote(note.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openNote(note.id); } }}
           aria-current={isSelected || undefined} title={note.title}
           className={`flex-1 min-w-0 h-[30px] pl-3 pr-2 flex items-center rounded-lg cursor-pointer text-[13px] group-hover:pr-[52px] group-focus-within:pr-[52px] [@media(hover:none)]:pr-[52px] ${RING} focus-visible:ring-inset ${isSelected ? "font-medium text-indigo-200" : note.archived ? "text-white/60" : "text-white/80"}`}>
@@ -283,76 +308,90 @@ function NotesWidget() {
         )}
         <div className="absolute right-[3px] flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
           <IconButton icon={note.archived ? ArchiveRestore : Archive} name={`${note.archived ? "Restore" : "Archive"} ${note.title}`} title={note.archived ? "Restore note" : "Archive note"} small size={13} onClick={(e) => archive(e, note)} />
-          <IconButton icon={X} name={`Delete ${note.title}`} title="Delete note" small size={13} tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ noteId: note.id, noteTitle: note.title })} />
+          <IconButton icon={X} name={`Delete ${note.title}`} title="Delete note" small size={13} tone="text-white/60 hover:text-red-400" onClick={(e) => remove(e, note)} />
         </div>
       </div>
     );
   };
 
+  // Typing in a note or in the new one draws the window again, but not this. What it calls must not hold the draft: see parkDraft.
+  const rows = useMemo(() => (
+    <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pb-4">
+      {loaded && !noteQuery && filteredNotes.length === 0 && <p className={`${EMPTY} pl-1`}>No notes.</p>}
+      {noteQuery && found.length === 0 && <p className={`${EMPTY} pl-1`}>No match.</p>}
+      {/* Drag-reorder only on the full (unsearched) list — reordering a
+          filtered subset is ambiguous. While searching, render plain. */}
+      {canReorderNotes ? (
+        <DragDropContext onDragEnd={onNotesDragEnd}>
+          <Droppable droppableId="notes-list">
+            {(dp) => (
+              <div ref={dp.innerRef} {...dp.droppableProps}>
+                {filteredNotes.map((note, idx) => (
+                  <Draggable key={note.id} draggableId={note.id} index={idx}>
+                    {(drag, snapshot) => {
+                      const node = renderNoteItem(note, drag.innerRef, drag.draggableProps, drag.dragHandleProps, snapshot.isDragging);
+                      // Portal dragging clone to <body> — Rnd's transform offsets it otherwise.
+                      return snapshot.isDragging ? createPortal(node, document.body) : node;
+                    }}
+                  </Draggable>
+                ))}
+                {dp.placeholder}
+              </div>
+            )}
+          </Droppable>
+        </DragDropContext>
+      ) : (
+        filteredNotes.map((note) => renderNoteItem(note))
+      )}
+      {/* As Completed in To-Do: collapsible, never draggable. */}
+      {filteredArchived.length > 0 && (
+        <div className="mt-2">
+          <button onClick={() => setArchivedExpanded(!archivedExpanded)} aria-expanded={archivedOpen} title="Archived notes" className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-1.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
+            <ChevronRight size={16} strokeWidth={1.75} className={`shrink-0 text-white/60 transition-transform duration-150 motion-reduce:transition-none ${archivedOpen ? "rotate-90" : ""}`} />
+            <span className="truncate tabular-nums">Archived ({filteredArchived.length})</span>
+          </button>
+          {archivedOpen && filteredArchived.map((note) => renderNoteItem(note))}
+        </div>
+      )}
+    </div>
+  ), [filteredNotes, activeNoteId, highlightedNoteId, archivedExpanded, loaded, theme, setNoteArchived, deleteNoteById]);
+
+  const loadingEditor = <div className={`${EMPTY} h-full flex items-center justify-center`}>Loading editor…</div>;
+
   return (
     <>
       <WidgetFrame name="notes" title="Notes" minWidth={380} minHeight={280} fallback={{ x: 900, y: 50, width: 480, height: 400 }}>
           <div className="flex-1 flex overflow-hidden">
-            <div style={{ width: listWidth }} className="@container shrink-0 flex flex-col border-r border-white/8">
+            <div ref={listRef} style={{ width: listWidth ?? "clamp(140px, 25%, 220px)" }} className="@container shrink-0 flex flex-col border-r border-white/8">
               <div className="shrink-0 px-4 @max-[110px]:px-2 pt-3 pb-2 space-y-2">
-                <button onClick={() => setAddingNote(true)} className={`${SOFT} ${SMALL} w-full !px-0 whitespace-nowrap`}>
+                <button ref={newRef} onClick={() => setAddingNote(true)} className={`${SOFT} ${SMALL} w-full !px-0 whitespace-nowrap`}>
                   {typed && !addingNote ? "Continue draft" : "+ New Note"}
                 </button>
                 <input ref={searchRef} type="text" value={noteSearch} onChange={(e) => setNoteSearch(e.target.value)} placeholder="Search notes…" className={FIELD} />
               </div>
-              <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pb-4">
-              {loaded && !noteQuery && filteredNotes.length === 0 && <p className={`${EMPTY} pl-1`}>No notes.</p>}
-              {noteQuery && found.length === 0 && <p className={`${EMPTY} pl-1`}>No match.</p>}
-              {/* Drag-reorder only on the full (unsearched) list — reordering a
-                  filtered subset is ambiguous. While searching, render plain. */}
-              {canReorderNotes ? (
-                <DragDropContext onDragEnd={onNotesDragEnd}>
-                  <Droppable droppableId="notes-list">
-                    {(dp) => (
-                      <div ref={dp.innerRef} {...dp.droppableProps}>
-                        {filteredNotes.map((note, idx) => (
-                          <Draggable key={note.id} draggableId={note.id} index={idx}>
-                            {(drag, snapshot) => {
-                              const node = renderNoteItem(note, drag.innerRef, drag.draggableProps, drag.dragHandleProps, snapshot.isDragging);
-                              // Portal dragging clone to <body> — Rnd's transform offsets it otherwise.
-                              return snapshot.isDragging ? createPortal(node, document.body) : node;
-                            }}
-                          </Draggable>
-                        ))}
-                        {dp.placeholder}
-                      </div>
-                    )}
-                  </Droppable>
-                </DragDropContext>
-              ) : (
-                filteredNotes.map((note) => renderNoteItem(note))
-              )}
-              {/* As Completed in To-Do: collapsible, never draggable. */}
-              {filteredArchived.length > 0 && (
-                <div className="mt-2">
-                  <button onClick={() => setArchivedExpanded(!archivedExpanded)} aria-expanded={archivedOpen} title="Archived notes" className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-1.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
-                    <ChevronRight size={16} strokeWidth={1.75} className={`shrink-0 text-white/60 transition-transform duration-150 motion-reduce:transition-none ${archivedOpen ? "rotate-90" : ""}`} />
-                    <span className="truncate tabular-nums">Archived ({filteredArchived.length})</span>
-                  </button>
-                  {archivedOpen && filteredArchived.map((note) => renderNoteItem(note))}
-                </div>
-              )}
-              </div>
+              {rows}
             </div>
             {/* Draggable splitter: resize note list vs editor canvas. */}
             <div className="relative z-10 w-0 shrink-0">
-              <div onMouseDown={onSplitDown} title="Drag to resize" className="absolute inset-y-0 -left-1 w-2 cursor-col-resize hover:bg-indigo-400/40 transition-colors" />
+              <div onMouseDown={onSplitDown} onKeyDown={onSplitKey} onFocus={() => setMeasured(listRef.current!.offsetWidth)} title="Drag to resize"
+                role="separator" tabIndex={0} aria-orientation="vertical" aria-label="Width of the list" aria-valuenow={listWidth ?? measured} aria-valuemin={90} aria-valuemax={400}
+                className={`absolute inset-y-0 -left-1 w-2 cursor-col-resize hover:bg-indigo-400/40 transition-colors ${RING} focus-visible:ring-inset focus-visible:bg-indigo-400/40`} />
             </div>
             <div className="[container-type:size] flex-1 min-w-0 flex flex-col overflow-hidden">
               {addingNote ? (
-                <div className="flex-1 min-h-0 flex flex-col gap-2 px-4 pt-3 pb-4">
-                  <input type="text" value={newNoteTitle} onChange={(e) => setNewNoteTitle(e.target.value)} placeholder="Note title" autoFocus className={`${FIELD} shrink-0 !text-sm font-semibold`} />
-                  <textarea value={newNoteContent} onChange={(e) => setNewNoteContent(e.target.value)} placeholder="Note content..." className={`${FIELD} flex-1 min-h-0 !h-auto !py-1.5 !text-sm !leading-relaxed resize-none`} />
-                  <div className="shrink-0 flex justify-end gap-2">
-                    <button onClick={handleAddNote} disabled={!newNoteTitle.trim() && !newNoteContent.trim()} className={`${MAIN} ${LARGE}`}>Save</button>
-                    <button onClick={() => (hasDraft ? setAskLeave(true) : discardDraft())} className={`${PLAIN} ${LARGE}`}>Cancel</button>
+                <Fragment key="new">
+                  <input type="text" value={newNoteTitle} onChange={(e) => setNewNoteTitle(e.target.value)} placeholder="Note title" autoFocus className={`${FIELD} shrink-0 !w-auto mx-4 mt-3 mb-2 !text-sm font-semibold`} />
+                  <div className="flex-1 min-h-0">
+                    <Suspense fallback={loadingEditor}>
+                      <RichTextEditor value={newNoteContent} onChange={setNewNoteContent} dark={theme !== "light"} placeholder="Note content…" />
+                    </Suspense>
                   </div>
-                </div>
+                  {tooLarge && <Message wrong className="px-4 border-t border-white/8">Too large for a draft. Save the note to keep its pictures.</Message>}
+                  <div className="shrink-0 flex justify-end gap-2 px-4 py-3 border-t border-white/8">
+                    <button onClick={() => (hasDraft ? setAskLeave(true) : discardDraft())} className={`${PLAIN} ${LARGE}`}>Cancel</button>
+                    <button onClick={handleAddNote} disabled={!typed} className={`${MAIN} ${LARGE}`}>Save</button>
+                  </div>
+                </Fragment>
               ) : selectedNote ? (
                 <>
                   {/* A heading until it is in use: only then it has the edge of a field. */}
@@ -370,8 +409,8 @@ function NotesWidget() {
                     ? <LinkedList by={list.by} label="Linked tasks" items={linkedTasks} onOpen={openTask} onUnlink={(id) => void unlinkNote(selectedNote.id, id)} onClose={() => setList(null)} />
                     : <LinkPicker by={list.by} label="Link tasks" placeholder="Search tasks and tags…" groups={pickGroups(selectedNote.id)} empty="No tasks yet." onClose={() => setList(null)} />)}
                   <div className="flex-1 min-h-0">
-                    <Suspense fallback={<div className={`${EMPTY} h-full flex items-center justify-center`}>Loading editor…</div>}>
-                      <RichTextEditor value={contentValue} onChange={handleContentChange} dark={!light} />
+                    <Suspense fallback={loadingEditor}>
+                      <RichTextEditor value={contentValue} onChange={handleContentChange} dark={theme !== "light"} />
                     </Suspense>
                   </div>
                 </>
@@ -393,18 +432,11 @@ function NotesWidget() {
         onSecondary={() => { setAskLeave(false); discardDraft(); }}
         onCancel={() => setAskLeave(false)}
       />
-      <ConfirmModal
-        open={confirmDelete !== null}
-        title="Delete Note"
-        message={`Are you sure you want to delete: "${confirmDelete?.noteTitle}"?`}
-        onConfirm={async () => { if (confirmDelete) { void savePending(); await deleteNoteById(confirmDelete.noteId); setConfirmDelete(null); }}}
-        onCancel={() => setConfirmDelete(null)}
-      />
     </>
   );
 }
 
-/** Starts over when all data was replaced: its dialogs hold IDs. */
+/** Starts over when all data was replaced: what is open in it holds IDs. */
 export default function Notes() {
   return <NotesWidget key={useAppStore((s) => s.dataEpoch)} />;
 }

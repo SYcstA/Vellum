@@ -71,6 +71,20 @@ it("can be undone for 8 seconds; more deleted meanwhile come back together", asy
   expect(s().tasks).toHaveLength(2);
 });
 
+it("waits while it is held, and then gives the 8 seconds again", async () => {
+  await s().deleteTaskById("t1");
+  await s().deleteNoteById("n1");
+  await vi.advanceTimersByTimeAsync(7_000);
+  s().holdUndo("todo", true);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect([s().deleted.todo?.length, s().deleted.notes]).toEqual([1, undefined]);
+  s().holdUndo("todo", false);
+  await vi.advanceTimersByTimeAsync(7_999);
+  expect(s().deleted.todo).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(s().deleted.todo).toBeUndefined();
+});
+
 it("a repeating task and the one it follows find each other again, in either order", async () => {
   await s().toggleTask(2, false);
   const before = await now();

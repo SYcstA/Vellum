@@ -5,6 +5,7 @@ import { floating } from "../store/shared";
 import { useAppStore } from "../store/useAppStore";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { __iconNode as disc } from "lucide-react/dist/esm/icons/disc-3.mjs";
+import { __iconNode as noImage } from "lucide-react/dist/esm/icons/image-off.mjs";
 import { __iconNode as music } from "lucide-react/dist/esm/icons/music.mjs";
 import { __iconNode as play } from "lucide-react/dist/esm/icons/play.mjs";
 import { useSheet } from "./Overlay";
@@ -24,6 +25,9 @@ import { svg } from "./editorIcons";
 import "./editorSkin.css";
 import contentUiCss from "tinymce/skins/ui/oxide/content.min.css?inline";
 import contentCss from "tinymce/skins/content/default/content.min.css?inline";
+
+/** Nothing in a note is fetched: the page would tell a site when the note is opened, and a \\server path would sign in there. What is in the text stays in it. */
+const POLICY = "default-src 'none'; img-src data: blob:; media-src data: blob:; style-src 'unsafe-inline'; form-action 'none'";
 
 type Provider = "youtube" | "ytmusic" | "spotify";
 
@@ -53,6 +57,10 @@ const pageCss = (dark: boolean) => {
   const ink = (alpha: number) => `rgba(${dark ? "255, 255, 255" : "0, 0, 0"}, ${alpha})`;
   const badge = (provider: Provider, color: string, icon: typeof play) => `
   a[data-provider="${provider}"] { --badge: ${color}; --icon: url("data:image/svg+xml,${encodeURIComponent(svg(icon))}"); }`;
+  /** Stands where something from the web is not loaded (POLICY). Drawn over it, as the text itself must stay as it is. */
+  const notShown = (words: string, width: number) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="28">`
+    + `<rect width="${width}" height="28" rx="6" fill="${dark ? "#fff" : "#000"}" fill-opacity="0.06"/><svg x="7" y="6.5" color="${dark ? "#fff" : "#000"}" opacity="0.6">${svg(noImage)}</svg>`
+    + `<text x="28" y="18" font-family="system-ui" font-size="12" fill="${dark ? "#fff" : "#000"}" fill-opacity="${dark ? 0.6 : 0.64}">${words}</text></svg>`)}")`;
   return `
   body {
     margin: 0; padding: 12px max(16px, 100% - 90ch) 16px 16px; background: transparent; color: ${ink(dark ? 0.9 : 0.88)};
@@ -72,7 +80,11 @@ const pageCss = (dark: boolean) => {
   code, pre { border-radius: 6px; background: ${ink(dark ? 0.08 : 0.06)}; font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; }
   code { padding: 1px 4px; } pre { padding: 8px 12px; white-space: pre-wrap; } pre code { padding: 0; background: none; }
   hr { margin: 1.2em 0; border: 0; border-top: 1px solid ${ink(0.15)}; }
-  img, video { max-width: 100%; height: auto; border-radius: 8px; }
+  .mce-content-body[data-mce-placeholder]:not(.mce-visualblocks)::before { left: 16px !important; color: ${ink(dark ? 0.6 : 0.64)}; }
+  img { max-width: 100%; height: auto; border-radius: 8px; }
+  img:is([srcset], :not([src^="data:"], [src^="blob:"])), picture:has(source) img { content: ${notShown("Picture from the web, not shown", 214)}; }
+  img:is([srcset], :not([src^="data:"], [src^="blob:"])):not([width="0"], [width="1"], [height="0"], [height="1"]) { width: auto !important; height: auto !important; border-radius: 0; vertical-align: middle; }
+  iframe, object, embed, video, audio { box-sizing: border-box; width: 176px !important; height: 28px !important; vertical-align: middle; padding: 28px 0 0; border: 0; border-radius: 0; background: ${notShown("From the web, not shown", 176)} no-repeat; }
   table { max-width: 100%; }
   table td, table th { border-color: ${ink(0.2)} !important; vertical-align: top; }
   th { font-weight: 600; text-align: left; }
@@ -105,9 +117,11 @@ type Props = {
   value: string;
   onChange: (html: string) => void;
   dark: boolean;
+  /** Shown while there is no text. */
+  placeholder?: string;
 };
 
-export default function RichTextEditor({ value, onChange, dark }: Props) {
+export default function RichTextEditor({ value, onChange, dark, placeholder }: Props) {
   const sheet = useSheet().backgroundColor;
   return (<>
     {/* Menus and dialogs hang outside the window, and Glass and Pure Black differ only in this. */}
@@ -121,12 +135,14 @@ export default function RichTextEditor({ value, onChange, dark }: Props) {
       onEditorChange={(html) => onChange(html)}
       init={{
         height: "100%",
+        placeholder,
         menubar: false,
         statusbar: false,
         branding: false,
         skin: false,
         icons: "vellum",
         content_css: false,
+        content_security_policy: POLICY,
         plugins: "lists advlist link autolink searchreplace wordcount",
         toolbar:
           "undo redo | bold italic underline | bullist numlist | link | removeformat",

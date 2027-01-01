@@ -32,10 +32,9 @@ beforeEach(async () => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
-it.each([["Task", ToDoWidget, "Report", "Tasks"], ["Note", NotesWidget, "Ideas", "Notes"]])("%s: after deleting, Undo in its own window", async (what, widget, name, table) => {
+it.each([["Task", ToDoWidget, "Report", "Tasks"], ["Note", NotesWidget, "Ideas", "Notes"]])("%s: deleted, and then Undo in its own window", async (what, widget, name, table) => {
   await show(widget);
   await press(`Delete ${name}`);
-  if (what === "Note") await press("Delete");
   expect(document.querySelector("[role=dialog]")).toBeNull();
   expect(message()).toBe(`${what} deleted`);
   await show(what === "Task" ? NotesWidget : ToDoWidget);
@@ -44,6 +43,59 @@ it.each([["Task", ToDoWidget, "Report", "Tasks"], ["Note", NotesWidget, "Ideas",
   await press("Undo");
   expect(message()).toBeUndefined();
   expect(all(`SELECT Title FROM ${table}`).map((r) => r.Title)).toContain(name);
+});
+
+const key = async (on: Element, k: string, more = {}) => {
+  const e = new KeyboardEvent("keydown", { key: k, ctrlKey: true, bubbles: true, cancelable: true, ...more });
+  await act(async () => { on.dispatchEvent(e); await new Promise((r) => setTimeout(r, 20)); });
+  return e.defaultPrevented;
+};
+const rowOf = (name: string) => [...host.querySelectorAll<HTMLElement>("[data-note] [role=button]")].find((e) => e.textContent === name);
+
+it("Ctrl+Z in the window brings the note back, but not from a text field or the editor, nor in another window", async () => {
+  await s().addNote("Plans", "y");
+  await s().addNote("More", "z");
+  await show(NotesWidget);
+  await press("Delete Ideas");
+  await act(() => new Promise((r) => setTimeout(r)));
+  expect(document.activeElement).toBe(rowOf("Plans"));
+  const search = host.querySelector("input[placeholder^='Search notes']")!;
+  const editor = rowOf("Plans")!.parentElement!.appendChild(document.createElement("div"));
+  editor.className = "tox";
+  expect([await key(search, "z"), await key(editor, "z"), await key(document.body, "z"), await key(rowOf("Plans")!, "z", { shiftKey: true })]).toEqual([false, false, false, false]);
+  editor.remove();
+  expect(message()).toBe("Note deleted");
+  expect(await key(rowOf("Plans")!, "z")).toBe(true);
+  expect([message(), !!rowOf("Ideas"), document.activeElement === rowOf("Plans")]).toEqual([undefined, true, true]);
+  expect(await key(rowOf("Plans")!, "z")).toBe(false);
+});
+
+it("Undo gives the keyboard to the row that came back", async () => {
+  await show(NotesWidget);
+  await press("Delete Ideas");
+  act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Undo")!.focus());
+  await press("Undo");
+  await act(() => new Promise((r) => setTimeout(r, 20)));
+  expect(document.activeElement).toBe(rowOf("Ideas"));
+});
+
+it("the time waits while Undo has the keyboard or its line the pointer", async () => {
+  const holdUndo = vi.fn(), real = s().holdUndo;
+  useAppStore.setState({ holdUndo });
+  await show(NotesWidget);
+  await press("Delete Ideas");
+  const undo = [...document.querySelectorAll("button")].find((b) => b.textContent === "Undo")!;
+  act(() => undo.focus());
+  expect(holdUndo.mock.calls).toEqual([["notes", true]]);
+  act(() => { undo.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+  act(() => undo.blur());
+  expect(holdUndo).toHaveBeenCalledTimes(1);
+  act(() => { undo.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })); });
+  expect(holdUndo.mock.calls).toEqual([["notes", true], ["notes", false]]);
+  act(() => undo.focus());
+  await act(async () => root.render(null));
+  expect(holdUndo.mock.lastCall).toEqual(["notes", false]);
+  useAppStore.setState({ holdUndo: real });
 });
 
 it("counts what comes back together", async () => {

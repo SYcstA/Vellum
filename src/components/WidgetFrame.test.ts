@@ -76,6 +76,57 @@ describe("WidgetFrame in the Dashboard", () => {
   });
 });
 
+describe("the header of a Dashboard widget with the keyboard", () => {
+  const press = (key: string, more = {}, target: HTMLElement = header()) => {
+    const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more });
+    act(() => { target.dispatchEvent(e); });
+    return e.defaultPrevented;
+  };
+  const shift = { shiftKey: true };
+  const place = (x: number, y: number, width = 420, height = 400) => ({ x, y, width, height });
+
+  it("moves the widget with the arrows", () => {
+    render("/");
+    expect([header().tabIndex, header().getAttribute("aria-label")]).toEqual([0, "To-Do: arrows move, Shift and arrows resize"]);
+    expect([press("ArrowRight"), press("ArrowDown"), press("ArrowDown")]).toEqual([true, true, true]);
+    expect(saved()).toEqual(place(50, 80));
+    press("ArrowLeft"); press("ArrowUp");
+    expect(saved()).toEqual(place(40, 70));
+  });
+
+  it("stops at the edges of the window", () => {
+    render("/");
+    for (let i = 0; i < 6; i++) { press("ArrowLeft"); press("ArrowUp"); }
+    press("ArrowUp");
+    expect(saved()).toEqual(place(0, 0));
+    for (let i = 0; i < 90; i++) { press("ArrowRight"); press("ArrowDown"); }
+    expect(saved()).toEqual(place(innerWidth - 420, innerHeight - 400));
+  });
+
+  it("resizes it with Shift, from its least size to the edge of the window", () => {
+    render("/");
+    press("ArrowRight", shift); press("ArrowUp", shift);
+    expect(saved()).toEqual(place(40, 60, 430, 390));
+    for (let i = 0; i < 20; i++) { press("ArrowLeft", shift); press("ArrowUp", shift); }
+    expect(saved()).toEqual(place(40, 60, 320, 280));
+    for (let i = 0; i < 90; i++) { press("ArrowRight", shift); press("ArrowDown", shift); }
+    expect(saved()).toEqual(place(40, 60, innerWidth - 40, innerHeight - 60));
+  });
+
+  it("leaves alone: other keys, keys on its buttons, a place that is only pulled in, and a floating window", () => {
+    render("/");
+    expect([press("ArrowRight", { ctrlKey: true }), press("a"), press("ArrowRight", {}, q("#extra"))]).toEqual([false, false, false]);
+    expect(saved()).toEqual(place(40, 60));
+    act(() => useAppStore.getState().setWidgetPosition("todo", OFF_SCREEN));
+    press("ArrowRight"); press("ArrowRight", shift);
+    expect(saved()).toEqual(OFF_SCREEN);
+    render("/?w=todo");
+    expect(header().hasAttribute("tabindex")).toBe(false);
+    press("ArrowLeft");
+    expect(saved()).toEqual(OFF_SCREEN);
+  });
+});
+
 describe("a Dashboard widget taller than the window", () => {
   const TALL = { x: 40, y: 0, width: 420, height: 2000 };
   const mouse = (target: EventTarget, type: string, clientX: number) => act(() => { target.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY: 9 })); });
@@ -89,6 +140,10 @@ describe("a Dashboard widget taller than the window", () => {
   it("keeps its own height when it is dragged", () => {
     drag(header());
     expect(saved()).toEqual({ ...TALL, x: 70 });
+  });
+  it("keeps its own height when the keyboard moves it or changes its width", () => {
+    for (const shiftKey of [false, true]) act(() => { header().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, shiftKey })); });
+    expect(saved()).toEqual({ ...TALL, x: 50, width: 430 });
   });
   it("keeps its own height when only its width is changed", () => {
     // jsdom measures nothing.

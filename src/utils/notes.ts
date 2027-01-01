@@ -7,12 +7,20 @@
 export function noteContentToHtml(content: string): string {
   if (!content) return "";
   if (/<[a-z][a-z0-9]*(\s|>|\/)/i.test(content)) return content; // already HTML
-  const escaped = content
+  return textToHtml(content);
+}
+
+/** What is known to be plain text, whatever it looks like. */
+export function textToHtml(text: string): string {
+  const escaped = text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
   return escaped.replace(/\r\n|\r|\n/g, "<br>");
 }
+
+/** Nothing typed: the editor leaves empty lines behind. */
+export const isBlank = (html: string): boolean => html.replace(/<\/?(p|br)\b[^>]*>|&nbsp;/gi, "").trim() === "";
 
 /**
  * Strip HTML tags + decode the few entities TinyMCE emits, for plain-text

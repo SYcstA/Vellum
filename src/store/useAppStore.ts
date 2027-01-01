@@ -267,6 +267,8 @@ export interface AppState {
   deleteNoteById: (noteId: string) => Promise<void>;
   /** Bring back all of `deleted`, the way it was. */
   undoDelete: (where: SavesIn) => Promise<void>;
+  /** The time for Undo stands still while it is held, and begins again after that. */
+  holdUndo: (where: SavesIn, on: boolean) => void;
   setNoteArchived: (noteId: string, archived: boolean, from?: SavesIn) => Promise<void>;
   /** The question about them is answered. */
   clearAskArchive: () => void;
@@ -482,11 +484,14 @@ const undoTimers: Partial<Record<SavesIn, ReturnType<typeof setTimeout>>> = {};
 function forgetDeleted(set: StoreSet, where: SavesIn): void {
   set((s) => { const { [where]: _, ...deleted } = s.deleted; return { deleted }; });
 }
+function startUndo(set: StoreSet, where: SavesIn): void {
+  clearTimeout(undoTimers[where]);
+  undoTimers[where] = setTimeout(() => forgetDeleted(set, where), UNDO_MS);
+}
 /** Several deleted within the time come back together, and the time starts again with each. */
 function offerUndo(set: StoreSet, where: SavesIn, rows: Deleted[]): void {
   set((s) => ({ deleted: { ...s.deleted, [where]: [...(s.deleted[where] ?? []), ...rows] } }));
-  clearTimeout(undoTimers[where]);
-  undoTimers[where] = setTimeout(() => forgetDeleted(set, where), UNDO_MS);
+  startUndo(set, where);
 }
 /** The links of a row that is about to be deleted, also those that went with their other end a moment ago. */
 const linksOf = ({ noteTaskLinks, deleted }: AppState, end: "taskId" | "noteId", id: string) =>
@@ -916,6 +921,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         }
         await showNewLog(get);
       },
+
+      holdUndo: (where, on) => { if (on) clearTimeout(undoTimers[where]); else if (get().deleted[where]) startUndo(set, where); },
 
       undoDelete: async (where) => {
         const rows = get().deleted[where];
