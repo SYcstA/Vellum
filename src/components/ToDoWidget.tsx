@@ -235,6 +235,9 @@ function ToDoWidget() {
   const filteredPending = tasks.filter((t) => !t.completed && matchesFilters(t));
   const filteredCompleted = tasks.filter((t) => t.completed && matchesFilters(t));
 
+  // Also when a search or a day finds nothing else.
+  const completedOpen = completedExpanded || ((taskQuery !== "" || activeDateFilter !== "") && filteredPending.length === 0);
+
   // Drag-reorder is only valid on the natural pending order (no active filter/
   // search reshuffling the list). Disable the grip when a filter is on.
   const canReorderTasks = !activeCategoryFilter && !activeDateFilter && !taskQuery && filteredPending.length > 1;
@@ -374,11 +377,11 @@ function ToDoWidget() {
                 {/* Completed: collapsible, never draggable. */}
                 {filteredCompleted.length > 0 && (
                   <div className="mt-2">
-                    <button onClick={() => setCompletedExpanded(!completedExpanded)} aria-expanded={completedExpanded} className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-2.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
-                      <ChevronRight size={16} strokeWidth={1.75} className={`text-white/60 transition-transform duration-150 motion-reduce:transition-none ${completedExpanded ? "rotate-90" : ""}`} />
+                    <button onClick={() => setCompletedExpanded(!completedExpanded)} aria-expanded={completedOpen} className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-2.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
+                      <ChevronRight size={16} strokeWidth={1.75} className={`text-white/60 transition-transform duration-150 motion-reduce:transition-none ${completedOpen ? "rotate-90" : ""}`} />
                       <span className="tabular-nums">Completed ({filteredCompleted.length})</span>
                     </button>
-                    {completedExpanded && filteredCompleted.map((task) => renderTask(task, true))}
+                    {completedOpen && filteredCompleted.map((task) => renderTask(task, true))}
                   </div>
                 )}
               </>

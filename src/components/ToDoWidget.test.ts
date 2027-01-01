@@ -328,3 +328,29 @@ describe("the New form", () => {
     expect(tag().value).toBe("Own");
   });
 });
+
+describe("Completed", () => {
+  const rows = () => [...document.querySelectorAll<HTMLElement>("[data-task]")].map((e) => e.dataset.task);
+  const search = (value: string) => act(() => {
+    const el = q<HTMLInputElement>("[placeholder='Search tasks…']");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  beforeEach(() => act(() => useAppStore.setState({ tasks: [task("Open report"), { ...task("Old report"), id: "t2", completed: true, completionDate: "2026-12-10" }] })));
+
+  it("opens by itself when a search or a day finds nothing else", () => {
+    search("report");
+    expect(rows()).toEqual(["t1"]);
+    search("old");
+    expect([rows(), button("Completed (1)").getAttribute("aria-expanded")]).toEqual([["t2"], "true"]);
+    search("");
+    expect(rows()).toEqual(["t1"]);
+    act(() => useAppStore.setState({ activeDateFilter: "2026-12-10" }));
+    expect(rows()).toEqual(["t2"]);
+  });
+
+  it("stays closed when all tasks are done and nothing is asked for", () => {
+    act(() => useAppStore.setState((s) => ({ tasks: s.tasks.slice(1) })));
+    expect(rows()).toEqual([]);
+  });
+});
