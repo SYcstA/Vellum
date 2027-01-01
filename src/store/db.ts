@@ -733,18 +733,22 @@ export async function createNote(
   return { noteId };
 }
 
-/** Fetch all logs */
-export async function fetchLogs(): Promise<LogEntry[]> {
+type LogRow = { ID: number; Timestamp: string; Action_Type: string; Detail: string };
+const logEntry = (r: LogRow): LogEntry => ({ id: r.ID, timestamp: r.Timestamp, actionType: r.Action_Type, detail: r.Detail });
+
+/** The newest lines of the log, and whether there are older ones. */
+export async function fetchLogs(limit: number): Promise<{ logs: LogEntry[]; older: boolean }> {
   const d = await getDb();
-  const rows = await d.select<
-    { ID: number; Timestamp: string; Action_Type: string; Detail: string }[]
-  >("SELECT ID, Timestamp, Action_Type, Detail FROM Logs ORDER BY ID DESC");
-  return rows.map((r) => ({
-    id: r.ID,
-    timestamp: r.Timestamp,
-    actionType: r.Action_Type,
-    detail: r.Detail,
-  }));
+  const rows = await d.select<LogRow[]>("SELECT ID, Timestamp, Action_Type, Detail FROM Logs ORDER BY ID DESC LIMIT ?1", [limit + 1]);
+  return { logs: rows.slice(0, limit).map(logEntry), older: rows.length > limit };
+}
+
+/** The focus sessions finished on this day. */
+export async function fetchFocusLog(day: string): Promise<LogEntry[]> {
+  const d = await getDb();
+  const rows = await d.select<LogRow[]>(
+    "SELECT ID, Timestamp, Action_Type, Detail FROM Logs WHERE Timestamp BETWEEN ?1 AND ?1 || ' 23:59:59' AND Action_Type = 'FOCUS_COMPLETED' ORDER BY ID DESC", [day]);
+  return rows.map(logEntry);
 }
 
 /** Factory reset: delete all data from all tables. If it fails nothing has changed. */
@@ -785,6 +789,23 @@ export async function logAction(
       "INSERT INTO Logs (Action_Type, Detail) VALUES (?1, ?2)",
       [actionType, text]
     );
+  } catch (err) {
+    console.error("Writing to the log failed:", err);
+  }
+}
+
+/** The text of a note went from so many characters to so many. Every pause in typing saves it, so what
+ *  comes within ten minutes of a line about that note goes into it. Best effort, like every line. */
+export async function logNoteEdit(noteId: number, title: string, from: number, to: number): Promise<void> {
+  const line = (start: number) => `Edited note: "${title}" · ${to >= start ? "+" : "−"}${Math.abs(to - start)} chars (${start} → ${to})`;
+  try {
+    const d = await getDb();
+    const [last] = await d.select<{ ID: number; Detail: string }[]>(
+      `SELECT ID, Detail FROM Logs WHERE Timestamp BETWEEN datetime('now', 'localtime', '-10 minutes') AND datetime('now', 'localtime')
+          AND Action_Type = 'NOTE_EDITED' AND Entity_Type = 'note' AND Entity_ID = ?1 ORDER BY ID DESC LIMIT 1`, [noteId]);
+    const start = /\((\d+) → \d+\)$/.exec(last?.Detail ?? "");
+    if (start) await d.execute("UPDATE Logs SET Detail = ?2 WHERE ID = ?1", [last.ID, line(Number(start[1]))]);
+    else await d.execute("INSERT INTO Logs (Action_Type, Detail, Entity_Type, Entity_ID) VALUES ('NOTE_EDITED', ?1, 'note', ?2)", [line(from), noteId]);
   } catch (err) {
     console.error("Writing to the log failed:", err);
   }

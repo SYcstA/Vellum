@@ -417,3 +417,33 @@ it("the log names what was linked, and not by numbers that are shown nowhere", a
   await db.linkNoteToTag(noteId, "Home");
   expect(last()).toBe('Linked note: "Trip to the mountains" to 2 tasks with the tag "Home"');
 });
+
+describe("the log of a note that is being written", () => {
+  const lines = () => all("SELECT Detail FROM Logs WHERE Action_Type = 'NOTE_EDITED' ORDER BY ID").map((l) => l.Detail);
+  /** So many minutes pass: every line gets that much older. */
+  const pass = (minutes: number) => exec(`UPDATE Logs SET Timestamp = datetime(Timestamp, '-${minutes} minutes')`);
+  beforeEach(async () => {
+    await db.initSchema();
+    for (const name of ["Ideas", "Other"]) await db.createNote(name, "");
+  });
+
+  it("is one line for ten minutes, from the first length to the last", async () => {
+    await db.logNoteEdit(1, "Ideas", 0, 10);
+    pass(4);
+    await db.logAction("TASK_CREATED", "x");
+    await db.logNoteEdit(1, "Ideas", 10, 250);
+    pass(5);
+    await db.logNoteEdit(1, "Better ideas", 250, 240);
+    expect(lines()).toEqual(['Edited note: "Better ideas" · +240 chars (0 → 240)']);
+    pass(2);
+    await db.logNoteEdit(1, "Better ideas", 240, 200);
+    expect(lines()).toEqual(['Edited note: "Better ideas" · +240 chars (0 → 240)', 'Edited note: "Better ideas" · −40 chars (240 → 200)']);
+  });
+
+  it("is a line of its own for every note", async () => {
+    await db.logNoteEdit(1, "Ideas", 0, 10);
+    await db.logNoteEdit(2, "Other", 0, 7);
+    await db.logNoteEdit(1, "Ideas", 10, 20);
+    expect(lines()).toEqual(['Edited note: "Ideas" · +20 chars (0 → 20)', 'Edited note: "Other" · +7 chars (0 → 7)']);
+  });
+});

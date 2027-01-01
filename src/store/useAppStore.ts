@@ -10,6 +10,7 @@ import {
   fetchTasks,
   fetchNotes,
   fetchLogs,
+  fetchFocusLog,
   fetchNoteTaskLinks,
   fetchAllTags,
   createTask,
@@ -38,6 +39,7 @@ import {
   setNoteArchivedDb,
   factoryReset,
   logAction,
+  logNoteEdit,
   getDb,
   loadErrorOf,
   type LoadError,
@@ -183,7 +185,12 @@ export interface AppState {
   raised: { name: WidgetName } | null;
   tasks: Task[];
   notes: Note[];
+  /** The newest lines, while the Activity Log is open. */
   logs: LogEntry[];
+  /** There are lines older than these. */
+  olderLogs: boolean;
+  /** The focus sessions finished today. */
+  focusLog: LogEntry[];
   noteTaskLinks: { noteId: string; taskId: string }[];
   /** Notes To-Do asks about: archive them, now that their tasks are done? */
   askArchive: string[];
@@ -246,7 +253,9 @@ export interface AppState {
   setGhostShortcut: (accelerator: string) => void;
   setNoteNewKey: (accelerator: string) => void;
   setNoteSearchKey: (accelerator: string) => void;
-  refreshLogs: () => Promise<void>;
+  /** Read so many lines again, or as many as the last time. Nothing while the Activity Log is closed. */
+  refreshLogs: (lines?: number) => Promise<void>;
+  refreshFocusLog: () => Promise<void>;
   refreshTags: () => Promise<void>;
   setActiveCategoryFilter: (filter: string) => void;
   setActiveDateFilter: (date: string) => void;
@@ -280,7 +289,8 @@ export interface AppState {
   reorderTasks: (orderedPendingIds: string[]) => Promise<void>;
 }
 
-/** For actions whose optimistic change reaches the Log widget before their log line is written. */
+let logLines = 300;
+/** After every action that wrote to the log. */
 const showNewLog = (get: () => AppState) =>
   get().refreshLogs().catch((err) => console.error("Refreshing the log failed:", err));
 
@@ -631,6 +641,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       tasks: [],
       notes: [],
       logs: [],
+      olderLogs: false,
+      focusLog: [],
       noteTaskLinks: [],
       askArchive: [],
       autoArchived: [],
@@ -695,6 +707,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           }));
           told(set, "todo", true);
           await joinNotes(get, realId, cleanTags);
+          await showNewLog(get);
           return true;
         } catch (err) {
           console.error("Failed to create task, rolling back:", err);
@@ -875,8 +888,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           // Advanced-log delta: plain-text length change (avoids dumping HTML).
           const newLen = stripHtml(content).length;
           if (note && newLen !== prevLen) {
-            const sign = newLen >= prevLen ? "+" : "−";
-            await logAction("NOTE_EDITED", `Edited note: "${note.title}" · ${sign}${Math.abs(newLen - prevLen)} chars (${prevLen} → ${newLen})`);
+            await logNoteEdit(noteId, note.title, prevLen, newLen);
             await showNewLog(get);
           }
         } catch (err) {
@@ -981,6 +993,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           const id = `n${(await createNoteDb(title, content)).noteId}`;
           set((s) => ({ notes: s.notes.map((n) => (n.id === tempId ? { ...n, id } : n)) }));
           told(set, "notes", true);
+          await showNewLog(get);
           return id;
         } catch (err) {
           console.error("Failed to create note, rolling back:", err);
@@ -997,7 +1010,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         // True blank slate — wipe every data slice AND any filter state that
         // could still reference vanished categories/dates.
         set((s) => ({
-          tasks: [], notes: [], logs: [], noteTaskLinks: [], tags: [], askArchive: [], autoArchived: [],
+          tasks: [], notes: [], logs: [], olderLogs: false, focusLog: [], noteTaskLinks: [], tags: [], askArchive: [], autoArchived: [],
           loaded: true, loadFailed: false, loadError: null, saveFailed: {},
           highlightedNoteId: null,
           activeCategoryFilter: "",
@@ -1006,7 +1019,13 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         }));
       },
 
-      refreshLogs: async () => { const logs = await fetchLogs(); set({ logs }); },
+      refreshLogs: async (lines = logLines) => {
+        logLines = lines;
+        if (!get().isLogOpen) return;
+        const { logs, older } = await fetchLogs(lines);
+        if (lines === logLines) set({ logs, olderLogs: older }); // else more or fewer were asked for meanwhile
+      },
+      refreshFocusLog: async () => { const focusLog = await fetchFocusLog(localToday()); set({ focusLog }); },
       refreshTags: async () => { const tags = await fetchAllTags(); set({ tags }); },
 
       linkNote: async (noteId, taskId, from = "notes") => {
@@ -1062,6 +1081,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
           if (rows.length > 0) await renameCategory(rows[0].ID, newName);
         } catch (err) { console.error("Renaming the tag failed:", err); return false; }
         set((s) => ({ tags: s.tags.map((t) => (t === oldName ? newName : t)), tasks: s.tasks.map((t) => (t.tags.includes(oldName) ? { ...t, tags: Array.from(new Set(t.tags.map((tg) => (tg === oldName ? newName : tg)))) } : t)), activeCategoryFilter: s.activeCategoryFilter === oldName ? newName : s.activeCategoryFilter }));
+        await showNewLog(get);
         return true;
       },
 
@@ -1114,7 +1134,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         }
       },
 
-      addCategoryAction: async (name) => { await createCategory(name); const state = get(); if (!state.tags.includes(name)) set({ tags: [...state.tags, name].sort() }); },
+      addCategoryAction: async (name) => { await createCategory(name); const state = get(); if (!state.tags.includes(name)) set({ tags: [...state.tags, name].sort() }); await showNewLog(get); },
 
       refreshNoteTaskLinks: async () => { const noteTaskLinks = await fetchNoteTaskLinks(); set({ noteTaskLinks }); },
 
