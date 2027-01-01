@@ -44,7 +44,6 @@ function NotesWidget() {
   const [newNoteTitle, setNewNoteTitle] = useState(initialDraft?.title ?? "");
   const [newNoteContent, setNewNoteContent] = useState(initialDraft?.content ?? "");
   const [contentValue, setContentValue] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState<{ noteId: string; noteTitle: string } | null>(null);
   const [noteSearch, setNoteSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const pendingNoteAction = useAppStore((s) => s.pendingNoteAction);
@@ -256,15 +255,19 @@ function NotesWidget() {
     discardDraft();
   };
 
-  const archive = (e: React.MouseEvent, note: typeof notes[0]) => {
+  const newRef = useRef<HTMLButtonElement>(null);
+  /** Takes a row away, and the keyboard goes on where it was. */
+  const takeAway = (e: React.MouseEvent, change: () => void, stay = false) => {
     // The second click of a double click would hit the note that moved up.
     if (e.detail > 1) return;
     const list = e.currentTarget.closest(".overflow-y-auto")!, rows = () => [...list.querySelectorAll<HTMLElement>("[data-note]")];
     const at = rows().findIndex((row) => row.contains(e.currentTarget));
-    void setNoteArchived(note.id, !note.archived);
-    // By keyboard: go on where the row was.
-    if (e.detail === 0) setTimeout(() => { const left = rows(); left[Math.min(at, left.length - 1)]?.querySelector<HTMLElement>("[role=button]")?.focus(); });
+    change();
+    if (!stay) setTimeout(() => { const left = rows(); (left[Math.min(at, left.length - 1)]?.querySelector<HTMLElement>("[role=button]") ?? newRef.current)?.focus(); });
   };
+  const archive = (e: React.MouseEvent, note: typeof notes[0]) => takeAway(e, () => void setNoteArchived(note.id, !note.archived), e.detail > 0);
+  // After the mouse too: Ctrl+Z brings the note back while the keyboard is in this window.
+  const remove = (e: React.MouseEvent, note: typeof notes[0]) => takeAway(e, () => { void savePending(); void deleteNoteById(note.id); });
 
   // Single note row; reused for static + draggable rendering. dnd props are
   // optional so the same markup works in both modes. Merges the drag ref with
@@ -298,7 +301,7 @@ function NotesWidget() {
         )}
         <div className="absolute right-[3px] flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
           <IconButton icon={note.archived ? ArchiveRestore : Archive} name={`${note.archived ? "Restore" : "Archive"} ${note.title}`} title={note.archived ? "Restore note" : "Archive note"} small size={13} onClick={(e) => archive(e, note)} />
-          <IconButton icon={X} name={`Delete ${note.title}`} title="Delete note" small size={13} tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ noteId: note.id, noteTitle: note.title })} />
+          <IconButton icon={X} name={`Delete ${note.title}`} title="Delete note" small size={13} tone="text-white/60 hover:text-red-400" onClick={(e) => remove(e, note)} />
         </div>
       </div>
     );
@@ -344,7 +347,7 @@ function NotesWidget() {
         </div>
       )}
     </div>
-  ), [filteredNotes, activeNoteId, highlightedNoteId, archivedExpanded, loaded, theme, setNoteArchived]);
+  ), [filteredNotes, activeNoteId, highlightedNoteId, archivedExpanded, loaded, theme, setNoteArchived, deleteNoteById]);
 
   return (
     <>
@@ -352,7 +355,7 @@ function NotesWidget() {
           <div className="flex-1 flex overflow-hidden">
             <div ref={listRef} style={{ width: listWidth ?? "clamp(140px, 25%, 220px)" }} className="@container shrink-0 flex flex-col border-r border-white/8">
               <div className="shrink-0 px-4 @max-[110px]:px-2 pt-3 pb-2 space-y-2">
-                <button onClick={() => setAddingNote(true)} className={`${SOFT} ${SMALL} w-full !px-0 whitespace-nowrap`}>
+                <button ref={newRef} onClick={() => setAddingNote(true)} className={`${SOFT} ${SMALL} w-full !px-0 whitespace-nowrap`}>
                   {typed && !addingNote ? "Continue draft" : "+ New Note"}
                 </button>
                 <input ref={searchRef} type="text" value={noteSearch} onChange={(e) => setNoteSearch(e.target.value)} placeholder="Search notes…" className={FIELD} />
@@ -415,18 +418,11 @@ function NotesWidget() {
         onSecondary={() => { setAskLeave(false); discardDraft(); }}
         onCancel={() => setAskLeave(false)}
       />
-      <ConfirmModal
-        open={confirmDelete !== null}
-        title="Delete Note"
-        message={`Are you sure you want to delete: "${confirmDelete?.noteTitle}"?`}
-        onConfirm={async () => { if (confirmDelete) { void savePending(); await deleteNoteById(confirmDelete.noteId); setConfirmDelete(null); }}}
-        onCancel={() => setConfirmDelete(null)}
-      />
     </>
   );
 }
 
-/** Starts over when all data was replaced: its dialogs hold IDs. */
+/** Starts over when all data was replaced: what is open in it holds IDs. */
 export default function Notes() {
   return <NotesWidget key={useAppStore((s) => s.dataEpoch)} />;
 }

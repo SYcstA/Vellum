@@ -80,8 +80,7 @@ it("keeps the last letters of a note that is deleted, for Undo", async () => {
   const deleteNoteById = async () => { deleted.push(`after ${saveNoteContent.mock.calls.length} save`); };
   await act(async () => useAppStore.setState({ deleteNoteById }));
   act(() => type.body("<p>x</p>"));
-  act(() => host.querySelector<HTMLButtonElement>("[aria-label='Delete One']")!.click());
-  await act(async () => button("Delete").click());
+  await act(async () => named("Delete One").click());
   expect([deleted, saveNoteContent.mock.calls]).toEqual([["after 1 save"], [[1, "<p>x</p>"]]]);
 });
 
@@ -237,6 +236,23 @@ it("does not draw the list again for a key typed in a note or in the new one", a
   expect(drawn).toBe(0);
   act(() => named("Move Two").click());
   expect([editorOf(), loadDraft()?.content]).toEqual(["Two", "draft"]);
+});
+
+it("deletes a note without a question and goes on with the next row, also after the last one and when none is left", async () => {
+  const deleteNoteById = vi.fn(async (id: string) => { useAppStore.setState((s) => ({ notes: s.notes.filter((n) => n.id !== id) })); });
+  await act(async () => useAppStore.setState({ deleteNoteById, notes: ["One", "Two", "Three"].map((title, i) => ({ id: `n${i + 1}`, title, text: "" })) }));
+  const remove = async (title: string, detail = 0) => {
+    await act(async () => { named(`Delete ${title}`).dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    return document.activeElement!.textContent;
+  };
+  expect(await remove("Two", 1)).toBe("Three");
+  // The second click of a double click hits the row that moved up.
+  await remove("Three", 2);
+  expect(deleteNoteById).toHaveBeenCalledTimes(1);
+  expect(document.querySelector("[role=dialog]")).toBeNull();
+  expect(await remove("Three")).toBe("One");
+  expect(await remove("One")).toBe("+ New Note");
 });
 
 describe("the width of the list", () => {

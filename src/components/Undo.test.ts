@@ -32,10 +32,10 @@ beforeEach(async () => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
-it.each([["Task", ToDoWidget, "Report", "Tasks"], ["Note", NotesWidget, "Ideas", "Notes"]])("%s: one question, and after it Undo in its own window", async (what, widget, name, table) => {
+it.each([["Task", ToDoWidget, "Report", "Tasks"], ["Note", NotesWidget, "Ideas", "Notes"]])("%s: deleted, and then Undo in its own window", async (what, widget, name, table) => {
   await show(widget);
   await press(`Delete ${name}`);
-  await press("Delete");
+  if (what === "Task") await press("Delete");
   expect(document.querySelector("[role=dialog]")).toBeNull();
   expect(message()).toBe(`${what} deleted`);
   await show(what === "Task" ? NotesWidget : ToDoWidget);
