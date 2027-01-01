@@ -86,7 +86,7 @@ export function Switch({ on, onChange, row, className = "", children, ...rest }:
     <button role="switch" aria-checked={on} onClick={() => onChange(!on)} {...rest}
       className={`w-full flex items-center justify-between gap-3 py-1 text-left ${row ? "text-xs" : "text-[11px] font-medium"} rounded cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-default ${RING} ${on || row ? "text-white/90" : "text-white/60 hover:text-white/90"} ${className}`}>
       {children}
-      <span aria-hidden="true" className={`shrink-0 w-7 h-4 p-0.5 rounded-full transition-colors ${on ? "bg-emerald-500" : "bg-zinc-500/50"}`}>
+      <span aria-hidden="true" className={`switch-track shrink-0 w-7 h-4 p-0.5 rounded-full transition-colors ${on ? "bg-emerald-500" : "bg-zinc-500/50"}`}>
         <span className={`block w-3 h-3 rounded-full transition-transform ${on ? "translate-x-3" : ""}`} style={{ background: "white" }} />
       </span>
     </button>
