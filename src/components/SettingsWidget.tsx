@@ -18,6 +18,7 @@ import type { BackupV1 } from "../store/backup";
 import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT_NOTE_NEW_KEY, DEFAULT_NOTE_SEARCH_KEY } from "../utils/shortcut";
 import { tidyFloating } from "../utils/floatWindows";
 import { tidyDashboard } from "../utils/widgets";
+import { dayName, useLocalToday } from "../utils/date";
 import { newerVersion, RELEASE_PAGE } from "../utils/update";
 import { SIZES } from "../utils/zoom";
 import SecondCopy from "./SecondCopy";
@@ -209,6 +210,7 @@ function SettingsWidget() {
   const [pendingImport, setPendingImport] = useState<BackupV1 | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const today = useLocalToday();
   const [lastCopy, setLastCopy] = useState<string | null>(null);
   const copyFailed = useAppStore((s) => s.copyFailed);
   useEffect(() => { void lastDailyCopy().then(setLastCopy); }, [copyFailed]);
@@ -482,7 +484,7 @@ function SettingsWidget() {
                 ))}>
                   {backupMsg && <p role={backupMsg.ok ? "status" : "alert"} className={`${backupMsg.ok ? NOTE : ERROR} !break-all`}>{backupMsg.text}</p>}
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`${NOTE} tabular-nums`}>Last automatic copy: {lastCopy ?? "none yet"}</span>
+                    <span className={`${NOTE} tabular-nums`}>Last automatic copy: {lastCopy ? `${dayName(lastCopy.slice(0, 10), today)}, ${lastCopy.slice(11)}` : "none yet"}</span>
                     <button onClick={() => showBackups().catch((err) => setBackupMsg({ ok: false, text: `The folder could not be opened: ${String(err)}` }))} className={`${QUIET} ${SMALL}`}>Open folder</button>
                   </div>
                   {copyFailed !== undefined && <Message wrong action={["Try again", () => void dailyCopy().catch(() => {})]}>{`Today's copy could not be saved: ${copyFailed}`}</Message>}

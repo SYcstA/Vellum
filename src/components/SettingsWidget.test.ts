@@ -209,9 +209,9 @@ describe("copies", () => {
     expect(host.textContent).toContain("Last automatic copy: none yet");
     act(() => root.unmount());
     host.remove();
-    io.lastDailyCopy.mockResolvedValue("2026-12-26 09:05");
+    io.lastDailyCopy.mockResolvedValue(`${new Date().toLocaleDateString("sv")} 09:05`);
     await show();
-    expect(host.textContent).toContain("Last automatic copy: 2026-12-26 09:05");
+    expect(host.textContent).toContain("Last automatic copy: Today, 09:05");
     await press("Open folder");
     expect(io.showBackups).toHaveBeenCalledOnce();
   });
