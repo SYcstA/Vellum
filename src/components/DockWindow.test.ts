@@ -57,6 +57,19 @@ describe("DockWindow", () => {
     expect(setDisplayMode).toHaveBeenCalledWith("dashboard");
   });
 
+  it("in Ghost Mode the Dashboard dock says how to get out, in place of its buttons", () => {
+    render(MasterDock);
+    act(() => useAppStore.setState({ ghost: true }));
+    expect(labels()).toEqual([]);
+    expect(host.querySelector("[data-widget=dock]")!.textContent).toBe("Ghost Mode ON · press Ctrl + Alt + G or use tray to exit");
+    // The window controls no longer put a second line over the dock.
+    render(WindowControls);
+    expect(host.textContent).not.toContain("Ghost Mode ON");
+    act(() => useAppStore.setState({ ghost: false }));
+    render(MasterDock);
+    expect(labels()).toContain("To-Do");
+  });
+
   it("shows which widgets are open, on both docks", () => {
     useAppStore.setState({ isToDoOpen: true, isNotesOpen: false, isSettingsOpen: true });
     for (const dock of [MasterDock, DockWindow]) {
@@ -98,14 +111,6 @@ describe("DockWindow", () => {
     expect(host.querySelector(".animate-pulse")).toBeNull();
     act(() => useAppStore.setState({ ghost: false }));
     expect(labels()).toContain("To-Do");
-  });
-
-  it("shows the same steady Ghost Mode line on the Dashboard", () => {
-    render(WindowControls);
-    act(() => useAppStore.setState({ ghost: true }));
-    const line = [...host.querySelectorAll("div")].find((d) => d.textContent === "Ghost Mode ON · press Ctrl + Alt + G or use tray to exit" && !d.children.length);
-    expect(line?.className).toContain("text-sky-300");
-    expect(line?.className).not.toContain("animate-pulse");
   });
 
   it("asks to quit inside the dock, not in a full-screen modal", async () => {
