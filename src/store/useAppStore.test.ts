@@ -84,6 +84,21 @@ describe("editing the repeat", () => {
   });
 });
 
+it("remembers every setting over a restart, except what is listed here", () => {
+  const forgotten = [
+    // Read from the database, or about what is going on right now.
+    "activeDateFilter", "askArchive", "autoArchived", "dataEpoch", "deleted", "focusLog", "focusShrunk", "ghost", "loadError", "loadFailed", "loaded", "loading", "logs",
+    "noteSelectionEpoch", "noteTaskLinks", "notes", "olderLogs", "pendingNoteAction", "raised", "saveFailed", "shownTask", "tags", "taskDraft", "tasks", "widgetsHidden",
+  ];
+  const first = useAppStore.getInitialState();
+  s().setUiSize(1.25); // writes the saved list
+  const saved = JSON.parse(localStorage.getItem("productivity-app-storage")!).state;
+  expect(saved.uiSize).toBe(1.25);
+  s().setUiSize(1);
+  const all = Object.entries(first).filter(([, value]) => typeof value !== "function").map(([key]) => key);
+  expect(all.filter((key) => !(key in saved)).sort()).toEqual(forgotten);
+});
+
 it("remembers the Sound widget and the reminder sound choice", () => {
   expect([s().isSoundOpen, s().reminderSoundInDnd]).toEqual([false, false]);
   s().toggleSound();

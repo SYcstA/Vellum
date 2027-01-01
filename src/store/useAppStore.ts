@@ -534,33 +534,45 @@ async function archiveFinished(set: StoreSet, get: StoreGet, taskIds: string[]):
   set((s) => ({ autoArchived: [...s.autoArchived, ...finished] }));
 }
 
+/** What is kept over a restart, with what it is at first. All other state is forgotten. */
+const SAVED = {
+  isToDoOpen: false,
+  isCalendarOpen: false,
+  isNotesOpen: false,
+  isLogOpen: false,
+  isFocusOpen: false,
+  isSoundOpen: false,
+  isSettingsOpen: false,
+  activeCategoryFilter: "",
+  highlightedNoteId: null,
+  widgetPositions: {}, // the first launch fills it
+  stack: [],
+  zoomed: {},
+  displayMode: "dashboard",
+  floatPositions: {},
+  dashboardPlace: null,
+  uiSize: 1,
+  fitToScreen: true,
+  widgetThemeColor: "dark",
+  widgetOpacity: 1,
+  wallpaperPath: null,
+  ghostShortcut: DEFAULT_GHOST_SHORTCUT,
+  noteNewKey: DEFAULT_NOTE_NEW_KEY,
+  noteSearchKey: DEFAULT_NOTE_SEARCH_KEY,
+  notesDone: "ask",
+  todoByDue: false,
+  remindersEnabled: false,
+  reminderWhenClosed: false,
+  reminderTime: "09:00",
+  reminderLeadDays: 0,
+  reminderSoundInDnd: false,
+} satisfies Partial<AppState>;
+
 export const useAppStore = shared("useAppStore", () => create<AppState>()(
   persist(
     (set, get) => ({
-      /* ─── PERSISTED STATE ─── */
-      isToDoOpen: false,
-      isCalendarOpen: false,
-      isNotesOpen: false,
-      isLogOpen: false,
-      isFocusOpen: false,
-      isSoundOpen: false,
-      isSettingsOpen: false,
-      activeCategoryFilter: "",
+      ...SAVED,
       activeDateFilter: "",
-      widgetThemeColor: "dark" as const,
-      widgetOpacity: 1.0,
-      wallpaperPath: null,
-      ghostShortcut: DEFAULT_GHOST_SHORTCUT,
-      noteNewKey: DEFAULT_NOTE_NEW_KEY,
-      noteSearchKey: DEFAULT_NOTE_SEARCH_KEY,
-      remindersEnabled: false,
-      reminderWhenClosed: false,
-      reminderTime: "09:00",
-      reminderLeadDays: 0,
-      reminderSoundInDnd: false,
-      widgetPositions: {}, // the first launch fills it
-      stack: [],
-      zoomed: {},
       setWidgetPosition: (widget, pos) =>
         set((s) => {
           const places = zoomedPlaces(s, "dashboard");
@@ -571,11 +583,6 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         const { stack } = get();
         if (stack[stack.length - 1] !== widget) set({ stack: [...stack.filter((n) => n !== widget), widget] });
       },
-      displayMode: "dashboard" as const,
-      floatPositions: {},
-      dashboardPlace: null,
-      uiSize: 1,
-      fitToScreen: true,
       setUiSize: (size) => set({ uiSize: size }),
       setFitToScreen: (on) => set({ fitToScreen: on }),
       setDisplayMode: (mode) => { if (mode !== get().displayMode) set({ displayMode: mode, widgetsHidden: false, focusShrunk: false }); },
@@ -591,9 +598,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       setGhostShortcut: (accelerator) => set({ ghostShortcut: accelerator }),
       setNoteNewKey: (accelerator) => set({ noteNewKey: accelerator }),
       setNoteSearchKey: (accelerator) => set({ noteSearchKey: accelerator }),
-      notesDone: "ask" as const,
       setNotesDone: (what) => set({ notesDone: what }),
-      todoByDue: false,
       setTodoByDue: (on) => set({ todoByDue: on }),
       setRemindersEnabled: (on) => set({ remindersEnabled: on }),
       setReminderWhenClosed: (on) => set({ reminderWhenClosed: on }),
@@ -606,7 +611,6 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       widgetsHidden: false,
       focusShrunk: false,
       raised: null,
-      highlightedNoteId: null,
       noteSelectionEpoch: 0,
       pendingNoteAction: null,
       requestNoteAction: (action) => set((s) => (s.isNotesOpen ? { pendingNoteAction: action, raised: { name: "notes" } } : {})),
@@ -1162,38 +1166,7 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
     }),
     {
       name: "productivity-app-storage",
-      partialize: (state) => ({
-        isToDoOpen: state.isToDoOpen,
-        isCalendarOpen: state.isCalendarOpen,
-        isNotesOpen: state.isNotesOpen,
-        isLogOpen: state.isLogOpen,
-        isFocusOpen: state.isFocusOpen,
-        isSoundOpen: state.isSoundOpen,
-        isSettingsOpen: state.isSettingsOpen,
-        activeCategoryFilter: state.activeCategoryFilter,
-        highlightedNoteId: state.highlightedNoteId,
-        widgetPositions: state.widgetPositions,
-        stack: state.stack,
-        zoomed: state.zoomed,
-        displayMode: state.displayMode,
-        floatPositions: state.floatPositions,
-        dashboardPlace: state.dashboardPlace,
-        uiSize: state.uiSize,
-        fitToScreen: state.fitToScreen,
-        widgetThemeColor: state.widgetThemeColor,
-        widgetOpacity: state.widgetOpacity,
-        wallpaperPath: state.wallpaperPath,
-        ghostShortcut: state.ghostShortcut,
-        noteNewKey: state.noteNewKey,
-        noteSearchKey: state.noteSearchKey,
-        notesDone: state.notesDone,
-        todoByDue: state.todoByDue,
-        remindersEnabled: state.remindersEnabled,
-        reminderWhenClosed: state.reminderWhenClosed,
-        reminderTime: state.reminderTime,
-        reminderLeadDays: state.reminderLeadDays,
-        reminderSoundInDnd: state.reminderSoundInDnd,
-      }),
+      partialize: (state) => Object.fromEntries(Object.keys(SAVED).map((key) => [key, state[key as keyof AppState]])),
     }
   )
 ));
