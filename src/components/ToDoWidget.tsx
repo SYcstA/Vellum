@@ -3,7 +3,7 @@ import { useAppStore } from "../store/useAppStore";
 import { dayName, fullDay, localDateStr, useLocalToday } from "../utils/date";
 import { REPEAT_KINDS, repeatKind, repeatLabel, type RepeatKind } from "../utils/repeat";
 import { repeatOnSave } from "../utils/repeatForm";
-import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat, Archive } from "lucide-react";
+import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat, Archive, CalendarArrowDown } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
 import ConfirmModal from "./ConfirmModal";
@@ -41,6 +41,8 @@ function ToDoWidget() {
   const activeCategoryFilter = useAppStore((s) => s.activeCategoryFilter);
   const activeDateFilter = useAppStore((s) => s.activeDateFilter);
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
+  const byDue = useAppStore((s) => s.todoByDue);
+  const setByDue = useAppStore((s) => s.setTodoByDue);
   const loaded = useAppStore((s) => s.loaded);
   const loadFailed = useAppStore((s) => s.loadFailed);
   const sheet = useSheet();
@@ -232,15 +234,17 @@ function ToDoWidget() {
   const onDate = (t: typeof tasks[0]) => !activeDateFilter || t.deadlineDate === activeDateFilter || t.completionDate === activeDateFilter;
   const isFound = (t: typeof tasks[0]) => !taskQuery || t.text.toLowerCase().includes(taskQuery) || t.tags.some((tg) => tg.toLowerCase().includes(taskQuery));
   const matchesFilters = (t: typeof tasks[0]) => inCategory(t) && onDate(t) && isFound(t);
-  const filteredPending = tasks.filter((t) => !t.completed && matchesFilters(t));
+  const inOrder = tasks.filter((t) => !t.completed && matchesFilters(t));
+  // Overdue, today, later, and then those without a deadline. Those of one day stay as they were dragged.
+  const filteredPending = byDue ? [...inOrder].sort((a, b) => (a.deadlineDate || "9999").localeCompare(b.deadlineDate || "9999")) : inOrder;
   const filteredCompleted = tasks.filter((t) => t.completed && matchesFilters(t));
 
   // Also when a search or a day finds nothing else.
   const completedOpen = completedExpanded || ((taskQuery !== "" || activeDateFilter !== "") && filteredPending.length === 0);
 
   // Drag-reorder is only valid on the natural pending order (no active filter/
-  // search reshuffling the list). Disable the grip when a filter is on.
-  const canReorderTasks = !activeCategoryFilter && !activeDateFilter && !taskQuery && filteredPending.length > 1;
+  // search or sorting reshuffling the list). Disable the grip when one is on.
+  const canReorderTasks = !byDue && !activeCategoryFilter && !activeDateFilter && !taskQuery && filteredPending.length > 1;
 
   const onTasksDragEnd = (result: DropResult) => {
     if (!result.destination || result.destination.index === result.source.index) return;
@@ -339,7 +343,10 @@ function ToDoWidget() {
               </div>
             )}
             <CategoryCombobox />
-            <input type="text" value={taskSearch} onChange={(e) => setTaskSearch(e.target.value)} placeholder="Search tasks…" className={INPUT} />
+            <div className="flex items-center gap-1.5">
+              <input type="text" value={taskSearch} onChange={(e) => setTaskSearch(e.target.value)} placeholder="Search tasks…" className={INPUT} />
+              <IconButton icon={CalendarArrowDown} name="Sort by deadline" aria-pressed={byDue} tone={byDue ? "text-indigo-300 bg-white/10" : undefined} onClick={() => setByDue(!byDue)} />
+            </div>
             {activeDateFilter && (
               <div className="flex items-center gap-2 text-[11px] font-medium tabular-nums text-indigo-300 bg-indigo-400/15 rounded-lg pl-2.5 pr-1 py-0.5">
                 <span className="flex-1 truncate">Showing tasks for {fullDay(activeDateFilter)}</span>

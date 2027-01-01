@@ -20,7 +20,7 @@ const press = (el: Element, key: string, shiftKey = false) => {
 const task = (text: string) => ({ id: "t1", text, tags: ["Work"], completed: false });
 
 beforeEach(() => {
-  useAppStore.setState({ tasks: [task("Old task")], tags: ["Work"], activeCategoryFilter: "", activeDateFilter: "", isToDoOpen: true, taskDraft: null });
+  useAppStore.setState({ tasks: [task("Old task")], tags: ["Work"], activeCategoryFilter: "", activeDateFilter: "", todoByDue: false, isToDoOpen: true, taskDraft: null });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   act(() => root.render(createElement(ToDoWidget)));
@@ -383,5 +383,19 @@ describe("days", () => {
     expect(host.textContent).toContain("Showing tasks for Tue 15 Dec 2026");
     act(() => useAppStore.setState({ tasks: [] }));
     expect(host.textContent).toContain("No tasks for Tue 15 Dec 2026.");
+  });
+
+  it("sorts by deadline when asked, without touching the order of the list", () => {
+    const rows = () => [...document.querySelectorAll<HTMLElement>("[data-task]")].map((e) => e.dataset.task);
+    const sorted = () => button("Sort by deadline").getAttribute("aria-pressed");
+    const tasks = [at("none1"), at("later", "2027-01-02"), at("today1", "2026-12-17"), at("none2"), at("over", "2026-12-01"), at("today2", "2026-12-17")];
+    act(() => useAppStore.setState({ tasks }));
+    expect([sorted(), q("[title='Drag to reorder']") !== null]).toEqual(["false", true]);
+    click("Sort by deadline");
+    expect(rows()).toEqual(["over", "today1", "today2", "later", "none1", "none2"]);
+    expect([sorted(), useAppStore.getState().todoByDue, q("[title='Drag to reorder']")]).toEqual(["true", true, null]);
+    expect(useAppStore.getState().tasks).toBe(tasks);
+    click("Sort by deadline");
+    expect(rows()).toEqual(tasks.map((t) => t.id));
   });
 });
