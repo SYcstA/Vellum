@@ -136,8 +136,12 @@ function CategoryCombobox() {
     } catch { /* To-Do says that it was not saved, and the question would lie over that. */ }
     closeQuestion();
   };
-  /** The list comes back with new buttons, so the keyboard goes to its field. */
-  const closeQuestion = () => { setConfirmDelete(null); focusSoon(inputRef); };
+  /** The list comes back with new buttons, so the keyboard goes to its field. A mouse press on the question has closed the list: then to its button. */
+  const closeQuestion = () => {
+    setConfirmDelete(null);
+    clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => (inputRef.current ?? containerRef.current?.querySelector("button"))?.focus(), 50);
+  };
 
   // The list sits at the end of <body>, so Tab has to be brought back to its button.
   const handlePanelKeyDown = (e: React.KeyboardEvent) => {

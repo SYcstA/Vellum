@@ -138,6 +138,13 @@ it("the question before deleting a tag starts on Cancel, and the keyboard comes 
   expect(document.activeElement).toBe(search());
 });
 
+it("after a tag was deleted with the mouse the keyboard is on the button of the list, so that Ctrl+Z works", async () => {
+  await press("Delete Garden");
+  const yes = [...document.querySelectorAll<HTMLElement>("[role=dialog] button")].find((b) => b.textContent === "Delete")!;
+  await act(async () => { yes.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); yes.click(); await new Promise((r) => setTimeout(r, 80)); });
+  expect([search(), (document.activeElement as HTMLElement).title]).toEqual([null, "Filter by tag"]);
+});
+
 it("calls a tag a tag, everywhere", async () => {
   const words = () => [document.body.innerHTML, ...[...document.querySelectorAll("button, input")].map((e) => e.outerHTML)].join(" ");
   await press("Rename Work");
