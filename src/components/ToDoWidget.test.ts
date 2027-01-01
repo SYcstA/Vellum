@@ -272,3 +272,59 @@ describe.each(["New", "Edit task details"])("the tags field of %s", (way) => {
     expect(saved).toEqual([["Home", "New one"]]);
   });
 });
+
+describe("the New form", () => {
+  const title = () => q<HTMLInputElement>("[placeholder='Task title…']");
+  const tag = () => q<HTMLInputElement>("[placeholder^='Tags']");
+  const type = (el: HTMLInputElement, value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const filter = (activeCategoryFilter: string, activeDateFilter = "") => act(() => useAppStore.setState({ activeCategoryFilter, activeDateFilter }));
+  const marked = () => q("[data-marked]")?.dataset.task;
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = () => {};
+    act(() => useAppStore.setState({
+      // As the real one: under a number for now first, then under that of the database.
+      addTask: async (text: string, tags: string[], deadlineDate?: string) => {
+        useAppStore.setState((s) => ({ tasks: [...s.tasks, { id: "t2", text, tags, deadlineDate, completed: false }] }));
+        await null;
+        useAppStore.setState((s) => ({ tasks: s.tasks.map((t) => (t.id === "t2" ? { ...t, id: "t9" } : t)) }));
+        return true;
+      },
+    } as never));
+  });
+  const add = async (name: string) => { type(title(), name); await act(async () => { press(title(), "Enter"); }); };
+
+  it("starts with the tag and the day that are chosen, and the task stays in sight", async () => {
+    filter("Home", "2099-05-20");
+    click("New");
+    expect(tag().value).toBe("Home");
+    await add("Paint");
+    expect(useAppStore.getState().tasks[1]).toMatchObject({ tags: ["Home"], deadlineDate: "2099-05-20" });
+    expect([marked(), useAppStore.getState().activeCategoryFilter, useAppStore.getState().activeDateFilter]).toEqual(["t9", "Home", "2099-05-20"]);
+    // Enter again opens the next one; it must not finish the task.
+    expect(document.activeElement).toBe(button("New"));
+  });
+
+  it("a filter that hides the new task gives way", async () => {
+    filter("Home");
+    click("New");
+    type(tag(), "Work");
+    await add("Report");
+    expect([marked(), useAppStore.getState().activeCategoryFilter]).toEqual(["t9", ""]);
+  });
+
+  it("follows the filter until something else is typed", () => {
+    filter("Home");
+    click("New"); click("Close");
+    filter("Work");
+    click("New");
+    expect(tag().value).toBe("Work");
+    type(tag(), "Own");
+    click("Close");
+    filter("Home");
+    click("New");
+    expect(tag().value).toBe("Own");
+  });
+});

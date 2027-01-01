@@ -34,6 +34,7 @@ function ToDoWidget() {
   const toggleTask = useAppStore((s) => s.toggleTask);
   const editTaskTitle = useAppStore((s) => s.editTaskTitle);
   const editTaskFully = useAppStore((s) => s.editTaskFully);
+  const openTask = useAppStore((s) => s.openTask);
   const openNotesWithHighlight = useAppStore((s) => s.openNotesWithHighlight);
   const deleteTaskById = useAppStore((s) => s.deleteTaskById);
   const reorderTasks = useAppStore((s) => s.reorderTasks);
@@ -86,6 +87,17 @@ function ToDoWidget() {
     setTaskDraft(isToDoOpen ? draftRef.current : null);
   }, []);
 
+  const newButton = useRef<HTMLButtonElement>(null);
+  /** What the filters have put in the form. Anything else was typed, and stays. */
+  const filled = useRef({ tag: "", deadline: "" });
+  const toggleForm = () => {
+    if (!showAddForm) {
+      if (inputTag === filled.current.tag) setInputTag(activeCategoryFilter);
+      if (inputDeadline === filled.current.deadline && inputDeadline !== activeDateFilter) changeInputDeadline(activeDateFilter);
+      filled.current = { tag: activeCategoryFilter, deadline: activeDateFilter };
+    }
+    setShowAddForm(!showAddForm);
+  };
   // Tags entered comma-separated → array (trimmed, de-duped, non-empty).
   const parseTags = (raw: string) => Array.from(new Set(raw.split(",").map((t) => t.trim()).filter(Boolean)));
   const handleSave = useCallback(async () => {
@@ -97,9 +109,15 @@ function ToDoWidget() {
     if (bad) { setReminderError(bad); return; }
     const { deadline, repeat } = repeatOnSave({ kind: inputRepeat, deadline: inputDeadline, today: localDateStr() });
     // Not saved: the form stays as it is.
+    const before = new Set(useAppStore.getState().tasks.map((t) => t.id));
     if (!(await addTask(title, tags, deadline || undefined, inputReminder || undefined, repeat))) return;
     setInputRepeat(""); setInputTitle(""); setInputTag(""); setInputDeadline(""); setInputReminder(""); setReminderError(""); setShowAddForm(false);
-  }, [inputTitle, inputTag, inputDeadline, inputReminder, inputRepeat, reminderTime, addTask]);
+    filled.current = { tag: "", deadline: "" };
+    const added = useAppStore.getState().tasks.filter((t) => !before.has(t.id)).pop();
+    if (added) openTask(added.id);
+    // Not to the new task: a second Enter would finish it.
+    newButton.current?.focus();
+  }, [inputTitle, inputTag, inputDeadline, inputReminder, inputRepeat, reminderTime, addTask, openTask]);
   const handleToggle = (taskId: string, currentlyCompleted: boolean) => toggleTask(parseInt(taskId.replace("t", ""), 10), currentlyCompleted);
   const handleDoubleClick = (taskId: string, currentText: string) => { clearTimeout(titleClick.current); setList(null); setEditingTaskId(taskId); setEditValue(currentText); };
   const handleEditBlur = async () => {
@@ -293,7 +311,7 @@ function ToDoWidget() {
   return (
     <>
       <WidgetFrame name="todo" title="To-Do" minWidth={320} minHeight={280} fallback={{ x: 50, y: 50, width: 420, height: 400 }}
-        headerExtra={(loaded || !loadFailed) && <button onClick={() => setShowAddForm(!showAddForm)} className={`${SOFT} ${SMALL}`}>{showAddForm ? "Close" : "New"}</button>}>
+        headerExtra={(loaded || !loadFailed) && <button ref={newButton} onClick={toggleForm} className={`${SOFT} ${SMALL}`}>{showAddForm ? "Close" : "New"}</button>}>
         {/* With the form open the fixed part can be higher than the window: then everything scrolls. */}
         <div className={`flex-1 min-h-0 flex flex-col ${showAddForm ? "overflow-y-auto fade-end" : ""}`}>
           <div className="shrink-0 px-4 py-3 space-y-2 border-b border-white/8">
