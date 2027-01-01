@@ -297,6 +297,7 @@ pub fn run() {
             set_focus_alarm,
             list_audio,
             database::run_transaction,
+            database::replace_damaged,
             albums::download_song,
             albums::cancel_download,
             albums::remove_songs,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { afterNextRead, exec, failWhen, freshSqlite } from "./testSqlite";
+import { afterNextRead, all, breakFile, exec, failWhen, freshSqlite } from "./testSqlite";
 
 /** The app data folder. */
 const files = vi.hoisted(() => new Map<string, string>());
@@ -13,13 +13,14 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   mkdir: async () => {},
   readDir: async (dir: string) => [...files.keys()].filter((f) => f.startsWith(`${dir}/`)).map((f) => ({ name: f.slice(dir.length + 1) })),
   remove: async (path: string) => { files.delete(path); },
+  readTextFile: async (path: string) => { if (!files.has(path)) throw "not found"; return files.get(path)!; },
   writeTextFile: async (path: string, text: string) => { files.set(path, disk.full ? text.slice(0, 9) : text); if (disk.full) throw "disk full"; },
   rename: async (from: string, to: string) => { files.set(to, files.get(from)!); files.delete(from); },
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: async (path: string) => { disk.shown.push(path); } }));
 
 import { parseBackup, serializeBackup } from "./backup";
-import { dailyCopy, importBackup, lastDailyCopy, resetEverything, showBackups } from "./backupIO";
+import { copyToPutBack, dailyCopy, importBackup, lastDailyCopy, putBackCopy, resetEverything, showBackups } from "./backupIO";
 import { dumpTables, initSchema } from "./db";
 import { useAppStore } from "./useAppStore";
 import { saveDraft, saveTyped, unsaved } from "../utils/draft";
@@ -137,6 +138,93 @@ describe("the copy of every day", () => {
     await dailyCopy();
     await showBackups();
     expect(disk.shown).toEqual([expect.stringMatching(/^C:\/data\/backups[^.]*$/), `C:/data/${named("daily")[0]}`]);
+  });
+});
+
+describe("a damaged file", () => {
+  const DAMAGED = "(code: 26) file is not a database";
+  let logged: { mockRestore(): void };
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T09:05:07") });
+    logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await dailyCopy();
+    await s().addTask("After the copy", ["Work"]);
+    vi.setSystemTime(new Date("2026-12-27T08:00:00"));
+  });
+  afterEach(() => { logged.mockRestore(); failWhen(null); vi.useRealTimers(); });
+  const broken = async (error = DAMAGED) => { breakFile(error); useAppStore.setState({ loaded: false, tasks: [], notes: [] }); await s().openData(); };
+
+  it.each([["(code: 11) database disk image is malformed", "damaged"], [DAMAGED, "damaged"], ["(code: 779) database disk image is malformed", "damaged"],
+    ["(code: 5) database is locked", "other"], ["(code: 13) database or disk is full", "other"], ["(code: 14) unable to open database file", "other"]])("is told apart: %s is %s", async (error, why) => {
+    await broken(error);
+    expect(s().loadError).toEqual({ why, text: error });
+  });
+
+  it("is replaced by the newest daily copy, and the lists are back", async () => {
+    await broken();
+    expect(await copyToPutBack()).toMatchObject({ day: "2026-12-26", time: "09:05" });
+    const { dataEpoch } = s();
+    await putBackCopy();
+    expect(s()).toMatchObject({ loaded: true, loadFailed: false, loadError: null, dataEpoch: dataEpoch + 1 });
+    expect([s().tasks.map((t) => t.text), s().notes.map((n) => n.title)]).toEqual([["Report"], ["Ideas"]]);
+    expect(all("SELECT Title FROM Tasks")).toEqual([{ Title: "Report" }]);
+    expect(await s().addTask("New", ["Work"])).toBe(true);
+  });
+
+  it("keeps the text of a note that could not be saved any more", async () => {
+    breakFile(DAMAGED);
+    await s().saveNoteContent(1, "typed");
+    await broken();
+    await putBackCopy();
+    await saveTyped();
+    expect(all("SELECT Content FROM Notes")).toEqual([{ Content: "typed" }]);
+  });
+
+  it("is replaced by an older copy if the newest cannot be read", async () => {
+    files.set("backups/vellum-daily-20261227-070000.json", "{ half");
+    await broken();
+    expect(await copyToPutBack()).toMatchObject({ day: "2026-12-26" });
+    await putBackCopy();
+    expect(s().tasks.map((t) => t.text)).toEqual(["Report"]);
+  });
+
+  it("stays where it is when the copy cannot be stored, and trying again works", async () => {
+    await broken();
+    failWhen(/INSERT INTO Notes/);
+    await expect(putBackCopy()).rejects.toThrow("disk full");
+    expect(s()).toMatchObject({ loaded: false, loadFailed: true, loadError: { why: "damaged" } });
+    failWhen(null);
+    await putBackCopy();
+    expect(s().notes.map((n) => n.title)).toEqual(["Ideas"]);
+  });
+
+  it("has nothing to put back without a copy", async () => {
+    files.clear();
+    await broken();
+    expect(await copyToPutBack()).toBeNull();
+    await expect(putBackCopy()).rejects.toThrow("no copy that");
+  });
+
+  it("is not what a whole or a locked database is taken for", async () => {
+    await expect(putBackCopy()).rejects.toThrow("not damaged");
+    await broken("(code: 5) database is locked");
+    await expect(putBackCopy()).rejects.toThrow("not damaged");
+    await expect(importBackup(parseBackup(serializeBackup(empty)))).rejects.toBeDefined();
+  });
+
+  it("does not stop Import…, which says where the damaged file is", async () => {
+    await broken();
+    expect(await importBackup(parseBackup(serializeBackup({ ...empty, notes: [{ ID: 1, Title: "Other", Content: "x", Position: 1, Archived: 0 }] })))).toBe("C:/data/productivity-damaged-2026-12-27.db");
+    expect(s().notes.map((n) => n.title)).toEqual(["Other"]);
+  });
+
+  it("does not stop a factory reset without a copy", async () => {
+    await broken();
+    expect(await resetEverything()).toBe(false);
+    expect(s().loadFailed).toBe(true);
+    expect(await resetEverything(true)).toBe(true);
+    expect(s()).toMatchObject({ loaded: true, loadFailed: false, tasks: [] });
+    expect(await s().addTask("New", ["Work"])).toBe(true);
   });
 });
 

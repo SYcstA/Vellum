@@ -13,6 +13,7 @@ import { lateItemLabel } from "../utils/taskTiming";
 const SCHEMA = 1;
 const NEWER = "This data is from a newer Vellum. Install the newest version to open it. Nothing was changed.";
 
+let url = dbUrl(import.meta.env.DEV);
 let db: Database | null = null;
 /** The file is not one of a newer Vellum. */
 let checked = false;
@@ -28,7 +29,7 @@ export const getDb = fromMain("getDb", () => async (): Promise<Database> => {
 });
 
 async function load(): Promise<Database> {
-  const d = await Database.load(dbUrl(import.meta.env.DEV));
+  const d = await Database.load(url);
   // NOTE: sqlx (plugin-sql's backend) already issues `PRAGMA foreign_keys = ON`
   // on every pooled connection by default, so ON DELETE CASCADE is reliably
   // active. This call reaffirms intent but only affects whichever pooled
@@ -42,17 +43,19 @@ async function load(): Promise<Database> {
 }
 
 /** Why the data could not be opened, for DataFailed. */
-export type LoadError = { why: "newer" | "other"; text: string };
+export type LoadError = { why: "newer" | "damaged" | "other"; text: string };
 export function loadErrorOf(err: unknown): LoadError {
-  const text = err instanceof Error ? err.message : String(err);
-  return { why: text === NEWER ? "newer" : "other", text: text.replace(/^error returned from database: /, "") };
+  const text = (err instanceof Error ? err.message : String(err)).replace(/^error returned from database: /, "");
+  // SQLITE_CORRUPT and SQLITE_NOTADB, and their extended codes. Never a file that is locked, or a full disk.
+  const damaged = [11, 26].includes(Number(/^\(code: (\d+)\)/.exec(text)?.[1]) & 255);
+  return { why: text === NEWER ? "newer" : damaged ? "damaged" : "other", text };
 }
 
 export type Statement = [sql: string, values: (string | number | null)[]];
 /** Every statement or none, also when Vellum ends before the last one (src-tauri/src/database.rs). Main window only. */
 async function allOrNothing(statements: Statement[]): Promise<void> {
   await getDb();
-  await invoke("run_transaction", { db: dbUrl(import.meta.env.DEV), statements });
+  await invoke("run_transaction", { db: url, statements });
 }
 
 /** The last one resets the AUTOINCREMENT counters: new rows start from ID 1 again, or after the highest one put in with its ID. */
@@ -807,4 +810,21 @@ export async function replaceAllTables(b: BackupTables): Promise<void> {
       return (key === "tasks" ? [...rows].sort((x, y) => Number(x.ID) - Number(y.ID)) : rows).map((row): Statement => [sql, columns.map((c) => row[c])]);
     }),
   ]);
+}
+
+/**
+ * For a damaged file: the backup goes into a new one, and only when that is whole does it take the
+ * place of the damaged one, which stays next to it under the name that comes back (src-tauri/src/database.rs).
+ */
+export async function replaceDamaged(b: BackupTables, day: string): Promise<string> {
+  const damaged = url;
+  const use = (file: string) => { url = file; db = null; checked = false; };
+  try {
+    use(damaged.replace(/\.db$/, "-new.db"));
+    await initSchema();
+    await replaceAllTables(b);
+  } finally {
+    use(damaged);
+  }
+  return invoke<string>("replace_damaged", { db: damaged, day });
 }

@@ -6,7 +6,7 @@ import { appDataDir, join } from "@tauri-apps/api/path";
 import { localDateStr } from "../utils/date";
 import { backupFileName, backupsToDelete, copyFileName, lastCopy, parseBackup, serializeBackup, type BackupV1, type CopyKind } from "./backup";
 import { loadDraft, saveTyped } from "../utils/draft";
-import { dumpTables, replaceAllTables } from "./db";
+import { dumpTables, replaceAllTables, replaceDamaged } from "./db";
 import { fromMain } from "./shared";
 import { forgetKept, keptOf, useAppStore } from "./useAppStore";
 import { useFocusStore } from "./useFocusStore";
@@ -93,6 +93,11 @@ export const showBackups = fromMain("showBackups", () => async (): Promise<void>
  * (the error propagates).
  */
 async function applyBackup(backup: BackupV1): Promise<string> {
+  if (isDamaged()) { // nothing can be read for a safety copy: the damaged file is that
+    const file = await replaceDamaged(backup, localDateStr());
+    forgetKept();
+    return join(await appDataDir(), file);
+  }
   const copy = await saveCopy("pre-import");
   useAppStore.setState({ deleted: {} }); // an Undo must not put old rows into the new data
   await replaceAllTables(backup);
@@ -122,6 +127,39 @@ export const importBackup = fromMain("importBackup", () => async (backup: Backup
   }
 });
 
+const isDamaged = (): boolean => { const { loadFailed, loadError } = useAppStore.getState(); return loadFailed && loadError?.why === "damaged"; };
+/** The newest daily copy that can be read: what damaged the data may have damaged a copy too. */
+async function wholeCopy(): Promise<{ day: string; time: string; backup: BackupV1 } | null> {
+  let names = await copyNames().catch((): string[] => []);
+  for (let last = lastCopy(names, "daily"); last; last = lastCopy(names, "daily")) {
+    const { name, day, time } = last;
+    try { return { day, time, backup: parseBackup(await readTextFile(`${COPIES}/${name}`, APP_DATA)) }; }
+    catch (err) { console.warn(`The copy ${name} cannot be read:`, err); }
+    names = names.filter((n) => n !== name);
+  }
+  return null;
+}
+/** Of when the copy is that putBackCopy would put back, or null. */
+export const copyToPutBack = fromMain("copyToPutBack", () => async (): Promise<{ day: string; time: string } | null> => {
+  const copy = await wholeCopy();
+  return copy && { day: copy.day, time: copy.time };
+});
+/** For data that is damaged: go on with the newest copy. The damaged file is kept. An error means that nothing has changed. */
+export const putBackCopy = fromMain("putBackCopy", () => async (): Promise<void> => {
+  if (!isDamaged()) throw new Error("The data is not damaged.");
+  useAppStore.setState({ loading: true });
+  try {
+    const copy = await wholeCopy();
+    if (!copy) throw new Error("There is no copy that can be read.");
+    await replaceDamaged(copy.backup, localDateStr());
+  } catch (err) {
+    useAppStore.setState({ loading: false });
+    throw err;
+  }
+  await useAppStore.getState().openData(); // with the text of notes that could not be saved any more
+  useAppStore.setState((s) => ({ dataEpoch: s.dataEpoch + 1 }));
+});
+
 /** Factory reset, after a copy of everything. Resolves false, with nothing deleted, if there can be no copy; `anyway` goes on without one.
  *  The main window does it, as a Settings window can be closed halfway. An error means that nothing was deleted. */
 export const resetEverything = fromMain("resetEverything", () => async (anyway = false): Promise<boolean> => {
@@ -130,6 +168,7 @@ export const resetEverything = fromMain("resetEverything", () => async (anyway =
   } catch (err) {
     console.error("The copy before the factory reset failed:", err);
     if (!anyway) return false;
+    if (isDamaged()) await replaceDamaged({ categories: [], tasks: [], taskTags: [], notes: [], noteTaskTags: [], logs: [] }, localDateStr());
   }
   await useAppStore.getState().resetAllData();
   useFocusStore.getState().reset();
