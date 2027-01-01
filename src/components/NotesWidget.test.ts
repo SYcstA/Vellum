@@ -257,6 +257,22 @@ describe("the width of the list", () => {
     expect(list().style.width).toBe("240px");
   });
 
+  it("is changed with the arrows on the line beside it, within the limits of the mouse", () => {
+    Object.defineProperty(list(), "offsetWidth", { configurable: true, get: () => parseInt(list().style.width, 10) || 200 });
+    const press = (key: string, times = 1, more = {}) => { for (let i = 0; i < times; i++) act(() => { line().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })); }); };
+    expect([line().getAttribute("role"), line().tabIndex, line().getAttribute("aria-orientation")]).toEqual(["separator", 0, "vertical"]);
+    act(() => line().focus());
+    expect(line().getAttribute("aria-valuenow")).toBe("200");
+    press("ArrowRight", 2);
+    expect([list().style.width, line().getAttribute("aria-valuenow"), localStorage.getItem(KEY)]).toEqual(["220px", "220", "220px"]);
+    press("ArrowRight", 1, { ctrlKey: true });
+    expect(list().style.width).toBe("220px");
+    press("ArrowRight", 40);
+    expect(list().style.width).toBe("400px");
+    press("ArrowLeft", 40);
+    expect(list().style.width).toBe("90px");
+  });
+
   it("takes the 140 that older versions stored by themselves for none, and any other for dragged", async () => {
     localStorage.setItem(KEY, "140");
     await again();

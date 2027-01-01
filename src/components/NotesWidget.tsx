@@ -176,13 +176,23 @@ function NotesWidget() {
 
   useEffect(() => { if (listWidth !== null) localStorage.setItem("vellum_notes_list_width", `${listWidth}px`); }, [listWidth]);
 
+  const listLimits = (width: number) => Math.min(400, Math.max(90, width));
+  /** For who cannot see the line; set when it gets the keyboard, as the width may still follow the window. */
+  const [measured, setMeasured] = useState(140);
+  const onSplitKey = (e: React.KeyboardEvent) => {
+    const by = { ArrowLeft: -10, ArrowRight: 10 }[e.key];
+    if (!by || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    setListWidth(listLimits(listRef.current!.offsetWidth + by));
+  };
+
   const onSplitDown = (e: React.MouseEvent) => {
     e.preventDefault();
     splitDragRef.current = { startX: e.clientX, startW: listRef.current!.offsetWidth };
     const move = (ev: MouseEvent) => {
       if (!splitDragRef.current) return;
       const dx = ev.clientX - splitDragRef.current.startX;
-      setListWidth(Math.min(400, Math.max(90, splitDragRef.current.startW + dx)));
+      setListWidth(listLimits(splitDragRef.current.startW + dx));
     };
     const up = () => { splitDragRef.current = null; window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
     window.addEventListener("mousemove", move);
@@ -351,7 +361,9 @@ function NotesWidget() {
             </div>
             {/* Draggable splitter: resize note list vs editor canvas. */}
             <div className="relative z-10 w-0 shrink-0">
-              <div onMouseDown={onSplitDown} title="Drag to resize" className="absolute inset-y-0 -left-1 w-2 cursor-col-resize hover:bg-indigo-400/40 transition-colors" />
+              <div onMouseDown={onSplitDown} onKeyDown={onSplitKey} onFocus={() => setMeasured(listRef.current!.offsetWidth)} title="Drag to resize"
+                role="separator" tabIndex={0} aria-orientation="vertical" aria-label="Width of the list" aria-valuenow={listWidth ?? measured} aria-valuemin={90} aria-valuemax={400}
+                className={`absolute inset-y-0 -left-1 w-2 cursor-col-resize hover:bg-indigo-400/40 transition-colors ${RING} focus-visible:ring-inset focus-visible:bg-indigo-400/40`} />
             </div>
             <div className="[container-type:size] flex-1 min-w-0 flex flex-col overflow-hidden">
               {addingNote ? (

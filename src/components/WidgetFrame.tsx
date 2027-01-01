@@ -1,4 +1,4 @@
-import { type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Rnd } from "react-rnd";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Pin, X } from "lucide-react";
@@ -10,7 +10,7 @@ import { BOTTOM, tidyLayout, unfold, type PlaceName, type Rect, type WidgetName 
 import { clampWidgetPosition, useInView } from "../utils/window";
 import { close, setPin } from "./floatingActions";
 import DataFailed from "./DataFailed";
-import { IconButton, Message } from "./ui";
+import { IconButton, Message, RING } from "./ui";
 
 /** True in a window that holds a single widget (Floating mode). */
 export function isFloating(): boolean {
@@ -25,6 +25,11 @@ export function dragWindow(e: MouseEvent) {
 
 /** The windows that show what is in the database. */
 const WITH_DATA: WidgetName[] = ["todo", "notes", "calendar", "log"];
+
+/** Pixels per press, for what is dragged with the mouse. */
+const STEP = 10;
+const ARROWS: Record<string, readonly [x: number, y: number]> = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] };
+const within = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
 const BUTTONS = "button, input, select, textarea, a, label";
 
@@ -92,11 +97,25 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
     setWidgetPos(place, { x: c.x, y: c.y, width, height });
   };
 
+  /** What the mouse does to the box, with its limits: the arrows move, Shift and an arrow move the right or the lower edge. */
+  const byKeyboard = (e: KeyboardEvent) => {
+    const by = ARROWS[e.key];
+    if (!by || e.target !== e.currentTarget || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    if (e.shiftKey) {
+      const width = within(box.width + by[0], minWidth, window.innerWidth - box.x), height = within(box.height + by[1], minHeight, window.innerHeight - box.y);
+      if (width !== box.width || height !== box.height) save(box.x, box.y, width === box.width ? own.width : width, height === box.height ? own.height : height);
+    } else {
+      const x = within(box.x + by[0], 0, window.innerWidth - box.width), y = within(box.y + by[1], 0, window.innerHeight - box.height);
+      if (x !== box.x || y !== box.y) save(x, y, own.width, own.height);
+    }
+  };
+
   const surface = (
     <div data-widget={name} className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col"
       style={floating ? { ...pillStyle(theme), ...style, width: "100vw", height: "100vh" } : { ...glassStyle(theme, opacity), ...style }}>
-      {!bar && <div onMouseDown={floating ? dragWindow : undefined}
-        className="drag-header shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-white/8 select-none cursor-move">
+      {!bar && <div {...(floating ? { onMouseDown: dragWindow } : { tabIndex: 0, role: "group", "aria-label": `${title}: arrows move, Shift and arrows resize`, onKeyDown: byKeyboard })}
+        className={`drag-header ${RING} focus-visible:ring-inset rounded-t-2xl shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-white/8 select-none cursor-move`}>
         <span className="min-w-0 truncate text-[13px] font-semibold tracking-tight text-white/90">{title}</span>
         <div className="shrink-0 -my-1.5 flex items-center gap-1">
           {headerExtra}
