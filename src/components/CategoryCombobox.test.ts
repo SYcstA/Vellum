@@ -150,3 +150,14 @@ it("calls a tag a tag, everywhere", async () => {
   await press("Delete Work");
   expect(document.querySelector("[role=dialog] h2")!.textContent).toBe("Delete Tag");
 });
+
+it.each(["home", " Home "])("Enter on the name of a tag that exists (%j) filters by it, and does not turn it off again", async (typed) => {
+  searchFor(typed);
+  await enter();
+  expect([s().activeCategoryFilter, search()]).toEqual(["Home", null]);
+  expect((document.activeElement as HTMLElement).title).toBe("Filter by tag"); // back on the button of the list
+  await press("Filter by tag");
+  searchFor(typed);
+  await enter();
+  expect([s().activeCategoryFilter, names().length]).toEqual(["Home", 4]);
+});

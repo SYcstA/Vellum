@@ -57,10 +57,11 @@ function CategoryCombobox() {
 
   // Filter tags based on search
   const filteredTags = search.trim()
-    ? tags.filter((t) => t.toLowerCase().includes(search.toLowerCase()))
+    ? tags.filter((t) => t.toLowerCase().includes(search.trim().toLowerCase()))
     : tags;
 
-  const isNewCategory = search.trim() && !tags.some((t) => t.toLowerCase() === search.toLowerCase());
+  const sameName = tags.find((t) => t.toLowerCase() === search.trim().toLowerCase());
+  const isNewCategory = search.trim() && !sameName;
 
   usePlacedPopup(isOpen && !confirmDelete, containerRef, panelRef, { minHeight: 120 }, [filteredTags.length, isNewCategory, renameError]);
 
@@ -71,10 +72,15 @@ function CategoryCombobox() {
     focusTimer.current = setTimeout(() => field.current?.focus(), 50);
   };
 
-  const handleSelect = (tag: string) => {
-    setActiveCategoryFilter(tag === activeCategoryFilter ? "" : tag);
+  const handleSelect = (tag: string, toggle = true) => {
+    setActiveCategoryFilter(toggle && tag === activeCategoryFilter ? "" : tag);
+    closeList();
+  };
+  /** The keyboard goes back to the button of the list. */
+  const closeList = () => {
     setIsOpen(false);
     setSearch("");
+    containerRef.current?.querySelector("button")?.focus();
   };
 
   const [createError, setCreateError] = useState("");
@@ -88,8 +94,7 @@ function CategoryCombobox() {
       return;
     }
     setActiveCategoryFilter(search.trim());
-    setSearch("");
-    setIsOpen(false);
+    closeList();
   };
 
   const handleStartRename = (e: React.MouseEvent, tag: string) => {
@@ -140,9 +145,8 @@ function CategoryCombobox() {
     const back = e.key === "Tab" && e.shiftKey && e.target === inputRef.current;
     if (!(e.key === "Escape" && !editingCat) && !back && !(e.key === "Tab" && !e.shiftKey && e.target === last)) return;
     if (e.key === "Escape" || back) e.preventDefault();
-    setIsOpen(false);
-    setSearch("");
-    containerRef.current?.querySelector("button")?.focus();
+    if (e.key === "Escape") e.stopPropagation();
+    closeList();
   };
 
   const toggleOpen = () => {
@@ -173,7 +177,7 @@ function CategoryCombobox() {
 
         {/* Dropdown */}
         {isOpen && !confirmDelete && createPortal(
-          <div ref={panelRef} onKeyDown={handlePanelKeyDown} className={`${POPUP} flex flex-col overflow-hidden`} style={sheet}>
+          <div ref={panelRef} data-popup="" onKeyDown={handlePanelKeyDown} className={`${POPUP} flex flex-col overflow-hidden`} style={sheet}>
             {/* Search input */}
             <div className="p-1.5 border-b border-white/8">
               <input
@@ -182,10 +186,10 @@ function CategoryCombobox() {
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setCreateError(""); }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && isNewCategory) {
-                    e.preventDefault();
-                    handleCreateNew();
-                  }
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  if (sameName) handleSelect(sameName, false);
+                  else void handleCreateNew();
                 }}
                 placeholder="Search or create..."
                 title="Search or create tag"
