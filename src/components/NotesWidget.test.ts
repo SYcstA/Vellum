@@ -7,11 +7,11 @@ import NotesWidget from "./NotesWidget";
 import { quitApp } from "./QuitModal";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const type = vi.hoisted(() => ({ body: (_html: string) => {} }));
+const type = vi.hoisted(() => ({ body: (_html: string) => {}, value: "" }));
 const invoke = vi.hoisted(() => vi.fn(async (_cmd: string) => null));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-window-state", () => ({ saveWindowState: vi.fn(async () => {}), StateFlags: {} }));
-vi.mock("./RichTextEditor", () => ({ default: ({ onChange }: { onChange: (html: string) => void }) => { type.body = onChange; return "editor"; } }));
+vi.mock("./RichTextEditor", () => ({ default: ({ value, onChange }: { value: string; onChange: (html: string) => void }) => { Object.assign(type, { body: onChange, value }); return "editor"; } }));
 vi.mock("./WidgetFrame", () => ({ default: ({ children }: { children: unknown }) => children }));
 
 Element.prototype.scrollIntoView = () => {}; // not in jsdom
@@ -98,11 +98,9 @@ it.each([[0, "typed"], [600, "being saved"]])("quits only after the text is stor
   expect(invoke.mock.calls).toEqual([["kill_app"]]);
 });
 
-const typeDraft = (value: string) => {
-  const text = host.querySelector("textarea")!;
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(text, value);
-  act(() => { text.dispatchEvent(new Event("input", { bubbles: true })); });
-};
+const typeDraft = (value: string) => act(() => type.body(value));
+/** What the form of a new note holds; null while it is closed. */
+const form = () => (button("Cancel") ? type.value : null);
 const row = (title: string) => [...host.querySelectorAll<HTMLElement>(".truncate")].find((el) => el.textContent === title)!.parentElement!;
 const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === text)!;
 const editorOf = () => host.querySelector<HTMLInputElement>("input[placeholder='Note title']")?.value;
@@ -125,7 +123,55 @@ it("keeps the form and the draft of a new note that could not be saved", async (
   vi.advanceTimersByTime(600);
   await act(async () => button("Save").click());
   expect(addNote).toHaveBeenCalledTimes(1);
-  expect([host.querySelector("textarea")?.value, loadDraft()?.content]).toEqual(["draft", "draft"]);
+  expect([form(), loadDraft()?.content]).toEqual(["draft", "draft"]);
+});
+
+it("opens a new note after Save, marked and scrolled to, also when the search would hide it", async () => {
+  const addNote = vi.fn(async (title: string, text: string) => { useAppStore.setState((s) => ({ notes: [...s.notes, { id: "n9", title, text }] })); return "n9"; });
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  localStorage.clear();
+  const search = host.querySelector<HTMLInputElement>("input[placeholder^='Search notes']")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "one");
+  act(() => { search.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => useAppStore.setState({ addNote, pendingNoteAction: "new" }));
+  typeDraft("<p>Milk</p>");
+  vi.advanceTimersByTime(600);
+  scroll.mockClear();
+  await act(async () => button("Save").click());
+  await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+  expect(addNote.mock.calls).toEqual([["Untitled", "<p>Milk</p>"]]);
+  expect([form(), editorOf(), type.value, loadDraft(), search.value]).toEqual([null, "Untitled", "<p>Milk</p>", null, ""]);
+  expect(host.querySelector("[aria-current]")!.textContent).toBe("Untitled");
+  expect(scroll.mock.contexts.map((e) => (e as Element).textContent)).toEqual(["Untitled"]);
+  expect(document.activeElement).toBe(host.querySelector("[aria-current]"));
+  scroll.mockRestore();
+});
+
+it("starts a new note in its title, with an editor of its own, while another note is open", async () => {
+  localStorage.clear();
+  const before = host.querySelector("input[placeholder='Note title']");
+  await act(async () => button("+ New Note").click());
+  const title = host.querySelector("input[placeholder='Note title']");
+  expect([title === before, document.activeElement === title, form()]).toEqual([false, true, ""]);
+});
+
+it("opens the draft an older version stored as plain text, letter for letter", async () => {
+  act(() => root.render(null));
+  localStorage.setItem("vellum_note_draft", JSON.stringify({ title: "Old", content: "a <b> & c\nd" }));
+  await act(async () => root.render(createElement(NotesWidget)));
+  expect([form(), editorOf()]).toEqual(["a &lt;b&gt; &amp; c<br>d", "Old"]);
+});
+
+it("says so when a new note is too large to be kept as a draft", () => {
+  localStorage.clear();
+  act(() => useAppStore.setState({ pendingNoteAction: "new" }));
+  const told = () => host.querySelector("[role=alert]")?.textContent;
+  typeDraft(`<p>Trip</p><img src="data:image/png;base64,${"A".repeat(2_000_000)}">`);
+  act(() => { vi.advanceTimersByTime(600); });
+  expect([told(), loadDraft()?.content]).toEqual(["Too large for a draft. Save the note to keep its pictures.", "<p>Trip</p>"]);
+  typeDraft("<p>Trip</p>");
+  act(() => { vi.advanceTimersByTime(600); });
+  expect(told()).toBeUndefined();
 });
 
 describe("an unsaved new note", () => {
@@ -133,35 +179,35 @@ describe("an unsaved new note", () => {
 
   it("makes way for a note from the list, and comes back with Continue draft", async () => {
     await act(async () => row("Two").click());
-    expect(host.querySelector("textarea")).toBeNull();
+    expect(form()).toBeNull();
     expect(editorOf()).toBe("Two");
     expect(document.body.textContent).not.toContain("Unsaved new note");
     expect(loadDraft()).toMatchObject({ content: "draft" });
     act(() => button("Continue draft").click());
     expect(button("+ New Note")).toBeDefined();
-    expect(host.querySelector("textarea")!.value).toBe("draft");
+    expect(form()).toBe("draft");
   });
 
   it("makes way for a note opened from To-Do, also when Notes was closed", async () => {
     await act(async () => useAppStore.setState({ isNotesOpen: true }));
     await act(async () => useAppStore.getState().openNotesWithHighlight("n2"));
-    expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "Two"]);
+    expect([form(), editorOf()]).toEqual([null, "Two"]);
     act(() => button("Continue draft").click());
     act(() => root.render(null));
     await act(async () => useAppStore.getState().openNotesWithHighlight("n1"));
     await act(async () => root.render(createElement(NotesWidget)));
-    expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "One"]);
+    expect([form(), editorOf()]).toEqual([null, "One"]);
     act(() => button("Continue draft").click());
-    expect(host.querySelector("textarea")!.value).toBe("draft");
+    expect(form()).toBe("draft");
   });
 
   it("does not cover the note that was open when Notes opens again", async () => {
     await act(async () => row("Two").click());
     act(() => root.render(null));
     await act(async () => root.render(createElement(NotesWidget)));
-    expect([host.querySelector("textarea"), editorOf()]).toEqual([null, "Two"]);
+    expect([form(), editorOf()]).toEqual([null, "Two"]);
     act(() => button("Continue draft").click());
-    expect(host.querySelector("textarea")!.value).toBe("draft");
+    expect(form()).toBe("draft");
   });
 
   it("is still asked about on Cancel, and gone after Discard", async () => {
@@ -170,16 +216,14 @@ describe("an unsaved new note", () => {
     await act(async () => button("Discard").click());
     expect(loadDraft()).toBeNull();
     act(() => button("+ New Note").click());
-    expect(host.querySelector("textarea")!.value).toBe("");
+    expect(form()).toBe("");
   });
 });
 
 it("keeps the draft of a new note typed right before quitting", async () => {
   localStorage.clear();
   act(() => useAppStore.setState({ pendingNoteAction: "new" }));
-  const text = host.querySelector("textarea")!;
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(text, "draft");
-  act(() => { text.dispatchEvent(new Event("input", { bubbles: true })); });
+  typeDraft("draft");
   await act(async () => quitApp());
   expect(loadDraft()).toEqual({ title: "", content: "draft" });
 });

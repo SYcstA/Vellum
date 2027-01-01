@@ -80,6 +80,7 @@ const pageCss = (dark: boolean) => {
   code, pre { border-radius: 6px; background: ${ink(dark ? 0.08 : 0.06)}; font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; }
   code { padding: 1px 4px; } pre { padding: 8px 12px; white-space: pre-wrap; } pre code { padding: 0; background: none; }
   hr { margin: 1.2em 0; border: 0; border-top: 1px solid ${ink(0.15)}; }
+  .mce-content-body[data-mce-placeholder]:not(.mce-visualblocks)::before { left: 16px !important; color: ${ink(dark ? 0.6 : 0.64)}; }
   img { max-width: 100%; height: auto; border-radius: 8px; }
   img:is([srcset], :not([src^="data:"], [src^="blob:"])), picture:has(source) img { content: ${notShown("Picture from the web, not shown", 214)}; }
   img:is([srcset], :not([src^="data:"], [src^="blob:"])):not([width="0"], [width="1"], [height="0"], [height="1"]) { width: auto !important; height: auto !important; border-radius: 0; vertical-align: middle; }
@@ -116,9 +117,11 @@ type Props = {
   value: string;
   onChange: (html: string) => void;
   dark: boolean;
+  /** Shown while there is no text. */
+  placeholder?: string;
 };
 
-export default function RichTextEditor({ value, onChange, dark }: Props) {
+export default function RichTextEditor({ value, onChange, dark, placeholder }: Props) {
   const sheet = useSheet().backgroundColor;
   return (<>
     {/* Menus and dialogs hang outside the window, and Glass and Pure Black differ only in this. */}
@@ -132,6 +135,7 @@ export default function RichTextEditor({ value, onChange, dark }: Props) {
       onEditorChange={(html) => onChange(html)}
       init={{
         height: "100%",
+        placeholder,
         menubar: false,
         statusbar: false,
         branding: false,

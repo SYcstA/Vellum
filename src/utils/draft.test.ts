@@ -11,6 +11,19 @@ describe("note draft storage", () => {
     expect(loadDraft()).toEqual({ title: "Ideas", content: "<p>hi</p>" });
   });
 
+  it("takes what v0.5.3 and older stored for the plain text it was", () => {
+    localStorage.setItem(KEY, JSON.stringify({ title: "Old", content: "if a<b && b>c\r\nthen <i>", parked: true }));
+    expect(loadDraft()).toEqual({ title: "Old", content: "if a&lt;b &amp;&amp; b&gt;c<br>then &lt;i&gt;", parked: true });
+  });
+
+  it("leaves out the pictures in it when it is too large, and says so", () => {
+    const picture = `<img alt="x" src="data:image/png;base64,${"A".repeat(2_000_000)}">`;
+    expect(saveDraft({ title: "x", content: `<p>a${picture}b</p>` })).toBe(false);
+    expect(loadDraft()).toEqual({ title: "x", content: "<p>ab</p>" });
+    expect(saveDraft({ title: "x", content: '<p>a<img src="data:image/png;base64,AA">b</p>' })).toBe(true);
+    expect(loadDraft()!.content).toContain("base64,AA");
+  });
+
   it("returns null when nothing is saved", () => {
     expect(loadDraft()).toBeNull();
   });
@@ -27,7 +40,7 @@ describe("note draft storage", () => {
 
   it("removes the key when both fields are blank", () => {
     saveDraft({ title: "x", content: "y" });
-    saveDraft({ title: "  ", content: "" });
+    saveDraft({ title: "  ", content: "<p>&nbsp;</p>\n<p><br></p>" });
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 

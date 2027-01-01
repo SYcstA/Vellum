@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { Fragment, lazy, Suspense, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useAppStore } from "../store/useAppStore";
-import { noteContentToHtml, stripHtml } from "../utils/notes";
+import { isBlank, noteContentToHtml, stripHtml } from "../utils/notes";
 import { Archive, ArchiveRestore, ChevronRight, Circle, CircleCheck, GripVertical, X } from "lucide-react";
 import ConfirmModal from "./ConfirmModal";
 // TinyMCE is ~1.4 MB: load it only when a note is first opened.
@@ -11,7 +11,7 @@ import { loadDraft, saveDraft, clearDraft, unsaved } from "../utils/draft";
 import WidgetFrame from "./WidgetFrame";
 import { useSheet } from "./Overlay";
 import { Linked, LinkedList, LinkPicker, type LinkedItem, type PickRow } from "./Links";
-import { EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, PLAIN, RING, SMALL, SOFT } from "./ui";
+import { EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, Message, PLAIN, RING, SMALL, SOFT } from "./ui";
 
 function NotesWidget() {
   const notes = useAppStore((s) => s.notes);
@@ -112,7 +112,7 @@ function NotesWidget() {
     if (!highlightedNoteId || !highlightRef.current || scrolledTo.current === wanted) return;
     scrolledTo.current = wanted;
     highlightRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [highlightedNoteId, noteSelectionEpoch, archivedExpanded]);
+  }, [highlightedNoteId, noteSelectionEpoch, archivedExpanded, filteredNotes]);
 
   const savePending = () => {
     const pending = pendingRef.current;
@@ -199,7 +199,7 @@ function NotesWidget() {
   };
 
   // Cancel discards the draft. If there is anything typed, ask first and offer to save it.
-  const typed = newNoteTitle.trim() !== "" || newNoteContent.trim() !== "";
+  const typed = newNoteTitle.trim() !== "" || !isBlank(newNoteContent);
   const hasDraft = addingNote && typed;
   const [askLeave, setAskLeave] = useState(false);
 
@@ -226,10 +226,12 @@ function NotesWidget() {
     return () => { unsaved.delete(save); void save(); };
   }, []);
 
+  /** Its pictures do not fit in the draft. */
+  const [tooLarge, setTooLarge] = useState(false);
   // Debounced autosave while the New Note form is open.
   useEffect(() => {
     if (!addingNote) return;
-    const t = setTimeout(() => saveDraft({ title: newNoteTitle, content: newNoteContent }), 600);
+    const t = setTimeout(() => setTooLarge(!saveDraft({ title: newNoteTitle, content: newNoteContent })), 600);
     return () => clearTimeout(t);
   }, [addingNote, newNoteTitle, newNoteContent]);
 
@@ -249,10 +251,15 @@ function NotesWidget() {
 
   const handleAddNote = async () => {
     const title = newNoteTitle.trim() || "Untitled";
-    const content = newNoteContent.trim();
+    const content = isBlank(newNoteContent) ? "" : newNoteContent;
     // A failed save keeps the form and the autosaved draft: nothing is lost.
-    if (!(await addNote(title, content))) return;
+    const id = await addNote(title, content);
+    if (!id) return;
     discardDraft();
+    setNoteSearch(""); // might hide it
+    setHighlightedNoteId(id);
+    // The button that had the keyboard is gone.
+    setTimeout(() => highlightRef.current?.querySelector<HTMLElement>("[role=button]")?.focus({ preventScroll: true }));
   };
 
   const newRef = useRef<HTMLButtonElement>(null);
@@ -349,6 +356,8 @@ function NotesWidget() {
     </div>
   ), [filteredNotes, activeNoteId, highlightedNoteId, archivedExpanded, loaded, theme, setNoteArchived, deleteNoteById]);
 
+  const loadingEditor = <div className={`${EMPTY} h-full flex items-center justify-center`}>Loading editor…</div>;
+
   return (
     <>
       <WidgetFrame name="notes" title="Notes" minWidth={380} minHeight={280} fallback={{ x: 900, y: 50, width: 480, height: 400 }}>
@@ -370,14 +379,19 @@ function NotesWidget() {
             </div>
             <div className="[container-type:size] flex-1 min-w-0 flex flex-col overflow-hidden">
               {addingNote ? (
-                <div className="flex-1 min-h-0 flex flex-col gap-2 px-4 pt-3 pb-4">
-                  <input type="text" value={newNoteTitle} onChange={(e) => setNewNoteTitle(e.target.value)} placeholder="Note title" autoFocus className={`${FIELD} shrink-0 !text-sm font-semibold`} />
-                  <textarea value={newNoteContent} onChange={(e) => setNewNoteContent(e.target.value)} placeholder="Note content..." className={`${FIELD} flex-1 min-h-0 !h-auto !py-1.5 !text-sm !leading-relaxed resize-none`} />
-                  <div className="shrink-0 flex justify-end gap-2">
-                    <button onClick={handleAddNote} disabled={!newNoteTitle.trim() && !newNoteContent.trim()} className={`${MAIN} ${LARGE}`}>Save</button>
-                    <button onClick={() => (hasDraft ? setAskLeave(true) : discardDraft())} className={`${PLAIN} ${LARGE}`}>Cancel</button>
+                <Fragment key="new">
+                  <input type="text" value={newNoteTitle} onChange={(e) => setNewNoteTitle(e.target.value)} placeholder="Note title" autoFocus className={`${FIELD} shrink-0 !w-auto mx-4 mt-3 mb-2 !text-sm font-semibold`} />
+                  <div className="flex-1 min-h-0">
+                    <Suspense fallback={loadingEditor}>
+                      <RichTextEditor value={newNoteContent} onChange={setNewNoteContent} dark={theme !== "light"} placeholder="Note content…" />
+                    </Suspense>
                   </div>
-                </div>
+                  {tooLarge && <Message wrong className="px-4 border-t border-white/8">Too large for a draft. Save the note to keep its pictures.</Message>}
+                  <div className="shrink-0 flex justify-end gap-2 px-4 py-3 border-t border-white/8">
+                    <button onClick={() => (hasDraft ? setAskLeave(true) : discardDraft())} className={`${PLAIN} ${LARGE}`}>Cancel</button>
+                    <button onClick={handleAddNote} disabled={!typed} className={`${MAIN} ${LARGE}`}>Save</button>
+                  </div>
+                </Fragment>
               ) : selectedNote ? (
                 <>
                   {/* A heading until it is in use: only then it has the edge of a field. */}
@@ -395,7 +409,7 @@ function NotesWidget() {
                     ? <LinkedList by={list.by} label="Linked tasks" items={linkedTasks} onOpen={openTask} onUnlink={(id) => void unlinkNote(selectedNote.id, id)} onClose={() => setList(null)} />
                     : <LinkPicker by={list.by} label="Link tasks" placeholder="Search tasks and tags…" groups={pickGroups(selectedNote.id)} empty="No tasks yet." onClose={() => setList(null)} />)}
                   <div className="flex-1 min-h-0">
-                    <Suspense fallback={<div className={`${EMPTY} h-full flex items-center justify-center`}>Loading editor…</div>}>
+                    <Suspense fallback={loadingEditor}>
                       <RichTextEditor value={contentValue} onChange={handleContentChange} dark={theme !== "light"} />
                     </Suspense>
                   </div>
