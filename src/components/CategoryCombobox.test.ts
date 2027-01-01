@@ -15,7 +15,7 @@ let host: HTMLDivElement;
 let root: Root;
 const s = () => useAppStore.getState();
 const press = (name: string) => act(async () => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name || b.title === name)!.click());
-const field = () => document.querySelector<HTMLInputElement>("[placeholder='Rename category']");
+const field = () => document.querySelector<HTMLInputElement>("[placeholder='Rename tag']");
 const type = (value: string) => act(() => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), value);
   field()!.dispatchEvent(new Event("input", { bubbles: true }));
@@ -39,7 +39,7 @@ beforeEach(async () => {
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   await act(async () => root.render(createElement(CategoryCombobox)));
-  await press("Filter by category");
+  await press("Filter by tag");
 });
 afterEach(() => { failWhen(null); act(() => root.unmount()); host.remove(); vi.restoreAllMocks(); });
 
@@ -63,8 +63,8 @@ it("Escape gives up, and the message does not stay for the next one", async () =
 
 it("the field does not wait in the list when that is closed and opened again", async () => {
   await rename("Work", "Home");
-  await press("Filter by category");
-  await press("Filter by category");
+  await press("Filter by tag");
+  await press("Filter by tag");
   expect([field(), error()]).toEqual([null, undefined]);
 });
 
@@ -91,7 +91,7 @@ it.each([
   expect(all("SELECT Title FROM Tasks ORDER BY ID").map((t) => t.Title)).toEqual(left);
 });
 
-const search = () => document.querySelector<HTMLInputElement>("[title='Search or create category']")!;
+const search = () => document.querySelector<HTMLInputElement>("[title='Search or create tag']")!;
 const searchFor = (value: string) => act(() => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search(), value);
   search().dispatchEvent(new Event("input", { bubbles: true }));
@@ -121,8 +121,8 @@ it("a tag that could not be deleted closes the question, so the message in To-Do
 });
 
 it("a name that is changed right after the list opens keeps the keyboard", async () => {
-  await press("Filter by category"); // close
-  await press("Filter by category");
+  await press("Filter by tag"); // close
+  await press("Filter by tag");
   const taken = vi.fn();
   search().addEventListener("focus", taken);
   await press("Rename Work");
@@ -136,4 +136,17 @@ it("the question before deleting a tag starts on Cancel, and the keyboard comes 
   expect(document.activeElement!.textContent).toBe("Cancel");
   await act(async () => { (document.activeElement as HTMLElement).click(); await new Promise((r) => setTimeout(r, 80)); });
   expect(document.activeElement).toBe(search());
+});
+
+it("calls a tag a tag, everywhere", async () => {
+  const words = () => [document.body.innerHTML, ...[...document.querySelectorAll("button, input")].map((e) => e.outerHTML)].join(" ");
+  await press("Rename Work");
+  expect(words()).toContain("All tags");
+  expect(words()).not.toMatch(/categor/i);
+  await key("Escape");
+  searchFor("zzz");
+  expect(words()).not.toMatch(/categor/i);
+  searchFor("");
+  await press("Delete Work");
+  expect(document.querySelector("[role=dialog] h2")!.textContent).toBe("Delete Tag");
 });

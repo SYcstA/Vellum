@@ -19,7 +19,7 @@ const press = (el: Element, key: string, shiftKey = false) => {
 const task = (text: string) => ({ id: "t1", text, tags: ["Work"], completed: false });
 
 beforeEach(() => {
-  useAppStore.setState({ tasks: [task("Old task")], tags: ["Work"], isToDoOpen: true, taskDraft: null });
+  useAppStore.setState({ tasks: [task("Old task")], tags: ["Work"], activeCategoryFilter: "", activeDateFilter: "", isToDoOpen: true, taskDraft: null });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   act(() => root.render(createElement(ToDoWidget)));
@@ -81,10 +81,15 @@ describe("a half-typed new task", () => {
   });
 });
 
-describe("category list", () => {
-  const search = () => q<HTMLInputElement>("[title='Search or create category']");
-  const trigger = () => button("Filter by category");
-  beforeEach(() => { click("Filter by category"); act(() => search().focus()); });
+it("says which tag has no tasks", () => {
+  act(() => useAppStore.setState({ loaded: true, activeCategoryFilter: "Home" }));
+  expect(host.textContent).toContain('No tasks tagged "Home".');
+  });
+
+describe("tag list", () => {
+  const search = () => q<HTMLInputElement>("[title='Search or create tag']");
+  const trigger = () => button("Filter by tag");
+  beforeEach(() => { click("Filter by tag"); act(() => search().focus()); });
 
   it.each([["Escape", false], ["Tab", true]] as const)("%s closes it and goes back to its button", (key, shift) => {
     expect(press(search(), key, shift).defaultPrevented).toBe(true);
@@ -93,7 +98,7 @@ describe("category list", () => {
   });
 
   it("Tab on its last button goes on from its own button", () => {
-    const last = button("Delete category");
+    const last = button("Delete tag");
     expect(press(search(), "Tab").defaultPrevented).toBe(false);
     expect(search()).not.toBeNull();
     act(() => last.focus());
@@ -104,9 +109,9 @@ describe("category list", () => {
   });
 
   it("Escape while renaming only stops renaming", () => {
-    click("Rename category");
-    press(q("[placeholder='Rename category']"), "Escape");
-    expect(q("[placeholder='Rename category']")).toBeNull();
+    click("Rename tag");
+    press(q("[placeholder='Rename tag']"), "Escape");
+    expect(q("[placeholder='Rename tag']")).toBeNull();
     expect(search()).not.toBeNull();
   });
 });

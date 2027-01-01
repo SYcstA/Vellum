@@ -337,7 +337,7 @@ function ToDoWidget() {
           </div>
           <div ref={listRef} className={`flex-1 ${showAddForm ? "min-h-32" : "min-h-0"} overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pt-1.5 pb-4`}>
             {filteredPending.length === 0 && filteredCompleted.length === 0 ? (
-              loaded && <p className={`${EMPTY} pl-3 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks in [${activeCategoryFilter}].` : "No tasks yet. Click '+ New' to add one!"}</p>
+              loaded && <p className={`${EMPTY} pl-3 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks tagged "${activeCategoryFilter}".` : "No tasks yet. Click '+ New' to add one!"}</p>
             ) : (
               <>
                 {/* Pending: drag-reorder when no filter active; otherwise static. */}

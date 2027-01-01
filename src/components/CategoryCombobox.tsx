@@ -163,10 +163,10 @@ function CategoryCombobox() {
           onClick={toggleOpen}
           className={`w-full h-8 flex items-center gap-2 px-2.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-[13px] text-white/90 transition-colors cursor-pointer ${RING}`}
           aria-expanded={isOpen}
-          title="Filter by category"
+          title="Filter by tag"
         >
           <span className="flex-1 text-left truncate">
-            {activeCategoryFilter || "All Categories"}
+            {activeCategoryFilter || "All tags"}
           </span>
           <ChevronDown size={13} strokeWidth={2} className="text-white/60" />
         </button>
@@ -188,7 +188,7 @@ function CategoryCombobox() {
                   }
                 }}
                 placeholder="Search or create..."
-                title="Search or create category"
+                title="Search or create tag"
                 className={FIELD}
               />
               {createError && <p role="alert" className="px-1 pt-1.5 text-[11px] leading-snug text-red-300">{createError}</p>}
@@ -196,12 +196,12 @@ function CategoryCombobox() {
 
             {/* Options list */}
             <div className="min-h-0 max-h-48 overflow-y-auto fade-end p-1 pb-4">
-              {/* "All Categories" option */}
+              {/* "All tags" option */}
               <button
                 onClick={() => handleSelect("")}
                 className={choice(!activeCategoryFilter)}
               >
-                All Categories
+                All tags
               </button>
 
               {filteredTags.map((tag) => (
@@ -220,7 +220,7 @@ function CategoryCombobox() {
                         onBlur={handleRenameBlur}
                         onKeyDown={handleRenameKeyDown}
                         className={`${FIELD} !h-6 !px-1.5 !text-xs`}
-                        placeholder="Rename category"
+                        placeholder="Rename tag"
                       />
                       {renameError && <p role="alert" className="py-1 text-[11px] leading-snug text-red-300">{renameError}</p>}
                     </div>
@@ -228,8 +228,8 @@ function CategoryCombobox() {
                     <button className={`flex-1 min-w-0 min-h-[30px] -ml-2 pl-2 truncate text-left rounded-lg cursor-pointer ${RING} focus-visible:ring-inset`}>{tag}</button>
                   )}
                   <div className="flex -mr-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
-                    <IconButton icon={Pencil} name={`Rename ${tag}`} title="Rename category" small size={12} onClick={(e) => handleStartRename(e, tag)} />
-                    <IconButton icon={X} name={`Delete ${tag}`} title="Delete category" small size={13} tone="text-white/60 hover:text-red-400" onClick={(e) => handleDeleteClick(e, tag)} />
+                    <IconButton icon={Pencil} name={`Rename ${tag}`} title="Rename tag" small size={12} onClick={(e) => handleStartRename(e, tag)} />
+                    <IconButton icon={X} name={`Delete ${tag}`} title="Delete tag" small size={13} tone="text-white/60 hover:text-red-400" onClick={(e) => handleDeleteClick(e, tag)} />
                   </div>
                 </div>
               ))}
@@ -246,7 +246,7 @@ function CategoryCombobox() {
               )}
 
               {filteredTags.length === 0 && !isNewCategory && (
-                <p className={EMPTY}>No matching categories</p>
+                <p className={EMPTY}>No matching tags</p>
               )}
             </div>
           </div>,
@@ -256,7 +256,7 @@ function CategoryCombobox() {
 
       <ConfirmModal
         open={confirmDelete !== null}
-        title="Delete Category"
+        title="Delete Tag"
         message={deleteQuestion(confirmDelete, tasks)}
         confirmLabel="Delete"
         careful
