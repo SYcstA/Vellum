@@ -51,6 +51,25 @@ it("says that a failed import has changed nothing", async () => {
   host.remove();
 });
 
+it("replaces the data only after Replace data, not when the file is picked or the question is cancelled", async () => {
+  io.pickBackup.mockResolvedValue({ path: "", backup: { tasks: [], notes: [], categories: [], logs: [], exportedAt: "2026-12-26" } });
+  io.importBackup.mockReset().mockResolvedValue("safety.json");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(SettingsWidget)));
+  await press("Import…");
+  expect(document.querySelector("[role=dialog]")).not.toBeNull();
+  expect(io.importBackup).not.toHaveBeenCalled();
+  await press("Cancel");
+  expect(document.querySelector("[role=dialog]")).toBeNull();
+  expect(io.importBackup).not.toHaveBeenCalled();
+  await press("Import…");
+  await press("Replace data");
+  expect(io.importBackup).toHaveBeenCalledOnce();
+  act(() => root.unmount());
+  host.remove();
+});
+
 it("says what happens to a note when its linked tasks are done", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
