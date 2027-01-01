@@ -63,7 +63,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 ## Parts
 
-**Header.** `WidgetFrame` draws it: 13 px title, then `headerExtra`, then Pin and Close in a floating window. In `headerExtra` go `IconButton small`, one `SOFT` + `SMALL` button, or `Tabs`.
+**Header.** `WidgetFrame` draws it: 13 px title, then `headerExtra`, then Pin and Close in a floating window. In `headerExtra` go `IconButton small`, one `SOFT` + `SMALL` button, or `Tabs`. On the Dashboard it takes the keyboard: arrows move the widget, Shift and arrows resize it, 10 px each. The ring is the only sign of it.
 
 **Buttons with words.** A kind and a size: `` `${MAIN} ${LARGE}` ``.
 
@@ -73,7 +73,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 | `SOFT` | The main action where it is only offered, not asked for (New, New note) |
 | `QUIET` | Every other button |
 | `PLAIN` | Cancel, Skip, Clear: next to a filled one, or least important |
-| `SOFT_DANGER` | Opens the question before something is deleted; Discard |
+| `SOFT_DANGER` | Opens the question before something big is deleted (a tag, all data); Discard |
 | `DANGER` | The answer that deletes |
 
 `LARGE` in dialogs and for a window's main button, `SMALL` everywhere else. Every button is as wide as its words; only the one that ends the narrow New form of To-Do fills it, and those of Focus share their row. A button says what it does; an icon in front only if it is recognised faster than the word.
@@ -100,25 +100,31 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Rows.** Checkbox or icon, then text (one line 13 or 12 px, second line 11 px at 60%), then what can be done, 24 px each. The current one `bg-white/10` and `text-indigo-200`, 500; hover `bg-white/5`; `rounded-lg`, 8 px beyond the text on both sides (`-mx-2 px-2`). No background of their own at rest. Actions show on hover and on `focus-within`, and always where there is no hover: `opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100`. What tells something (a star, a link count) is always there. A finished or left-out row goes to 60%. The actions lie over the end of the text, which fades out under them (`.task-title`, only its first line; `.song`): space is never kept free for buttons nobody sees. A free song is one name (`songName`) of at most two lines, without a second line. A drag handle stands in the margin left of the row, with the row's highlight 4 px further out around it, and is a `span`: the drag library starts nothing from a `button`. Tasks and notes have the same one.
 
-**Put away.** What is done or archived stands below its list under one line that opens it, "Completed (3)", "Archived (2)": closed at first, its rows at 60%, never draggable. If one of them is open or asked for, it opens by itself.
+**Put away.** What is done or archived stands below its list under one line that opens it, "Completed (3)", "Archived (2)": closed at first, its rows at 60%, never draggable. If one of them is open, or a search or a chosen day finds nothing else, it opens by itself.
 
-**Log.** One quiet heading per day, then the text with its time on the right and the kind below it. Only done (emerald) and deleted (red) have a colour.
+**Log.** One quiet heading per day (`dayName`), then the text with its time on the right and the kind below it. The newest 300 rows, with Show older below. Only done (emerald) and deleted (red) have a colour.
 
-**Tags.** `TAG` with a tint: tag `text-indigo-300 bg-indigo-500/15`, date `text-white/60 bg-white/5`, due `amber`, overdue `red`, done `emerald`. One that takes a click is 24 px high.
+**Tags.** `TAG` with a tint: tag `text-indigo-300 bg-indigo-500/15`, date `text-white/60 bg-white/5`, due `amber`, overdue `red`, done `emerald`. Days are written with `dayName` (Today, Tomorrow, Tue 15 Dec), the whole date (`fullDay`) in the tooltip; overdue and late are also said in words. `TagField` is the field for the tags of a task, in every form. One that takes a click is 24 px high.
 
-**Empty.** `EMPTY`: one short line, in the place of the list. No icon. Only when `loaded` is true: data that could not be opened gets `DataFailed` from `WidgetFrame`, never an empty text.
+**Empty.** `EMPTY`: one short line, in the place of the list. No icon. Only when `loaded` is true: data that could not be opened gets `DataFailed` from `WidgetFrame`, never an empty text. It also gives the reason, and for a damaged file the newest copy with Put back a copy.
 
-**Message.** `Message`: one line of 11 px about the last change in a window, under its header or in its dialog, red (`wrong`) for "Could not save.", with one `SMALL` button at the right if something can be done about it. `WidgetFrame` shows the one in `saveFailed` of To-Do and Notes by itself; the next change that is saved takes it away. What was typed stays where it is. After deleting a task or a note it shows "Task deleted" with "Undo" for 8 seconds in the same place.
+**Message.** `Message`: one line of 11 px about the last change in a window, under its header or in its dialog, red (`wrong`) for "Could not save.", with one `SMALL` button at the right if something can be done about it. `WidgetFrame` shows the one in `saveFailed` of To-Do and Notes by itself; the next change that is saved takes it away. What was typed stays where it is. After deleting a task or a note it shows "Task deleted" with "Undo" for 8 seconds in the same place. Ctrl+Z in that window does the same, and the time stands still while the line has the keyboard or the pointer.
 
-**Dialog.** `Dialog`, or `ConfirmModal` for a question. 380 px wide, title, content, buttons at the bottom right with the filled one last. Never a dialog in a dialog, except the question before deleting.
+**Dialog.** `Dialog`, or `ConfirmModal` for a question. 380 px wide, title, content, buttons at the bottom right with the filled one last. Never a dialog in a dialog, except a question. It keeps Tab inside, closes on Escape (`onClose`), starts on what has `autoFocus` and gives the keyboard back to what opened it. A press beside it closes it only when nothing was changed. An answer that deletes a lot starts on Cancel (`careful`). A question comes before deleting a tag or more than one thing, not before one task or note.
 
-**Dropdown.** `POPUP` with `useSheet()`, placed by `usePlacedPopup`, over everything, the window buttons included; rows are `choice(chosen)`, 4 px from the edge.
+**Dropdown.** `POPUP` with `useSheet()`, placed by `usePlacedPopup`, over everything, the window buttons included; rows are `choice(chosen)`, 4 px from the edge. Its root carries `data-popup`; on Escape it closes itself, gives the keyboard back to its button and stops the key, so that a dialog below stays open. A grid of days has one Tab stop; arrows and PageUp/PageDown move within it.
 
 **Links.** `src/components/Links.tsx`, the same from a note and from a task. `Linked` is one line of 24 px tints with an icon and a name, each 112 to 192 px wide, and "+3 more" for the rest; a finished task is struck through with an emerald check. `LinkPicker` is the dropdown to link and unlink, `LinkedList` the one with everything linked. Both have an x at the top right, because at the least size they fill the window. The last named group of a long list stays in sight at its lower edge, with an arrow down while its rows are further below.
 
 **Note editor.** TinyMCE's own skin stands in a CSS layer (`editorSkin.css`), so plain rules win from it: toolbar buttons 28 px as `IconButton`, menus as dropdowns, its dialogs as `Dialog`. Its icons are lucide too (`editorIcons.ts`). What a note can hold (headings, lists, tables, code, quotes, pictures, links) is styled in `RichTextEditor.tsx`, with the inks of this page; monospace only for code. Links to YouTube, YouTube Music and Spotify are tags with an icon of their own. The line under the toolbar turns indigo while the keyboard is in the text.
 
-**Wide windows.** Controls do not stretch with the window: Focus stops at 320 px, Settings at 448 px, the text of a note at about 90 characters.
+**A new note** uses the same editor, with Cancel and Save in a footer. Nothing from the web is loaded: a 28 px tint with an icon says "Picture from the web, not shown" in its place.
+
+**Settings** has four pages as `Tabs`: Look, General, Reminders, Data. Look comes first, and the open page is kept until Vellum quits.
+
+**Ghost Mode.** The Dock, floating or not, shows the sentence that says how to get out in place of its buttons.
+
+**Wide windows.** Controls do not stretch with the window: Focus stops at 320 px, Settings at 448 px, the text of a note at about 90 characters. The list of notes is a quarter of the window, 140 to 220 px, until it is dragged.
 
 **Scrolling.** `fade-end` on everything that runs to a fixed edge or to the end of the window, dialogs and the note text included: its last 16 px fade out instead of being cut. It goes on the box that scrolls, with 16 px padding below its content; a line that never scrolls (a heading, a `summary`) stays out of it.
 
@@ -131,6 +137,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 ## Focus, hover, motion
 
 - Keyboard focus: `RING`, 2 px indigo, on everything that can have it; `focus-visible:ring-inset` where a scrolling box would cut it. Fields show a 2 px indigo edge, filled buttons a white line inside the ring. Nothing removes it without putting another in its place.
+- Windows contrast themes: the `forced-colors` block at the end of `App.css`. A control that shows its state only by a fill or a ring needs a rule there.
 - Hover: one step more ink or `bg-white/10`; 120 to 150 ms. Nothing moves, except the Dock's icons.
 - Motion only shows that something changed: a new page 160 ms (`sound-page`), a switch or arrow 150 ms. Everything stands still with `prefers-reduced-motion`; put animations in the `no-preference` block in `App.css`.
 - Off: 40% and no hover.

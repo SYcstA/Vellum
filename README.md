@@ -19,7 +19,7 @@
 
 Vellum is a free desktop app for Windows that keeps your tasks, notes, calendar, focus timer and sound together. Your data stays on your PC; there is no account.
 
-- **To-Do:** tasks with tags, deadlines, reminders and repeats, linked to your notes.
+- **To-Do:** tasks with tags, deadlines, reminders and repeats, linked to your notes. In your own order or by deadline.
 - **Notes:** rich text, search, and an archive for what is done.
 - **Calendar:** what is due, done, late or overdue, day by day.
 - **Focus:** a timer for sessions and breaks that can shrink to a small pill on top of other apps.
@@ -54,10 +54,38 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 
 ---
 
+## What's New in v0.6.0
+
+### To-Do
+- **New** starts with the tag and the day you are looking at, and the task you add is scrolled to and marked.
+- The list can be sorted by deadline. Your own order stays as it was and comes back when you switch.
+- Edit Task no longer closes when you select text past its edge, and both forms have the same field for tags, with suggestions.
+- A double click on a name renames it and nothing else. Days read Today, Tomorrow or Tue 15 Dec.
+
+### Notes
+- A new note is written in the full editor and opens right after you save it.
+- Notes never load anything from the web. A picture that lives on a website shows as a placeholder, because opening it would tell that website you read the note.
+- Typing stays quick with hundreds of notes.
+
+### Undo
+One task or note is deleted right away, without a question. **Undo** stands for 8 seconds as before, `Ctrl + Z` does the same, and the time waits while you point at it.
+
+### Your Data
+- If the data file is damaged, Vellum offers to put back the newest daily copy. The damaged file is kept.
+- The daily copy can also go to a second folder, like a USB drive or OneDrive: **Settings → Data → Second copy**.
+- If a save fails, only that change is taken back.
+
+### Keyboard and Settings
+- Every dialog and the date picker work without a mouse, and the picker has **Today** and **Tomorrow**. On the Dashboard, arrows move a widget by its header and `Shift` with arrows resizes it.
+- Settings has four pages: Look, General, Reminders and Data.
+- With a Windows contrast theme, focus and switches are visible.
+
+---
+
 ## What's New in v0.5.3
 
 ### Your Data Is Safer
-- Vellum saves a copy of all data by itself once a day (the last 7 are kept) and before a Factory Reset, in `%APPDATA%\com.osvaldo.vellum\backups\`. **Settings → Backup** shows when the last daily one was made; **Open folder** shows them, and **Import…** puts one back.
+- Vellum saves a copy of all data by itself once a day (the last 7 are kept) and before a Factory Reset, in `%APPDATA%\com.osvaldo.vellum\backups\`. **Settings → Data** shows when the last daily one was made; **Open folder** shows them, and **Import…** puts one back.
 - An import or a Factory Reset now happens as a whole or not at all. If it fails, nothing has changed.
 - When a change cannot be saved, To-Do and Notes say so. The form stays open with what you typed, and the text of a note is kept and tried again.
 - If your data cannot be opened, Vellum says that and offers **Try again** instead of showing empty lists.
@@ -66,10 +94,10 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 For 8 seconds after you delete a task, a note or a tag, **Undo** brings it back with its tags and links. A tag also brings back the tasks that were deleted with it, and its question says how many those are.
 
 ### Reminders on Their Own Day
-A **Remind on** day now also works with the daily summary off, and one that passed while Vellum or the PC was off is made up for once. With **Settings → Deadline Reminder → Also remind when Vellum is closed** it comes after Quit too, also without the summary. The task form says when the reminder comes, and tells you if Windows has notifications of Vellum turned off.
+A **Remind on** day now also works with the daily summary off, and one that passed while Vellum or the PC was off is made up for once. With **Settings → Reminders → Also remind when Vellum is closed** it comes after Quit too, also without the summary. The task form says when the reminder comes, and tells you if Windows has notifications of Vellum turned off.
 
 ### Check for Updates
-**Settings** ends with the version you have and a **Check for updates** button. Vellum asks GitHub only when you press it, never by itself.
+**Settings → General** ends with the version you have and a **Check for updates** button. Vellum asks GitHub only when you press it, never by itself.
 
 ### Fixed
 - A new note with only a title is saved empty, not with a placeholder text in it.
@@ -78,20 +106,6 @@ A **Remind on** day now also works with the daily summary off, and one that pass
 
 ---
 
-## What's New in v0.5.2
-
-### New Icon
-- A white V on indigo that stays readable at the size of the taskbar and the tray. The Dashboard shows the same mark.
-- After an update, the installer has Windows draw the icons again, so shortcuts do not keep the old one.
-
-### Archive for Notes
-- When all tasks linked to a note are done, Vellum asks whether to archive it. Uncheck **Ask every time** and your answer holds from then on; **Settings → Notes** changes it: **Ask**, **Archive** or **Keep**.
-- Archive any note yourself with the button next to its name. Archived notes stand below the list, can still be opened, searched and linked, and come back with one press.
-- Notes are moved by the same dotted handle as tasks.
-
-### Tray Icon
-A left click opens Vellum right away. A right click opens the menu: show or hide, Ghost Mode, Quit.
-
 Older versions: [CHANGELOG.md](CHANGELOG.md).
 
 ---
@@ -99,7 +113,7 @@ Older versions: [CHANGELOG.md](CHANGELOG.md).
 ## Core Features
 
 ### Smart Widgets
-Independently draggable, resizable widgets for **To-Do**, **Notes**, **Calendar**, **Focus**, **Sound** and an **Activity Log** (opened from Settings). Widgets are kept on screen, even after resolution changes or monitor unplugs.
+Independently draggable, resizable widgets for **To-Do**, **Notes**, **Calendar**, **Focus**, **Sound** and an **Activity Log** (opened from Settings → Look). Widgets are kept on screen, even after resolution changes or monitor unplugs.
 
 <div align="center">
 
