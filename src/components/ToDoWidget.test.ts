@@ -110,3 +110,33 @@ describe("category list", () => {
     expect(search()).not.toBeNull();
   });
 });
+
+describe("Edit Task", () => {
+  const title = () => q<HTMLInputElement>("[role=dialog] input");
+  const type = (el: HTMLInputElement, value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const edited: unknown[][] = [];
+  beforeEach(() => {
+    edited.length = 0;
+    act(() => useAppStore.setState({ editTaskFully: async (...a: unknown[]) => { edited.push(a); return true; } } as never));
+    act(() => button("Edit task details").focus());
+    click("Edit task details");
+  });
+
+  it("Enter in the title saves", async () => {
+    expect(document.activeElement).toBe(title());
+    type(title(), "New name");
+    await act(async () => { press(title(), "Enter"); });
+    expect(edited).toEqual([[1, "New name", ["Work"], undefined, undefined, undefined]]);
+    expect(title()).toBeNull();
+  });
+
+  it("Escape closes it, and the keyboard goes back to the button of the task", () => {
+    type(title(), "New name");
+    press(title(), "Escape");
+    expect([title(), edited.length]).toEqual([null, 0]);
+    expect(document.activeElement).toBe(button("Edit task details"));
+  });
+});

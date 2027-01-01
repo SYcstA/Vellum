@@ -130,3 +130,10 @@ it("a name that is changed right after the list opens keeps the keyboard", async
   expect(taken).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(field());
 });
+
+it("the question before deleting a tag starts on Cancel, and the keyboard comes back to the list after it", async () => {
+  await press("Delete Work");
+  expect(document.activeElement!.textContent).toBe("Cancel");
+  await act(async () => { (document.activeElement as HTMLElement).click(); await new Promise((r) => setTimeout(r, 80)); });
+  expect(document.activeElement).toBe(search());
+});

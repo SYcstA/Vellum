@@ -57,7 +57,7 @@ function ToDoWidget() {
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<{ taskId: string; taskTitle: string } | null>(null);
-  const [focusOn, setFocusOn] = useState<{ task: FocusTask; by: HTMLElement } | null>(null);
+  const [focusOn, setFocusOn] = useState<FocusTask | null>(null);
   /** The open list of notes, `all` those linked to the task or the ones to choose from, and what opened it. */
   const [list, setList] = useState<{ taskId: string; all: boolean; by: HTMLElement } | null>(null);
   const [taskSearch, setTaskSearch] = useState("");
@@ -256,7 +256,7 @@ function ToDoWidget() {
         <div className="flex-1 min-w-0">
           {/* Over the end of the first line, which fades there (App.css) and by its mask would lie on top. Beside it where there is no hover and they always show. */}
           <div className="absolute z-10 right-1 top-1.5 [@media(hover:none)]:static [@media(hover:none)]:float-right [@media(hover:none)]:-mr-1 [@media(hover:none)]:pl-2 flex h-5 items-center transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-            {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={(e) => { const it = { id: task.id, title: task.text }; if (!startFromTask(it)) setFocusOn({ task: it, by: e.currentTarget }); }} />}
+            {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={() => { const it = { id: task.id, title: task.text }; if (!startFromTask(it)) setFocusOn(it); }} />}
             <IconButton icon={FileText} name={`Link notes to ${task.text}`} title="Link notes" small data-add aria-expanded={list?.taskId === task.id && !list.all} onClick={(e) => setList(list?.taskId === task.id && !list.all ? null : { taskId: task.id, all: false, by: e.currentTarget })} />
             <IconButton icon={Pencil} name={`Edit ${task.text}`} title="Edit task details" small size={13} onClick={() => openFullEdit(task)} />
             <IconButton icon={X} name={`Delete ${task.text}`} title="Delete task" small tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ taskId: task.id, taskTitle: task.text })} />
@@ -375,12 +375,12 @@ function ToDoWidget() {
 
       {/* Full edit modal */}
       {fullEditTask && (
-        <Dialog title="Edit Task" onBackdrop={cancelFullEdit} actions={<>
+        <Dialog title="Edit Task" onClose={cancelFullEdit} onBackdrop={cancelFullEdit} actions={<>
           <button onClick={cancelFullEdit} className={`${PLAIN} ${LARGE}`}>Cancel</button>
           <button onClick={saveFullEdit} disabled={!fullEditTitle.trim()} className={`${MAIN} ${LARGE}`}>Save</button>
         </>}>
             <div className="space-y-2">
-              <input type="text" value={fullEditTitle} onChange={(e) => setFullEditTitle(e.target.value)} placeholder="Task title…" autoFocus className={INPUT} />
+              <input type="text" value={fullEditTitle} onChange={(e) => setFullEditTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void saveFullEdit(); }} placeholder="Task title…" autoFocus className={INPUT} />
               <input type="text" value={fullEditCategory} onChange={(e) => setFullEditCategory(e.target.value)} placeholder="Tags (comma-separated)…" list="edit-tag-suggestions" className={INPUT} />
               <datalist id="edit-tag-suggestions">
                 {tags.map((t) => (<option key={t} value={t} />))}
@@ -406,7 +406,7 @@ function ToDoWidget() {
 
       <ArchiveDialog />
 
-      {focusOn && <FocusDialog {...focusOn} onClose={() => setFocusOn(null)} />}
+      {focusOn && <FocusDialog task={focusOn} onClose={() => setFocusOn(null)} />}
 
       {list && (list.all
         ? <LinkedList by={list.by} label="Linked notes" items={linkedNotes(list.taskId)} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, list.taskId, "todo")} onClose={() => setList(null)} />

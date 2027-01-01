@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { MAX_FOCUS_MIN, useFocusStore } from "../store/useFocusStore";
 import { useAppStore } from "../store/useAppStore";
 import type { FocusTask } from "../utils/focusTimer";
@@ -17,36 +18,27 @@ export function startFromTask(task: FocusTask): boolean {
   return true;
 }
 
-/** Asks how to focus on a task. Nothing is saved or started before "Start focus". `by`: the button that opened it. */
-function FocusDialog({ task, by, onClose }: { task: FocusTask; by: HTMLElement; onClose: () => void }) {
+/** Asks how to focus on a task. Nothing is saved or started before "Start focus". */
+function FocusDialog({ task, onClose }: { task: FocusTask; onClose: () => void }) {
   const { timer, focusMin, breakMin, autoMini, askFirst, setLengths, setAutoMini, setAskFirst } = useFocusStore();
   const [minutes, setMinutes] = useState(focusMin);
   const [shrink, setShrink] = useState(autoMini);
   const [ask, setAsk] = useState(askFirst);
   const go = useRef<HTMLButtonElement>(null);
-  const cancel = () => { onClose(); by.focus(); };
   const start = () => {
     setLengths(minutes, breakMin);
     setAutoMini(shrink);
     setAskFirst(ask);
-    onClose();
+    // First: it gives the keyboard back to To-Do, which comes to the front with it.
+    flushSync(onClose);
     useAppStore.getState().openFocus();
     startSession(task, true);
   };
 
-  const escape = useRef(cancel);
-  escape.current = cancel;
-  useEffect(() => {
-    const focus = setTimeout(() => go.current?.focus(), 50);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") escape.current(); };
-    document.addEventListener("keydown", onKey);
-    return () => { clearTimeout(focus); document.removeEventListener("keydown", onKey); };
-  }, []);
-
   return (
-    <Dialog title="Focus on this task" actions={<>
-      <button onClick={cancel} className={`${PLAIN} ${LARGE}`}>Cancel</button>
-      <button ref={go} onClick={start} className={`${MAIN} ${LARGE}`}>Start focus</button>
+    <Dialog title="Focus on this task" onClose={onClose} actions={<>
+      <button onClick={onClose} className={`${PLAIN} ${LARGE}`}>Cancel</button>
+      <button ref={go} autoFocus onClick={start} className={`${MAIN} ${LARGE}`}>Start focus</button>
     </>}>
       <p className="shrink-0 line-clamp-2 [@media(max-height:340px)]:line-clamp-1 text-[13px] leading-5 text-white/90" title={task.title}>{task.title}</p>
       {timer.phase !== "idle" && (

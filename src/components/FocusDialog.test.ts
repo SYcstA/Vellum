@@ -70,6 +70,14 @@ describe("Focus on this task", () => {
     expect([focus().timer.phase, name(document.activeElement!)]).toEqual(["idle", "Start focus"]);
   });
 
+  it("To-Do gets the keyboard back before Focus opens, so that Focus ends on top", async () => {
+    await press("Focus on Essay");
+    const open: boolean[] = [];
+    find("Focus on Essay").addEventListener("focus", () => open.push(useAppStore.getState().isFocusOpen));
+    await press("Start focus");
+    expect([open, useAppStore.getState().isFocusOpen]).toEqual([[false], true]);
+  });
+
   it("without Ask every time the next press starts at once", async () => {
     await press("Focus on Essay");
     await press("Ask every time");

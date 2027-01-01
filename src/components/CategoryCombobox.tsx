@@ -129,8 +129,10 @@ function CategoryCombobox() {
     try {
       await deleteCategoryAction(target);
     } catch { /* To-Do says that it was not saved, and the question would lie over that. */ }
-    setConfirmDelete(null);
+    closeQuestion();
   };
+  /** The list comes back with new buttons, so the keyboard goes to its field. */
+  const closeQuestion = () => { setConfirmDelete(null); focusSoon(inputRef); };
 
   // The list sits at the end of <body>, so Tab has to be brought back to its button.
   const handlePanelKeyDown = (e: React.KeyboardEvent) => {
@@ -257,8 +259,9 @@ function CategoryCombobox() {
         title="Delete Category"
         message={deleteQuestion(confirmDelete, tasks)}
         confirmLabel="Delete"
+        careful
         onConfirm={handleConfirmDelete}
-        onCancel={() => setConfirmDelete(null)}
+        onCancel={closeQuestion}
       />
     </>
   );
