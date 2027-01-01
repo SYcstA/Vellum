@@ -157,4 +157,34 @@ describe("Edit Task", () => {
     mouse(backdrop(), "mousedown", "mouseup", "click");
     expect(title()).toBeNull();
   });
+
+  it("Save stores everything that was changed", async () => {
+    act(() => useAppStore.setState({ tasks: [{ ...task("Old task"), deadlineDate: "2099-05-10", reminderDate: "2099-05-09" }] }));
+    press(title(), "Escape");
+    click("Edit task details");
+    const pick = (field: string, day: string) => {
+      act(() => q(`[role=dialog] [aria-label^="${field}"]`).click());
+      act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === day)!.click());
+    };
+    type(title(), " New name ");
+    type(q("[role=dialog] [placeholder^=Tags]"), "Work, Home, Work");
+    pick("Deadline", "20");
+    pick("Remind on", "12");
+    act(() => {
+      const repeat = q<HTMLSelectElement>("[role=dialog] select");
+      repeat.value = "monthly";
+      repeat.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => button("Save").click());
+    expect(edited).toEqual([[1, "New name", ["Work", "Home"], "2099-05-20", "2099-05-12", "monthly:20"]]);
+  });
+
+  it("a reminder of long ago does not stop another change", async () => {
+    act(() => useAppStore.setState({ tasks: [{ ...task("Old task"), reminderDate: "2020-01-05" }] }));
+    press(title(), "Escape");
+    click("Edit task details");
+    type(title(), "New name");
+    await act(async () => button("Save").click());
+    expect(edited).toEqual([[1, "New name", ["Work"], undefined, "2020-01-05", undefined]]);
+  });
 });
