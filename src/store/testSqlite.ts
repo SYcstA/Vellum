@@ -24,6 +24,7 @@ export const afterNextRead = (fn: () => void): void => { readDone = fn; };
 
 /** Stand-in for the command in src-tauri/src/database.rs, which the page calls through `invoke`. */
 export const runTransaction = async ({ statements }: { statements: [string, unknown[]][] }): Promise<void> => {
+  if (statements.some(([sql]) => held?.pattern.test(sql))) await held!.until;
   raw.exec("BEGIN");
   try {
     for (const [sql, values] of statements) {

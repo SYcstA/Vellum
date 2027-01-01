@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { all, exec, failWhen, freshSqlite } from "./testSqlite";
+import { all, exec, failWhen, freshSqlite, holdWhen } from "./testSqlite";
 
 vi.mock("@tauri-apps/plugin-sql", async () => (await import("./testSqlite")).pluginSql);
 vi.mock("@tauri-apps/api/core", async () => (await import("./testSqlite")).tauriCore);
@@ -333,5 +333,38 @@ describe("the database of a newer Vellum", () => {
     error.mockRestore();
     expect(everything()).toBe(before);
     expect(before).toContain("Kept");
+  });
+});
+
+describe.each([
+  ["tasks", "Tasks", (ids: number[]) => db.reorderTasksDb(ids)],
+  ["notes", "Notes", (ids: number[]) => db.reorderNotesDb(ids)],
+])("a dragged order of %s", (_what, table, reorder) => {
+  const order = () => all(`SELECT ID FROM ${table} ORDER BY Position, ID`).map((r) => r.ID);
+  beforeEach(async () => {
+    await db.initSchema();
+    for (const name of ["a", "b", "c", "d"]) { await db.createTask(name, ["Work"]); await db.createNote(name, ""); }
+    await reorder([1, 2, 3, 4]);
+  });
+
+  it("is the last one, also when that came while the first was being stored", async () => {
+    let free = () => {};
+    holdWhen(/SET Position/, new Promise((done) => { free = done; }));
+    const first = reorder([4, 3, 2, 1]);
+    await Promise.resolve();
+    holdWhen(/nothing/, Promise.resolve());
+    const second = reorder([2, 1, 4, 3]);
+    setTimeout(free, 5);
+    await Promise.all([first, second]);
+    expect(order()).toEqual([2, 1, 4, 3]);
+  });
+
+  it("is stored whole or not at all, and a failed one does not stop the next", async () => {
+    exec(`CREATE TRIGGER broken BEFORE UPDATE ON ${table} WHEN NEW.ID = 2 BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
+    await expect(reorder([4, 3, 2, 1])).rejects.toThrow("disk full");
+    expect(order()).toEqual([1, 2, 3, 4]);
+    exec("DROP TRIGGER broken");
+    await reorder([4, 3, 2, 1]);
+    expect(order()).toEqual([4, 3, 2, 1]);
   });
 });

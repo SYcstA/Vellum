@@ -761,21 +761,16 @@ export async function factoryReset(): Promise<void> {
   localStorage.removeItem("is_fake_maximized");
 }
 
+/** One drag after the other, so the last one is what stays. */
+let dragged: Promise<void> = Promise.resolve();
 /** Persist a manual drag order: Position = index in the given id list. */
-export async function reorderTasksDb(orderedIds: number[]): Promise<void> {
-  const d = await getDb();
-  for (let i = 0; i < orderedIds.length; i++) {
-    await d.execute("UPDATE Tasks SET Position = ?1 WHERE ID = ?2", [i, orderedIds[i]]);
-  }
+function storeOrder(table: "Tasks" | "Notes", orderedIds: number[]): Promise<void> {
+  const stored = dragged.then(() => allOrNothing(orderedIds.map((id, i): Statement => [`UPDATE ${table} SET Position = ?1 WHERE ID = ?2`, [i, id]])));
+  dragged = stored.catch(() => {});
+  return stored;
 }
-
-/** Persist a manual drag order for notes. */
-export async function reorderNotesDb(orderedIds: number[]): Promise<void> {
-  const d = await getDb();
-  for (let i = 0; i < orderedIds.length; i++) {
-    await d.execute("UPDATE Notes SET Position = ?1 WHERE ID = ?2", [i, orderedIds[i]]);
-  }
-}
+export const reorderTasksDb = (orderedIds: number[]): Promise<void> => storeOrder("Tasks", orderedIds);
+export const reorderNotesDb = (orderedIds: number[]): Promise<void> => storeOrder("Notes", orderedIds);
 
 /** Log an action. Best effort: what it is about is stored already, and must not look as if it failed. */
 export async function logAction(
