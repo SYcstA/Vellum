@@ -234,17 +234,6 @@ export async function fetchTasks(): Promise<Task[]> {
   });
 }
 
-/** Get a category's ID, creating it if missing. */
-async function getOrCreateCategoryId(d: Database, name: string): Promise<number> {
-  const rows = await d.select<{ ID: number }[]>(
-    "SELECT ID FROM Categories WHERE Name = ?1",
-    [name]
-  );
-  if (rows.length > 0) return rows[0].ID;
-  const result = await d.execute("INSERT INTO Categories (Name) VALUES (?1)", [name]);
-  return result.lastInsertId as number;
-}
-
 /** Creates the category if missing. */
 const addTag = (name: string): Statement => ["INSERT INTO Categories (Name) SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM Categories WHERE Name = ?1)", [name]];
 
@@ -347,37 +336,6 @@ export async function createTask(
   const lastRows = await d.select<{ ID: number }[]>("SELECT MAX(ID) as ID FROM Tasks WHERE Title = ?1", [title]).catch(() => []);
   await logAction("TASK_CREATED", `Created task: "${title}" in [${cleanTags.join(", ")}]`);
   return { taskId: lastRows[0]?.ID };
-}
-
-/** Add a single tag to a task (creates the category if missing). */
-export async function addTaskTag(taskId: number, tagName: string): Promise<void> {
-  const d = await getDb();
-  const catId = await getOrCreateCategoryId(d, tagName.trim());
-  await d.execute("INSERT OR IGNORE INTO Task_Tags (Task_ID, Tag_ID) VALUES (?1, ?2)", [taskId, catId]);
-  await logAction("TASK_EDITED", `Tagged task #${taskId} with [${tagName}]`);
-}
-
-/** Remove a tag from a task. Refuses to drop the last tag; repoints the primary
- *  (Category_ID) to a surviving tag if the removed one was primary. */
-export async function removeTaskTag(taskId: number, tagName: string): Promise<void> {
-  const d = await getDb();
-  const rows = await d.select<{ ID: number }[]>("SELECT ID FROM Categories WHERE Name = ?1", [tagName]);
-  if (rows.length === 0) return;
-  const tagId = rows[0].ID;
-
-  const remaining = await d.select<{ Tag_ID: number }[]>(
-    "SELECT Tag_ID FROM Task_Tags WHERE Task_ID = ?1 AND Tag_ID != ?2",
-    [taskId, tagId]
-  );
-  if (remaining.length === 0) return; // never leave a task tag-less
-
-  await d.execute("DELETE FROM Task_Tags WHERE Task_ID = ?1 AND Tag_ID = ?2", [taskId, tagId]);
-  // If we removed the primary, repoint Category_ID to a survivor.
-  await d.execute(
-    "UPDATE Tasks SET Category_ID = ?1 WHERE ID = ?2 AND Category_ID = ?3",
-    [remaining[0].Tag_ID, taskId, tagId]
-  );
-  await logAction("TASK_EDITED", `Removed tag [${tagName}] from task #${taskId}`);
 }
 
 /** Update task title (inline edit) */

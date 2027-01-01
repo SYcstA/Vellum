@@ -206,9 +206,6 @@ export function copyFileName(kind: CopyKind, now: Date = new Date()): string {
   return `vellum-${kind}-${date}-${time}.json`;
 }
 
-/** Name for the automatic safety export taken just before an import. */
-export const preImportFileName = (now?: Date): string => copyFileName("pre-import", now);
-
 const dayOfCopy = (name: string): string => name.replace(/^.*-(\d{4})(\d\d)(\d\d)-\d{6}\.json$/, "$1-$2-$3");
 /** Of a folder listing, only the copies of this kind, oldest first: names sort chronologically.
  *  Those of a day after `today` are from when the clock was wrong, and count as the oldest. */

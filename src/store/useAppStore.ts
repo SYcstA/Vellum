@@ -17,8 +17,6 @@ import {
   updateTaskTitle,
   updateTaskFull,
   setReminded,
-  addTaskTag,
-  removeTaskTag,
   updateNote,
   updateNoteTitle,
   updateNoteContent,
@@ -232,8 +230,6 @@ export interface AppState {
   editTaskFully: (taskId: number, title: string, tags: string[], deadlineDate?: string, reminderDate?: string, repeat?: string) => Promise<boolean>;
   /** The reminders of these tasks were shown. */
   markReminded: (taskIds: string[]) => Promise<void>;
-  addTagToTask: (taskId: string, tagName: string) => Promise<void>;
-  removeTagFromTask: (taskId: string, tagName: string) => Promise<void>;
   /** These two are not undone: what was typed stays, and is tried again until it is saved. */
   editNoteTitle: (noteId: number, newTitle: string) => Promise<void>;
   saveNoteContent: (noteId: number, content: string) => Promise<void>;
@@ -255,7 +251,6 @@ export interface AppState {
   /** Read so many lines again, or as many as the last time. Nothing while the Activity Log is closed. */
   refreshLogs: (lines?: number) => Promise<void>;
   refreshFocusLog: () => Promise<void>;
-  refreshTags: () => Promise<void>;
   setActiveCategoryFilter: (filter: string) => void;
   setActiveDateFilter: (date: string) => void;
   /** Resolves false if it was not saved, and then nothing has changed. */
@@ -281,7 +276,6 @@ export interface AppState {
   unlinkNote: (noteId: string, taskId: string, from?: SavesIn) => Promise<void>;
   linkNoteToTagName: (noteId: string, tagName: string) => Promise<void>;
   unlinkNoteFromTagName: (noteId: string, tagName: string) => Promise<void>;
-  refreshNoteTaskLinks: () => Promise<void>;
 
   /* Reordering (drag & drop) */
   reorderNotes: (orderedIds: string[]) => Promise<void>;
@@ -844,28 +838,6 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         catch (err) { console.error("Storing that a reminder was shown failed:", err); } // it comes once more after a restart
       },
 
-      addTagToTask: async (taskId, tagName) => {
-        const name = tagName.trim();
-        if (!name) return;
-        const prevTasks = get().tasks;
-        const prevTags = get().tags;
-        set((s) => ({
-          tasks: s.tasks.map((t) => (t.id === taskId && !t.tags.includes(name) ? { ...t, tags: [...t.tags, name] } : t)),
-          tags: s.tags.includes(name) ? s.tags : [...s.tags, name].sort(),
-        }));
-        try { await addTaskTag(numericId(taskId), name); await get().refreshLogs(); }
-        catch (err) { console.error("addTagToTask failed:", err); set({ tasks: prevTasks, tags: prevTags }); }
-      },
-
-      removeTagFromTask: async (taskId, tagName) => {
-        const task = get().tasks.find((t) => t.id === taskId);
-        if (!task || task.tags.length <= 1 || !task.tags.includes(tagName)) return; // keep >=1 tag
-        const prevTasks = get().tasks;
-        set((s) => ({ tasks: s.tasks.map((t) => (t.id === taskId ? { ...t, tags: t.tags.filter((tg) => tg !== tagName) } : t)) }));
-        try { await removeTaskTag(numericId(taskId), tagName); await get().refreshLogs(); }
-        catch (err) { console.error("removeTagFromTask failed:", err); set({ tasks: prevTasks }); }
-      },
-
       editNoteTitle: async (noteId, newTitle) => {
         set((s) => ({ notes: s.notes.map((n) => (numericNoteId(n.id) === noteId ? { ...n, title: newTitle } : n)) }));
         try {
@@ -1026,7 +998,6 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
         if (lines === logLines) set({ logs, olderLogs: older }); // else more or fewer were asked for meanwhile
       },
       refreshFocusLog: async () => { const focusLog = await fetchFocusLog(localToday()); set({ focusLog }); },
-      refreshTags: async () => { const tags = await fetchAllTags(); set({ tags }); },
 
       linkNote: async (noteId, taskId, from = "notes") => {
         const nid = numericNoteId(noteId); const tid = numericId(taskId);
@@ -1144,8 +1115,6 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       },
 
       addCategoryAction: async (name) => { await createCategory(name); const state = get(); if (!state.tags.includes(name)) set({ tags: [...state.tags, name].sort() }); await showNewLog(get); },
-
-      refreshNoteTaskLinks: async () => { const noteTaskLinks = await fetchNoteTaskLinks(); set({ noteTaskLinks }); },
 
       reorderNotes: (orderedIds) => drag(set, get, "notes", orderedIds, () => reorderNotesDb(get().notes.map((n) => numericNoteId(n.id)))),
       // Only those that were dragged: completed ones keep their Position.

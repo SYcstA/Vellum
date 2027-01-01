@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backupFileName, backupsToDelete, copyFileName, lastCopy, parseBackup, preImportFileName, serializeBackup } from "./backup";
+import { backupFileName, backupsToDelete, copyFileName, lastCopy, parseBackup, serializeBackup } from "./backup";
 
 const sample = () => ({
   categories: [
@@ -185,7 +185,7 @@ describe("backup file names", () => {
     expect(backupFileName(d)).toBe("vellum-backup-2026-11-01.json");
   });
   it("names the automatic pre-import export by local date and time", () => {
-    expect(preImportFileName(d)).toBe("vellum-pre-import-20261101-090507.json");
+    expect(copyFileName("pre-import", d)).toBe("vellum-pre-import-20261101-090507.json");
   });
 });
 
