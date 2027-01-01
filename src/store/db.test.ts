@@ -368,3 +368,17 @@ describe.each([
     expect(order()).toEqual([4, 3, 2, 1]);
   });
 });
+
+it("what was added on the day of a backup stays last after its import, as it does at the next start", async () => {
+  await db.initSchema();
+  for (const name of ["old A", "old B"]) { await db.createTask(name, ["Work"]); await db.createNote(name, ""); }
+  await db.initSchema();
+  await db.createTask("today", ["Work"]);
+  await db.createNote("today", "");
+  await db.replaceAllTables(await db.dumpTables());
+  const order = async () => [(await tasks()).map((t) => t.text), (await db.fetchNotes()).map((n) => n.title)];
+  const last = [["old A", "old B", "today"], ["old A", "old B", "today"]];
+  expect(await order()).toEqual(last);
+  await db.initSchema();
+  expect(await order()).toEqual(last);
+});

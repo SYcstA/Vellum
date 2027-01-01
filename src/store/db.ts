@@ -181,7 +181,7 @@ export async function markSeeded(): Promise<void> {
   localStorage.setItem("vellum_seeded", "true");
 }
 
-/** Fetch all tasks with category name */
+/** Fetch all tasks with category name. A new one has no Position until the next start: then it gets its ID, so it counts as that here too. */
 export async function fetchTasks(): Promise<Task[]> {
   const d = await getDb();
   // Aggregate ALL tags per task from Task_Tags. \x1f (unit separator) avoids
@@ -211,7 +211,7 @@ export async function fetchTasks(): Promise<Task[]> {
               WHERE TT.Task_ID = Tasks.ID) AS Tags
      FROM Tasks
      JOIN Categories PC ON Tasks.Category_ID = PC.ID
-     ORDER BY Tasks.Position, Tasks.ID`
+     ORDER BY COALESCE(Tasks.Position, Tasks.ID), Tasks.ID`
   );
   return rows.map((r) => {
     const raw = r.Tags ? r.Tags.split("\x1f") : [];
@@ -252,7 +252,7 @@ const addTag = (name: string): Statement => ["INSERT INTO Categories (Name) SELE
 export async function fetchNotes(): Promise<Note[]> {
   const d = await getDb();
   const rows = await d.select<{ ID: number; Title: string; Content: string; Archived: number }[]>(
-    "SELECT ID, Title, Content, Archived FROM Notes ORDER BY Position, ID"
+    "SELECT ID, Title, Content, Archived FROM Notes ORDER BY COALESCE(Position, ID), ID"
   );
   return rows.map((r) => ({
     id: `n${r.ID}`,
