@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { tasksDone, useAppStore } from "../store/useAppStore";
 import { Dialog } from "./Overlay";
 import { Box, LARGE, MAIN, PLAIN } from "./ui";
@@ -8,7 +8,6 @@ function Question({ ids }: { ids: string[] }) {
   const setNoteArchived = useAppStore((s) => s.setNoteArchived);
   const setNotesDone = useAppStore((s) => s.setNotesDone);
   const [ask, setAsk] = useState(true);
-  const yes = useRef<HTMLButtonElement>(null);
   // Made in the main window: an array of this one would keep its page in memory.
   const close = useAppStore((s) => s.clearAskArchive);
   const answer = (archive: boolean) => {
@@ -16,21 +15,14 @@ function Question({ ids }: { ids: string[] }) {
     if (archive) for (const id of ids) void setNoteArchived(id, true, "todo");
     close();
   };
-  useEffect(() => {
-    const focus = setTimeout(() => yes.current?.focus(), 50);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    document.addEventListener("keydown", onKey);
-    return () => { clearTimeout(focus); document.removeEventListener("keydown", onKey);
-      // The box that was ticked is gone to Completed, and the keyboard with it.
-      document.querySelector<HTMLElement>(".task input[type=checkbox]")?.focus({ preventScroll: true });
-    };
-  }, []);
+  // The box that was ticked is gone to Completed, and the keyboard with it.
+  useEffect(() => () => document.querySelector<HTMLElement>(".task input[type=checkbox]")?.focus({ preventScroll: true }), []);
 
   const one = ids.length === 1;
   return (
-    <Dialog title={one ? "Archive this note?" : `Archive these ${ids.length} notes?`} actions={<>
+    <Dialog title={one ? "Archive this note?" : `Archive these ${ids.length} notes?`} onClose={close} actions={<>
       <button onClick={() => answer(false)} className={`${PLAIN} ${LARGE}`}>Keep</button>
-      <button ref={yes} onClick={() => answer(true)} className={`${MAIN} ${LARGE}`}>Archive</button>
+      <button autoFocus onClick={() => answer(true)} className={`${MAIN} ${LARGE}`}>Archive</button>
     </>}>
       <ul className="shrink-0 space-y-0.5 text-[13px] leading-5 text-white/90">
         {notes.filter((n) => ids.includes(n.id)).map((n) => <li key={n.id} className="truncate" title={n.title}>{n.title}</li>)}

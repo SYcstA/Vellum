@@ -1,12 +1,11 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useAppStore } from "../store/useAppStore";
-import { localDateStr, useLocalToday } from "../utils/date";
+import { dayName, fullDay, localDateStr, useLocalToday } from "../utils/date";
 import { REPEAT_KINDS, repeatKind, repeatLabel, type RepeatKind } from "../utils/repeat";
 import { repeatOnSave } from "../utils/repeatForm";
-import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat, Archive } from "lucide-react";
+import { Check, X, Pencil, FileText, ChevronRight, GripVertical, Timer, Repeat, Archive, CalendarArrowDown } from "lucide-react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
-import ConfirmModal from "./ConfirmModal";
 import CategoryCombobox from "./CategoryCombobox";
 import DatePicker from "./DatePicker";
 import ArchiveDialog from "./ArchiveDialog";
@@ -17,7 +16,8 @@ import { taskTiming } from "../utils/taskTiming";
 import { validateReminderDate } from "../utils/reminders";
 import { Linked, LinkedList, LinkPicker, type LinkedItem, type PickRow } from "./Links";
 import { Dialog, useSheet } from "./Overlay";
-import { Box, choice, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, Message, PLAIN, RING, Select, SMALL, SOFT, TAG } from "./ui";
+import { Box, EMPTY, FIELD, HEADING, IconButton, LARGE, MAIN, Message, PLAIN, RING, Select, SMALL, SOFT, TAG } from "./ui";
+import TagField from "./TagField";
 import WidgetFrame from "./WidgetFrame";
 
 const INPUT = `${FIELD} text-ellipsis`;
@@ -25,7 +25,6 @@ const HINT = "text-white/60 bg-white/5";
 
 function ToDoWidget() {
   const tasks = useAppStore((s) => s.tasks);
-  const tags = useAppStore((s) => s.tags);
   const notes = useAppStore((s) => s.notes);
   const noteTaskLinks = useAppStore((s) => s.noteTaskLinks);
   const linkNote = useAppStore((s) => s.linkNote);
@@ -34,12 +33,15 @@ function ToDoWidget() {
   const toggleTask = useAppStore((s) => s.toggleTask);
   const editTaskTitle = useAppStore((s) => s.editTaskTitle);
   const editTaskFully = useAppStore((s) => s.editTaskFully);
+  const openTask = useAppStore((s) => s.openTask);
   const openNotesWithHighlight = useAppStore((s) => s.openNotesWithHighlight);
   const deleteTaskById = useAppStore((s) => s.deleteTaskById);
   const reorderTasks = useAppStore((s) => s.reorderTasks);
   const activeCategoryFilter = useAppStore((s) => s.activeCategoryFilter);
   const activeDateFilter = useAppStore((s) => s.activeDateFilter);
   const setActiveDateFilter = useAppStore((s) => s.setActiveDateFilter);
+  const byDue = useAppStore((s) => s.todoByDue);
+  const setByDue = useAppStore((s) => s.setTodoByDue);
   const loaded = useAppStore((s) => s.loaded);
   const loadFailed = useAppStore((s) => s.loadFailed);
   const sheet = useSheet();
@@ -53,11 +55,9 @@ function ToDoWidget() {
   const [inputRepeat, setInputRepeat] = useState<RepeatKind | "">(draft?.repeat ?? "");
   const [showAddForm, setShowAddForm] = useState(draft !== null);
   const [completedExpanded, setCompletedExpanded] = useState(false);
-  const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState<{ taskId: string; taskTitle: string } | null>(null);
-  const [focusOn, setFocusOn] = useState<{ task: FocusTask; by: HTMLElement } | null>(null);
+  const [focusOn, setFocusOn] = useState<FocusTask | null>(null);
   /** The open list of notes, `all` those linked to the task or the ones to choose from, and what opened it. */
   const [list, setList] = useState<{ taskId: string; all: boolean; by: HTMLElement } | null>(null);
   const [taskSearch, setTaskSearch] = useState("");
@@ -87,14 +87,17 @@ function ToDoWidget() {
     setTaskDraft(isToDoOpen ? draftRef.current : null);
   }, []);
 
-  const tagDatalistId = "todo-tag-suggestions";
-
-  const handleTagInput = (value: string) => {
-    setInputTag(value);
-    if (value.trim()) setTagSuggestions(tags.filter((t) => t.toLowerCase().includes(value.toLowerCase())));
-    else setTagSuggestions([]);
+  const newButton = useRef<HTMLButtonElement>(null);
+  /** What the filters have put in the form. Anything else was typed, and stays. */
+  const filled = useRef({ tag: "", deadline: "" });
+  const toggleForm = () => {
+    if (!showAddForm) {
+      if (inputTag === filled.current.tag) setInputTag(activeCategoryFilter);
+      if (inputDeadline === filled.current.deadline && inputDeadline !== activeDateFilter) changeInputDeadline(activeDateFilter);
+      filled.current = { tag: activeCategoryFilter, deadline: activeDateFilter };
+    }
+    setShowAddForm(!showAddForm);
   };
-  const selectTagSuggestion = (tag: string) => { setInputTag(tag); setTagSuggestions([]); };
   // Tags entered comma-separated → array (trimmed, de-duped, non-empty).
   const parseTags = (raw: string) => Array.from(new Set(raw.split(",").map((t) => t.trim()).filter(Boolean)));
   const handleSave = useCallback(async () => {
@@ -106,11 +109,17 @@ function ToDoWidget() {
     if (bad) { setReminderError(bad); return; }
     const { deadline, repeat } = repeatOnSave({ kind: inputRepeat, deadline: inputDeadline, today: localDateStr() });
     // Not saved: the form stays as it is.
+    const before = new Set(useAppStore.getState().tasks.map((t) => t.id));
     if (!(await addTask(title, tags, deadline || undefined, inputReminder || undefined, repeat))) return;
-    setInputRepeat(""); setInputTitle(""); setInputTag(""); setInputDeadline(""); setInputReminder(""); setReminderError(""); setShowAddForm(false); setTagSuggestions([]);
-  }, [inputTitle, inputTag, inputDeadline, inputReminder, inputRepeat, reminderTime, addTask]);
+    setInputRepeat(""); setInputTitle(""); setInputTag(""); setInputDeadline(""); setInputReminder(""); setReminderError(""); setShowAddForm(false);
+    filled.current = { tag: "", deadline: "" };
+    const added = useAppStore.getState().tasks.filter((t) => !before.has(t.id)).pop();
+    if (added) openTask(added.id);
+    // Not to the new task: a second Enter would finish it.
+    newButton.current?.focus();
+  }, [inputTitle, inputTag, inputDeadline, inputReminder, inputRepeat, reminderTime, addTask, openTask]);
   const handleToggle = (taskId: string, currentlyCompleted: boolean) => toggleTask(parseInt(taskId.replace("t", ""), 10), currentlyCompleted);
-  const handleDoubleClick = (taskId: string, currentText: string) => { setList(null); setEditingTaskId(taskId); setEditValue(currentText); };
+  const handleDoubleClick = (taskId: string, currentText: string) => { clearTimeout(titleClick.current); setList(null); setEditingTaskId(taskId); setEditValue(currentText); };
   const handleEditBlur = async () => {
     // Not saved: the field stays.
     if (editingTaskId && editValue.trim() && !(await editTaskTitle(parseInt(editingTaskId.replace("t", ""), 10), editValue.trim()))) return;
@@ -125,10 +134,16 @@ function ToDoWidget() {
     const linked = noteTaskLinks.some((l) => l.taskId === taskId && l.noteId === n.id);
     return { id: n.id, text: n.title, linked, toggle: () => void (linked ? unlinkNote : linkNote)(n.id, taskId, "todo") };
   };
+  const titleClick = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(titleClick.current), []);
+  /** Not at once: it may be the first click of a double click, for which Windows gives half a second. The tags of the notes do not wait. */
   const handleTaskClick = (taskId: string, by: HTMLElement) => {
-    const linked = linkedNotes(taskId);
-    if (linked.length === 1) openNotesWithHighlight(linked[0].id);
-    else if (linked.length > 1) setList({ taskId, all: true, by });
+    clearTimeout(titleClick.current);
+    titleClick.current = setTimeout(() => {
+      const linked = linkedNotes(taskId);
+      if (linked.length === 1) openNotesWithHighlight(linked[0].id);
+      else if (linked.length > 1) setList({ taskId, all: true, by });
+    }, 500);
   };
 
   // A task opened from a note: whatever hides it gives way, and it stands out for a moment.
@@ -171,6 +186,16 @@ function ToDoWidget() {
     </Select>
   );
 
+  /** At once: Undo brings it back. The keyboard goes on to the next row. */
+  const remove = (e: React.MouseEvent, taskId: string) => {
+    // The second click of a double click would hit the task that moved up.
+    if (e.detail > 1) return;
+    const rows = [...listRef.current!.querySelectorAll<HTMLElement>("[data-task]")];
+    const at = rows.findIndex((r) => r.dataset.task === taskId);
+    ((rows[at + 1] ?? rows[at - 1])?.querySelector("input") ?? newButton.current)?.focus();
+    void deleteTaskById(taskId);
+  };
+
   /* Full edit handlers */
   const openFullEdit = (task: typeof tasks[0]) => {
     setFullEditTask({ taskId: task.id, title: task.text, category: task.tags.join(", "), deadline: task.deadlineDate || "" });
@@ -204,6 +229,11 @@ function ToDoWidget() {
   const cancelFullEdit = () => {
     setFullEditTask(null);
   };
+  const fullEditChanged = () => {
+    const t = tasks.find((x) => x.id === fullEditTask!.taskId);
+    return fullEditTitle !== fullEditTask!.title || fullEditCategory !== fullEditTask!.category || fullEditDeadline !== fullEditTask!.deadline
+      || fullEditReminder !== (t?.reminderDate || "") || fullEditRepeat !== (t?.repeat ? repeatKind(t.repeat) : "");
+  };
 
   // A task matches the active filters when it satisfies BOTH the category filter
   // and the date filter (deadline OR completion falling on the picked date).
@@ -212,12 +242,17 @@ function ToDoWidget() {
   const onDate = (t: typeof tasks[0]) => !activeDateFilter || t.deadlineDate === activeDateFilter || t.completionDate === activeDateFilter;
   const isFound = (t: typeof tasks[0]) => !taskQuery || t.text.toLowerCase().includes(taskQuery) || t.tags.some((tg) => tg.toLowerCase().includes(taskQuery));
   const matchesFilters = (t: typeof tasks[0]) => inCategory(t) && onDate(t) && isFound(t);
-  const filteredPending = tasks.filter((t) => !t.completed && matchesFilters(t));
+  const inOrder = tasks.filter((t) => !t.completed && matchesFilters(t));
+  // Overdue, today, later, and then those without a deadline. Those of one day stay as they were dragged.
+  const filteredPending = byDue ? [...inOrder].sort((a, b) => (a.deadlineDate || "9999").localeCompare(b.deadlineDate || "9999")) : inOrder;
   const filteredCompleted = tasks.filter((t) => t.completed && matchesFilters(t));
 
+  // Also when a search or a day finds nothing else.
+  const completedOpen = completedExpanded || ((taskQuery !== "" || activeDateFilter !== "") && filteredPending.length === 0);
+
   // Drag-reorder is only valid on the natural pending order (no active filter/
-  // search reshuffling the list). Disable the grip when a filter is on.
-  const canReorderTasks = !activeCategoryFilter && !activeDateFilter && !taskQuery && filteredPending.length > 1;
+  // search or sorting reshuffling the list). Disable the grip when one is on.
+  const canReorderTasks = !byDue && !activeCategoryFilter && !activeDateFilter && !taskQuery && filteredPending.length > 1;
 
   const onTasksDragEnd = (result: DropResult) => {
     if (!result.destination || result.destination.index === result.source.index) return;
@@ -256,17 +291,17 @@ function ToDoWidget() {
         <div className="flex-1 min-w-0">
           {/* Over the end of the first line, which fades there (App.css) and by its mask would lie on top. Beside it where there is no hover and they always show. */}
           <div className="absolute z-10 right-1 top-1.5 [@media(hover:none)]:static [@media(hover:none)]:float-right [@media(hover:none)]:-mr-1 [@media(hover:none)]:pl-2 flex h-5 items-center transition-opacity opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-            {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={(e) => { const it = { id: task.id, title: task.text }; if (!startFromTask(it)) setFocusOn({ task: it, by: e.currentTarget }); }} />}
+            {!isCompleted && <IconButton icon={Timer} name={`Focus on ${task.text}`} title="Focus on this task" small onClick={() => { const it = { id: task.id, title: task.text }; if (!startFromTask(it)) setFocusOn(it); }} />}
             <IconButton icon={FileText} name={`Link notes to ${task.text}`} title="Link notes" small data-add aria-expanded={list?.taskId === task.id && !list.all} onClick={(e) => setList(list?.taskId === task.id && !list.all ? null : { taskId: task.id, all: false, by: e.currentTarget })} />
             <IconButton icon={Pencil} name={`Edit ${task.text}`} title="Edit task details" small size={13} onClick={() => openFullEdit(task)} />
-            <IconButton icon={X} name={`Delete ${task.text}`} title="Delete task" small tone="text-white/60 hover:text-red-400" onClick={() => setConfirmDelete({ taskId: task.id, taskTitle: task.text })} />
+            <IconButton icon={X} name={`Delete ${task.text}`} title="Delete task" small tone="text-white/60 hover:text-red-400" onClick={(e) => remove(e, task.id)} />
           </div>
           {isEditing ? (
             <input type="text" value={editValue} onChange={(e) => setEditValue(e.target.value)} onBlur={handleEditBlur} onKeyDown={handleEditKeyDown} autoFocus className={`${FIELD} block !w-[calc(100%-104px)] !h-[26px] !px-1.5 -ml-[7px] -my-[3px]`} placeholder="Edit task" />
           ) : (
-            <p className={`task-title text-[13px] leading-5 break-words cursor-pointer ${isCompleted ? "text-white/60 line-through" : "text-white/90"}`}
+            <p className={`task-title text-[13px] leading-5 break-words ${linked.length > 0 ? "cursor-pointer" : ""} ${isCompleted ? "text-white/60 line-through" : "text-white/90"}`}
               onClick={(e) => handleTaskClick(task.id, e.currentTarget)} onDoubleClick={() => handleDoubleClick(task.id, task.text)}
-              title="Click for linked notes • Double-click to edit">
+              title={linked.length > 0 ? "Click for linked notes • Double-click to edit" : "Double-click to edit"}>
               {task.text}
             </p>
           )}
@@ -275,12 +310,12 @@ function ToDoWidget() {
               <span key={tag} className={`${TAG} min-w-0 max-w-full ${isCompleted ? HINT : "text-indigo-300 bg-indigo-500/15"}`}><span className="truncate">{tag}</span></span>
             ))}
             {task.deadlineDate && (
-              <span className={`${TAG} ${isOverdue ? "text-red-300 bg-red-500/15 in-data-[theme=light]:bg-red-500/10" : timing === "due-today" ? "warn bg-amber-500/15" : HINT}`} title={isOverdue ? "Overdue" : "Deadline"}>
-                {task.deadlineDate}{isOverdue ? " · overdue" : ""}
+              <span className={`${TAG} ${isOverdue ? "text-red-300 bg-red-500/15 in-data-[theme=light]:bg-red-500/10" : timing === "due-today" ? "warn bg-amber-500/15" : HINT}`} title={`Deadline: ${fullDay(task.deadlineDate)}`}>
+                {dayName(task.deadlineDate, todayStr)}{isOverdue ? " · overdue" : ""}
               </span>
             )}
             {!isCompleted && task.repeat && <span className={`${TAG} ${HINT}`}><Repeat size={10} strokeWidth={2} /> {repeatLabel(task.repeat)}</span>}
-            {task.completionDate && <span className={`${TAG} ${completedLate ? "warn bg-amber-500/15" : "text-emerald-300 bg-emerald-500/15"}`} title={completedLate ? "Completed late" : "Completed on time"}><Check size={11} strokeWidth={2.5} /> {task.completionDate}{completedLate ? " · late" : ""}</span>}
+            {task.completionDate && <span className={`${TAG} ${completedLate ? "warn bg-amber-500/15" : "text-emerald-300 bg-emerald-500/15"}`} title={`Completed ${completedLate ? "late" : "on time"}, ${fullDay(task.completionDate)}`}><Check size={11} strokeWidth={2.5} /> {dayName(task.completionDate, todayStr)}{completedLate ? " · late" : ""}</span>}
             {linked.length > 0 && <Linked items={linked} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, task.id, "todo")} onMore={(by) => setList(list ? null : { taskId: task.id, all: true, by })} className="grow basis-40" />}
           </div>
         </div>
@@ -291,7 +326,7 @@ function ToDoWidget() {
   return (
     <>
       <WidgetFrame name="todo" title="To-Do" minWidth={320} minHeight={280} fallback={{ x: 50, y: 50, width: 420, height: 400 }}
-        headerExtra={(loaded || !loadFailed) && <button onClick={() => setShowAddForm(!showAddForm)} className={`${SOFT} ${SMALL}`}>{showAddForm ? "Close" : "New"}</button>}>
+        headerExtra={(loaded || !loadFailed) && <button ref={newButton} onClick={toggleForm} className={`${SOFT} ${SMALL}`}>{showAddForm ? "Close" : "New"}</button>}>
         {/* With the form open the fixed part can be higher than the window: then everything scrolls. */}
         <div className={`flex-1 min-h-0 flex flex-col ${showAddForm ? "overflow-y-auto fade-end" : ""}`}>
           <div className="shrink-0 px-4 py-3 space-y-2 border-b border-white/8">
@@ -299,14 +334,8 @@ function ToDoWidget() {
               <div className="pb-2 space-y-2">
                 <input type="text" value={inputTitle} onChange={(e) => setInputTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSave(); }} placeholder="Task title…" autoFocus className={INPUT} />
                 <div className="flex gap-2">
-                  <div className="flex-1 min-w-0 relative">
-                    <input type="text" value={inputTag} onChange={(e) => handleTagInput(e.target.value)} list={tagDatalistId} placeholder="Tags (comma-separated, e.g. PKL, Urgent)" className={INPUT} />
-                    <datalist id={tagDatalistId}>{tags.map((t) => (<option key={t} value={t} />))}</datalist>
-                    {tagSuggestions.length > 0 && (
-                      <div className="glass-noise absolute top-full left-0 right-0 mt-1 rounded-xl max-h-32 overflow-y-auto p-1 z-10" style={sheet}>
-                        {tagSuggestions.map((t) => (<button key={t} onClick={() => selectTagSuggestion(t)} className={choice()}>{t}</button>))}
-                      </div>
-                    )}
+                  <div className="flex-1 min-w-0">
+                    <TagField value={inputTag} onChange={setInputTag} onEnter={() => void handleSave()} />
                   </div>
                   <DatePicker value={inputDeadline} onChange={changeInputDeadline} />
                 </div>
@@ -321,18 +350,21 @@ function ToDoWidget() {
                 <button onClick={handleSave} disabled={!inputTitle.trim()} className={`${MAIN} ${LARGE} w-full`}>+ Add Task</button>
               </div>
             )}
-            <CategoryCombobox />
-            <input type="text" value={taskSearch} onChange={(e) => setTaskSearch(e.target.value)} placeholder="Search tasks…" className={INPUT} />
+            <div className="flex items-center gap-1.5">
+              <div className="flex-1 min-w-0"><CategoryCombobox /></div>
+              <input type="text" value={taskSearch} onChange={(e) => setTaskSearch(e.target.value)} placeholder="Search tasks…" className={`${INPUT} flex-1 min-w-0`} />
+              <IconButton icon={CalendarArrowDown} name="Sort by deadline" aria-pressed={byDue} tone={byDue ? "text-indigo-300 bg-white/10" : undefined} onClick={() => setByDue(!byDue)} />
+            </div>
             {activeDateFilter && (
               <div className="flex items-center gap-2 text-[11px] font-medium tabular-nums text-indigo-300 bg-indigo-400/15 rounded-lg pl-2.5 pr-1 py-0.5">
-                <span className="flex-1 truncate">Showing tasks for {activeDateFilter}</span>
+                <span className="flex-1 truncate">Showing tasks for {fullDay(activeDateFilter)}</span>
                 <IconButton icon={X} name="Clear date filter" small tone="text-indigo-300" onClick={() => setActiveDateFilter("")} />
               </div>
             )}
           </div>
           <div ref={listRef} className={`flex-1 ${showAddForm ? "min-h-32" : "min-h-0"} overflow-y-auto [scrollbar-gutter:stable] fade-end pl-1 pt-1.5 pb-4`}>
             {filteredPending.length === 0 && filteredCompleted.length === 0 ? (
-              loaded && <p className={`${EMPTY} pl-3 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${activeDateFilter}.` : activeCategoryFilter ? `No tasks in [${activeCategoryFilter}].` : "No tasks yet. Click '+ New' to add one!"}</p>
+              loaded && <p className={`${EMPTY} pl-3 pr-0 break-words`}>{taskQuery ? `No tasks match "${taskSearch}".` : activeDateFilter ? `No tasks for ${fullDay(activeDateFilter)}.` : activeCategoryFilter ? `No tasks tagged "${activeCategoryFilter}".` : "No tasks yet. Click '+ New' to add one!"}</p>
             ) : (
               <>
                 {/* Pending: drag-reorder when no filter active; otherwise static. */}
@@ -360,11 +392,11 @@ function ToDoWidget() {
                 {/* Completed: collapsible, never draggable. */}
                 {filteredCompleted.length > 0 && (
                   <div className="mt-2">
-                    <button onClick={() => setCompletedExpanded(!completedExpanded)} aria-expanded={completedExpanded} className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-2.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
-                      <ChevronRight size={16} strokeWidth={1.75} className={`text-white/60 transition-transform duration-150 motion-reduce:transition-none ${completedExpanded ? "rotate-90" : ""}`} />
+                    <button onClick={() => setCompletedExpanded(!completedExpanded)} aria-expanded={completedOpen} className={`${HEADING} w-full min-h-[30px] pl-3 pr-2 flex items-center gap-2.5 text-left rounded-lg cursor-pointer transition-colors hover:bg-white/5 ${RING} focus-visible:ring-inset`}>
+                      <ChevronRight size={16} strokeWidth={1.75} className={`text-white/60 transition-transform duration-150 motion-reduce:transition-none ${completedOpen ? "rotate-90" : ""}`} />
                       <span className="tabular-nums">Completed ({filteredCompleted.length})</span>
                     </button>
-                    {completedExpanded && filteredCompleted.map((task) => renderTask(task, true))}
+                    {completedOpen && filteredCompleted.map((task) => renderTask(task, true))}
                   </div>
                 )}
               </>
@@ -375,16 +407,13 @@ function ToDoWidget() {
 
       {/* Full edit modal */}
       {fullEditTask && (
-        <Dialog title="Edit Task" onBackdrop={cancelFullEdit} actions={<>
+        <Dialog title="Edit Task" onClose={cancelFullEdit} onBackdrop={fullEditChanged() ? undefined : cancelFullEdit} actions={<>
           <button onClick={cancelFullEdit} className={`${PLAIN} ${LARGE}`}>Cancel</button>
           <button onClick={saveFullEdit} disabled={!fullEditTitle.trim()} className={`${MAIN} ${LARGE}`}>Save</button>
         </>}>
             <div className="space-y-2">
-              <input type="text" value={fullEditTitle} onChange={(e) => setFullEditTitle(e.target.value)} placeholder="Task title…" autoFocus className={INPUT} />
-              <input type="text" value={fullEditCategory} onChange={(e) => setFullEditCategory(e.target.value)} placeholder="Tags (comma-separated)…" list="edit-tag-suggestions" className={INPUT} />
-              <datalist id="edit-tag-suggestions">
-                {tags.map((t) => (<option key={t} value={t} />))}
-              </datalist>
+              <input type="text" value={fullEditTitle} onChange={(e) => setFullEditTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void saveFullEdit(); }} placeholder="Task title…" autoFocus className={INPUT} />
+              <TagField value={fullEditCategory} onChange={setFullEditCategory} onEnter={() => void saveFullEdit()} />
               <div className="pt-2 grid grid-cols-[auto_1fr_24px] items-center gap-x-2 gap-y-2 text-[13px] text-white/70">
                 <span>Deadline:</span>
                 <DatePicker value={fullEditDeadline} onChange={changeEditDeadline} />
@@ -402,11 +431,9 @@ function ToDoWidget() {
         </Dialog>
       )}
 
-      <ConfirmModal open={confirmDelete !== null} title="Delete Task" message={`Are you sure you want to delete: "${confirmDelete?.taskTitle}"?`} onConfirm={async () => { if (confirmDelete) { await deleteTaskById(confirmDelete.taskId); setConfirmDelete(null); }}} onCancel={() => setConfirmDelete(null)} />
-
       <ArchiveDialog />
 
-      {focusOn && <FocusDialog {...focusOn} onClose={() => setFocusOn(null)} />}
+      {focusOn && <FocusDialog task={focusOn} onClose={() => setFocusOn(null)} />}
 
       {list && (list.all
         ? <LinkedList by={list.by} label="Linked notes" items={linkedNotes(list.taskId)} onOpen={openNotesWithHighlight} onUnlink={(id) => void unlinkNote(id, list.taskId, "todo")} onClose={() => setList(null)} />

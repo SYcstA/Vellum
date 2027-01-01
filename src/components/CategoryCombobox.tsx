@@ -57,12 +57,13 @@ function CategoryCombobox() {
 
   // Filter tags based on search
   const filteredTags = search.trim()
-    ? tags.filter((t) => t.toLowerCase().includes(search.toLowerCase()))
+    ? tags.filter((t) => t.toLowerCase().includes(search.trim().toLowerCase()))
     : tags;
 
-  const isNewCategory = search.trim() && !tags.some((t) => t.toLowerCase() === search.toLowerCase());
+  const sameName = tags.find((t) => t.toLowerCase() === search.trim().toLowerCase());
+  const isNewCategory = search.trim() && !sameName;
 
-  usePlacedPopup(isOpen && !confirmDelete, containerRef, panelRef, { minHeight: 120 }, [filteredTags.length, isNewCategory, renameError]);
+  usePlacedPopup(isOpen && !confirmDelete, containerRef, panelRef, { minWidth: 260, minHeight: 120 }, [filteredTags.length, isNewCategory, renameError]);
 
   /** Once it is drawn. Only the last one asked for: the search field must not take the keyboard from a name that is being changed. */
   const focusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -71,10 +72,15 @@ function CategoryCombobox() {
     focusTimer.current = setTimeout(() => field.current?.focus(), 50);
   };
 
-  const handleSelect = (tag: string) => {
-    setActiveCategoryFilter(tag === activeCategoryFilter ? "" : tag);
+  const handleSelect = (tag: string, toggle = true) => {
+    setActiveCategoryFilter(toggle && tag === activeCategoryFilter ? "" : tag);
+    closeList();
+  };
+  /** The keyboard goes back to the button of the list. */
+  const closeList = () => {
     setIsOpen(false);
     setSearch("");
+    containerRef.current?.querySelector("button")?.focus();
   };
 
   const [createError, setCreateError] = useState("");
@@ -88,8 +94,7 @@ function CategoryCombobox() {
       return;
     }
     setActiveCategoryFilter(search.trim());
-    setSearch("");
-    setIsOpen(false);
+    closeList();
   };
 
   const handleStartRename = (e: React.MouseEvent, tag: string) => {
@@ -129,8 +134,10 @@ function CategoryCombobox() {
     try {
       await deleteCategoryAction(target);
     } catch { /* To-Do says that it was not saved, and the question would lie over that. */ }
-    setConfirmDelete(null);
+    closeQuestion();
   };
+  /** The list comes back with new buttons, so the keyboard goes to its field. */
+  const closeQuestion = () => { setConfirmDelete(null); focusSoon(inputRef); };
 
   // The list sits at the end of <body>, so Tab has to be brought back to its button.
   const handlePanelKeyDown = (e: React.KeyboardEvent) => {
@@ -138,9 +145,8 @@ function CategoryCombobox() {
     const back = e.key === "Tab" && e.shiftKey && e.target === inputRef.current;
     if (!(e.key === "Escape" && !editingCat) && !back && !(e.key === "Tab" && !e.shiftKey && e.target === last)) return;
     if (e.key === "Escape" || back) e.preventDefault();
-    setIsOpen(false);
-    setSearch("");
-    containerRef.current?.querySelector("button")?.focus();
+    if (e.key === "Escape") e.stopPropagation();
+    closeList();
   };
 
   const toggleOpen = () => {
@@ -161,17 +167,17 @@ function CategoryCombobox() {
           onClick={toggleOpen}
           className={`w-full h-8 flex items-center gap-2 px-2.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-[13px] text-white/90 transition-colors cursor-pointer ${RING}`}
           aria-expanded={isOpen}
-          title="Filter by category"
+          title="Filter by tag"
         >
           <span className="flex-1 text-left truncate">
-            {activeCategoryFilter || "All Categories"}
+            {activeCategoryFilter || "All tags"}
           </span>
           <ChevronDown size={13} strokeWidth={2} className="text-white/60" />
         </button>
 
         {/* Dropdown */}
         {isOpen && !confirmDelete && createPortal(
-          <div ref={panelRef} onKeyDown={handlePanelKeyDown} className={`${POPUP} flex flex-col overflow-hidden`} style={sheet}>
+          <div ref={panelRef} data-popup="" onKeyDown={handlePanelKeyDown} className={`${POPUP} flex flex-col overflow-hidden`} style={sheet}>
             {/* Search input */}
             <div className="p-1.5 border-b border-white/8">
               <input
@@ -180,13 +186,13 @@ function CategoryCombobox() {
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setCreateError(""); }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && isNewCategory) {
-                    e.preventDefault();
-                    handleCreateNew();
-                  }
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  if (sameName) handleSelect(sameName, false);
+                  else void handleCreateNew();
                 }}
                 placeholder="Search or create..."
-                title="Search or create category"
+                title="Search or create tag"
                 className={FIELD}
               />
               {createError && <p role="alert" className="px-1 pt-1.5 text-[11px] leading-snug text-red-300">{createError}</p>}
@@ -194,12 +200,12 @@ function CategoryCombobox() {
 
             {/* Options list */}
             <div className="min-h-0 max-h-48 overflow-y-auto fade-end p-1 pb-4">
-              {/* "All Categories" option */}
+              {/* "All tags" option */}
               <button
                 onClick={() => handleSelect("")}
                 className={choice(!activeCategoryFilter)}
               >
-                All Categories
+                All tags
               </button>
 
               {filteredTags.map((tag) => (
@@ -218,7 +224,7 @@ function CategoryCombobox() {
                         onBlur={handleRenameBlur}
                         onKeyDown={handleRenameKeyDown}
                         className={`${FIELD} !h-6 !px-1.5 !text-xs`}
-                        placeholder="Rename category"
+                        placeholder="Rename tag"
                       />
                       {renameError && <p role="alert" className="py-1 text-[11px] leading-snug text-red-300">{renameError}</p>}
                     </div>
@@ -226,8 +232,8 @@ function CategoryCombobox() {
                     <button className={`flex-1 min-w-0 min-h-[30px] -ml-2 pl-2 truncate text-left rounded-lg cursor-pointer ${RING} focus-visible:ring-inset`}>{tag}</button>
                   )}
                   <div className="flex -mr-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
-                    <IconButton icon={Pencil} name={`Rename ${tag}`} title="Rename category" small size={12} onClick={(e) => handleStartRename(e, tag)} />
-                    <IconButton icon={X} name={`Delete ${tag}`} title="Delete category" small size={13} tone="text-white/60 hover:text-red-400" onClick={(e) => handleDeleteClick(e, tag)} />
+                    <IconButton icon={Pencil} name={`Rename ${tag}`} title="Rename tag" small size={12} onClick={(e) => handleStartRename(e, tag)} />
+                    <IconButton icon={X} name={`Delete ${tag}`} title="Delete tag" small size={13} tone="text-white/60 hover:text-red-400" onClick={(e) => handleDeleteClick(e, tag)} />
                   </div>
                 </div>
               ))}
@@ -244,7 +250,7 @@ function CategoryCombobox() {
               )}
 
               {filteredTags.length === 0 && !isNewCategory && (
-                <p className={EMPTY}>No matching categories</p>
+                <p className={EMPTY}>No matching tags</p>
               )}
             </div>
           </div>,
@@ -254,11 +260,12 @@ function CategoryCombobox() {
 
       <ConfirmModal
         open={confirmDelete !== null}
-        title="Delete Category"
+        title="Delete Tag"
         message={deleteQuestion(confirmDelete, tasks)}
         confirmLabel="Delete"
+        careful
         onConfirm={handleConfirmDelete}
-        onCancel={() => setConfirmDelete(null)}
+        onCancel={closeQuestion}
       />
     </>
   );

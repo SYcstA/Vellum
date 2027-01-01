@@ -29,6 +29,8 @@ const find = (label: string) => {
   expect(found, `"${label}" among ${names()}`).toBeDefined();
   return found!;
 };
+/** A press on a title waits for the second one of a double click. */
+const noSecondClick = () => new Promise((r) => setTimeout(r, 550));
 const press = (label: string) => act(async () => { const e = find(label); e.focus(); e.click(); });
 const popup = () => document.querySelector<HTMLElement>("[role=dialog]");
 /** The rows of the open list, as they are read out, with their state. */
@@ -201,7 +203,7 @@ describe("a task in To-Do", () => {
     await s().linkNote("n1", "t2");
     await s().linkNote("n2", "t2");
     await show(ToDoWidget);
-    await act(async () => { [...document.querySelectorAll<HTMLElement>(".task-title")].find((e) => e.textContent === "Buy paint")!.click(); });
+    await act(async () => { [...document.querySelectorAll<HTMLElement>(".task-title")].find((e) => e.textContent === "Buy paint")!.click(); await noSecondClick(); });
     expect(popup()!.textContent).toBe("Linked notes (2)MovingColours");
     await act(async () => { popup()!.querySelector<HTMLElement>("[data-row]")!.click(); });
     expect([popup(), s().highlightedNoteId]).toEqual([null, "n1"]);
@@ -211,7 +213,7 @@ describe("a task in To-Do", () => {
     await s().linkNote("n1", "t2");
     await s().linkNote("n2", "t2");
     await show(ToDoWidget);
-    const open = () => act(async () => { [...document.querySelectorAll<HTMLElement>(".task-title")].find((e) => e.textContent === "Buy paint")!.click(); });
+    const open = () => act(async () => { [...document.querySelectorAll<HTMLElement>(".task-title")].find((e) => e.textContent === "Buy paint")!.click(); await noSecondClick(); });
     await open();
     await key("Escape");
     expect([popup(), name(document.activeElement!)]).toEqual([null, "Link notes to Buy paint"]);

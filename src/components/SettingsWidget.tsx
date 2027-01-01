@@ -487,8 +487,8 @@ function SettingsWidget() {
         onConfirm={handleConfirmImport}
         onCancel={() => setPendingImport(null)}
       />
-      <ConfirmModal open={resetAsk === "first"} title="Factory Reset" message="Are you sure you want to delete ALL data? A copy is saved in the backups folder first." confirmLabel="Delete Everything" onConfirm={() => void handleFactoryReset(false)} onCancel={() => setResetAsk(null)} />
-      <ConfirmModal open={resetAsk === "no copy"} title="No copy was saved" message="The copy of your data could not be saved. Nothing was deleted yet. Without a copy this cannot be undone." confirmLabel="Delete without a copy" onConfirm={() => void handleFactoryReset(true)} onCancel={() => setResetAsk(null)} />
+      <ConfirmModal careful open={resetAsk === "first"} title="Factory Reset" message="Are you sure you want to delete ALL data? A copy is saved in the backups folder first." confirmLabel="Delete Everything" onConfirm={() => void handleFactoryReset(false)} onCancel={() => setResetAsk(null)} />
+      <ConfirmModal careful open={resetAsk === "no copy"} title="No copy was saved" message="The copy of your data could not be saved. Nothing was deleted yet. Without a copy this cannot be undone." confirmLabel="Delete without a copy" onConfirm={() => void handleFactoryReset(true)} onCancel={() => setResetAsk(null)} />
     </>
   );
 }
