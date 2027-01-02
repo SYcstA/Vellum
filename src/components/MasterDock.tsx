@@ -29,7 +29,7 @@ export function DockButton({ icon: Icon, name, title = name, tone = UTILITY, on,
       title={title}
     >
       <Icon size={20} strokeWidth={1.75} />
-      <span className="text-[11px] font-medium leading-tight tracking-tight">{name}</span>
+      <span className="text-[11px] font-medium leading-tight tracking-tight whitespace-nowrap">{name}</span>
     </button>
   );
 }
