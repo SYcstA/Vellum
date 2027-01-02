@@ -5,7 +5,7 @@ import { useAppStore } from "../../store/useAppStore";
 import { useSoundStore } from "../../store/useSoundStore";
 import { BAR } from "../../utils/layout";
 import { RING } from "../ui";
-import { dragWindow, isFloating, WindowButtons } from "../WidgetFrame";
+import { isFloating, type Mover, WindowButtons } from "../WidgetFrame";
 import Cover from "./Cover";
 import Downloads, { failure } from "./Downloads";
 import type { Library } from "./library";
@@ -14,7 +14,7 @@ import { FormButton, Said, Seek, ShuffleButton, Transport, Volume } from "./part
 import { Chips, Content, FocusSwitch, type Go, type View } from "./Views";
 
 /** Sound for a corner: one row, and a list that folds out above (`up`) or below it. */
-function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: boolean }) {
+function Bar({ lib, view, go, up, mover }: { lib: Library; view: View; go: Go; up: boolean; mover: Mover }) {
   const open = useSoundStore((s) => s.listOpen);
   const progress = useAlbumStore((s) => s.progress);
   const failed = useAlbumStore((s) => (s.progress ? undefined : failure(s.jobs)));
@@ -29,8 +29,8 @@ function Bar({ lib, view, go, up }: { lib: Library; view: View; go: Go; up: bool
   return (
     <div className="flex-1 min-h-0 flex flex-col"
       onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); list.current?.focus(); } }}>
-      <div onMouseDown={floating ? dragWindow : undefined} style={{ height: BAR - 2 }}
-        className={`drag-header sound-bar shrink-0 flex items-stretch gap-2 pl-3 pr-2.5 py-2.5 select-none cursor-move ${up ? "order-last" : ""}`}>
+      <div {...mover} style={{ height: BAR - 2 }}
+        className={`drag-header sound-bar ${RING} focus-visible:ring-inset rounded-2xl shrink-0 flex items-stretch gap-2 pl-3 pr-2.5 py-2.5 select-none cursor-move ${up ? "order-last" : ""}`}>
         <div className="sound-bar-grid flex-1 min-w-0">
           <Cover key={picture ?? current?.id} id={current?.id} picture={picture} className="sound-arrives [grid-area:cover] rounded-lg" />
           <div className="[grid-area:top] flex items-center gap-2">

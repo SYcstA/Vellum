@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Rnd } from "react-rnd";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Pin, X } from "lucide-react";
@@ -45,6 +45,8 @@ export function WindowButtons({ name }: { name: WidgetName }) {
   );
 }
 
+export type Mover = HTMLAttributes<HTMLDivElement>;
+
 type Props = {
   name: WidgetName;
   /** Under which name its place is kept, if that is not its own. */
@@ -60,8 +62,8 @@ type Props = {
   /** Small icon buttons, or one with words. */
   headerExtra?: ReactNode;
   style?: CSSProperties;
-  /** `up`: the bar's list goes above it. */
-  children: ReactNode | ((up: boolean) => ReactNode);
+  /** `up`: the bar's list goes above it. `mover`: what its own header needs, to be moved like the others. */
+  children: ReactNode | ((up: boolean, mover: Mover) => ReactNode);
 };
 
 /** What Undo brings back, in words. */
@@ -136,13 +138,13 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
     setWidgetPos(place, { x: c.x, y: c.y, width, height });
   };
 
-  /** What the mouse does to the box, with its limits: the arrows move, Shift and an arrow move the right or the lower edge. */
+  /** What the mouse does to the box, with its limits: the arrows move, Shift and an arrow move the right or the lower edge (not the bar's lower one). */
   const byKeyboard = (e: KeyboardEvent) => {
     const by = ARROWS[e.key];
     if (!by || e.target !== e.currentTarget || e.ctrlKey || e.altKey || e.metaKey) return;
     e.preventDefault();
     if (e.shiftKey) {
-      const width = within(box.width + by[0], minWidth, window.innerWidth - box.x), height = within(box.height + by[1], minHeight, window.innerHeight - box.y);
+      const width = within(box.width + by[0], minWidth, window.innerWidth - box.x), height = bar ? box.height : within(box.height + by[1], minHeight, window.innerHeight - box.y);
       if (width !== box.width || height !== box.height) save(box.x, box.y, width === box.width ? own.width : width, height === box.height ? own.height : height);
     } else {
       const x = within(box.x + by[0], 0, window.innerWidth - box.width), y = within(box.y + by[1], 0, window.innerHeight - box.height);
@@ -150,10 +152,12 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
     }
   };
 
+  const mover: Mover = floating ? { onMouseDown: dragWindow } : { tabIndex: 0, role: "group", "aria-label": `${title}: arrows move, Shift and arrows resize`, onKeyDown: byKeyboard };
+
   const surface = (
     <div ref={surfaceRef} data-widget={name} onKeyDown={undoByKeyboard} className="relative glass-noise w-full h-full rounded-2xl overflow-hidden flex flex-col"
       style={floating ? { ...pillStyle(theme), ...style, width: "100vw", height: "100vh" } : { ...glassStyle(theme, opacity), ...style }}>
-      {!bar && <div {...(floating ? { onMouseDown: dragWindow } : { tabIndex: 0, role: "group", "aria-label": `${title}: arrows move, Shift and arrows resize`, onKeyDown: byKeyboard })}
+      {!bar && <div {...mover}
         className={`drag-header ${RING} focus-visible:ring-inset rounded-t-2xl shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-white/8 select-none cursor-move`}>
         <span className="min-w-0 truncate text-[13px] font-semibold tracking-tight text-white/90">{title}</span>
         <div className="shrink-0 -my-1.5 flex items-center gap-1">
@@ -164,7 +168,7 @@ function WidgetFrame({ name, place = name, bar = false, title, minWidth, minHeig
       {saveFailed && <Message wrong className="px-4 border-b border-white/8">{saveFailed}</Message>}
       {copyFailed && <Message wrong action={["Try again", () => void dailyCopy().catch(() => {})]} className="px-4 border-b border-white/8">Today's backup copy could not be saved.</Message>}
       {deleted && <UndoLine where={name as SavesIn} onUndo={() => void undo()}>{deleted}</UndoLine>}
-      {failed ? <DataFailed /> : typeof children === "function" ? children(floating ? listUp : box.up) : children}
+      {failed ? <DataFailed /> : typeof children === "function" ? children(floating ? listUp : box.up, mover) : children}
     </div>
   );
 

@@ -40,10 +40,10 @@ function SoundWidget() {
   return (
     <WidgetFrame name="sound" place={place} bar={bar} title="Sound" minWidth={minWidth} minHeight={minHeight} fallback={bar ? undefined : upgradePlace()}
       headerExtra={<FormButton />} style={{ isolation: "isolate", "--sound-tint": tintOf(lib.current?.id), "--sound-light": { "pure-black": "22%", light: "27%", dark: "32%" }[theme] } as React.CSSProperties}>
-      {(up) => <>
+      {(up, mover) => <>
         <p role="status" className="sr-only">{note}</p>
         {!bar && <span aria-hidden="true" className="sound-wash" />}
-        {bar ? <Bar {...parts} up={up} /> : <Panel {...parts} />}
+        {bar ? <Bar {...parts} up={up} mover={mover} /> : <Panel {...parts} />}
       </>}
     </WidgetFrame>
   );

@@ -3,7 +3,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../store/useAppStore";
 import { pillStyle } from "../utils/glass";
+import { useSoundStore } from "../store/useSoundStore";
+import { BAR } from "../utils/layout";
 import SettingsWidget from "./SettingsWidget";
+import SoundWidget from "./SoundWidget";
 import WidgetFrame, { isFloating } from "./WidgetFrame";
 
 const startDragging = vi.hoisted(() => vi.fn(async () => {}));
@@ -124,6 +127,36 @@ describe("the header of a Dashboard widget with the keyboard", () => {
     expect(header().hasAttribute("tabindex")).toBe(false);
     press("ArrowLeft");
     expect(saved()).toEqual(OFF_SCREEN);
+  });
+});
+
+describe("Sound's bar in the Dashboard with the keyboard", () => {
+  const draw = (url: string) => {
+    window.history.replaceState(null, "", url);
+    act(() => root.render(createElement(SoundWidget)));
+  };
+  const press = (key: string, shiftKey = false, target: Element = header()) => act(() => { target.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true })); });
+  const bar = () => useAppStore.getState().widgetPositions.soundBar;
+  beforeEach(() => {
+    act(() => useSoundStore.setState({ form: "bar", listOpen: false }));
+    useAppStore.getState().setWidgetPosition("soundBar", { x: 40, y: 60, width: 420, height: BAR });
+  });
+
+  it("moves, and changes only its width", () => {
+    draw("/");
+    expect([header().tabIndex, header().getAttribute("role"), header().getAttribute("aria-label")]).toEqual([0, "group", "Sound: arrows move, Shift and arrows resize"]);
+    press("ArrowRight"); press("ArrowDown");
+    expect(bar()).toEqual({ x: 50, y: 70, width: 420, height: BAR });
+    press("ArrowRight", true); press("ArrowDown", true); press("ArrowUp", true);
+    expect(bar()).toEqual({ x: 50, y: 70, width: 430, height: BAR });
+  });
+
+  it("stays where it is for keys on its buttons, and in a window of its own", () => {
+    draw("/");
+    press("ArrowRight", false, q("[aria-label='Songs and albums']"));
+    expect(bar()).toEqual({ x: 40, y: 60, width: 420, height: BAR });
+    draw("/?w=sound");
+    expect(header().hasAttribute("tabindex")).toBe(false);
   });
 });
 
