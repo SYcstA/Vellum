@@ -12,3 +12,29 @@
     Pop $0
   ${EndIf}
 !macroend
+
+; An update opened by hand asks "Uninstall before installing" and starts on yes. The old version's uninstaller
+; then takes away Start with Windows, the reminder task and a pinned icon. So the setup asks one question and
+; runs itself again as an update, which leaves all of that alone. The names of the product are not defined yet here.
+!define MUI_CUSTOMFUNCTION_GUIINIT UpdateInPlace
+Function UpdateInPlace
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    Return
+  ${EndIf}
+  ReadRegStr $R1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Vellum" "DisplayVersion"
+  ${GetFileVersion} "$EXEPATH" $R2
+  ${VersionCompare} "$R2" "$R1" $R3
+  ; 1: this one is newer. The same or an older version goes on to the usual pages.
+  ${If} $R1 == ""
+  ${OrIf} $R3 <> 1
+    Return
+  ${EndIf}
+  MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Vellum $R1 will be updated.$\n$\nYour tasks, notes and settings stay. If Vellum is open, it closes and opens again." IDOK update
+  Quit
+  update:
+  Exec '"$EXEPATH" /UPDATE /P /R'
+  Quit
+FunctionEnd

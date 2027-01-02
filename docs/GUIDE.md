@@ -137,7 +137,7 @@ Urutan kerja untuk setiap perubahan:
 4. Perbarui panduan ini jika fitur, tabel, atau alurnya berubah, lalu jalankan `python scripts/guide.py`.
 5. Catat bug yang diketahui, hal yang belum diperbaiki, dan hal yang belum dites. Rilis dilakukan setelah pemilik proyek menyetujui daftar tersebut.
 6. Push `main` beserta tag `vX.Y.Z`. Tag dengan awalan `v` menjalankan workflow **Release** di GitHub, yang mencocokkan tag dengan ketiga nomor versi, menjalankan tes page dan tes Rust, membangun installer, dan membuat draft release.
-7. Unduh installer dari draft, cocokkan SHA-256, buat backup data, lalu pasang di atas versi lama dan bandingkan datanya.
+7. Unduh installer dari draft, cocokkan SHA-256, buat backup data, lalu pasang di atas versi lama dan bandingkan datanya. Uji dua cara: silent, dan dengan mengklik installer seperti pengguna, karena halaman bawaannya dapat menjalankan uninstaller versi lama. `src-tauri/installer.nsh` mengganti halaman itu dengan satu pertanyaan, sehingga Start with Windows, pengingat, dan shortcut tetap ada.
 8. Isi judul dan catatan rilis, lalu publish sebagai **Latest**. Tombol **Check for updates** membaca rilis tersebut.
 
 Rilis `music-v1` berisi 136 lagu yang diunduh oleh aplikasi. Rilis itu tidak boleh dihapus dan tidak boleh ditandai sebagai Latest.
