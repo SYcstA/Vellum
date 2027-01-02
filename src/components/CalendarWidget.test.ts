@@ -94,6 +94,24 @@ it("a day opened by keyboard moves into its card", async () => {
   expect(card()!.contains(document.activeElement)).toBe(true);
 });
 
+it("one day is a Tab stop, and the arrows and page keys reach the others, also in another month", async () => {
+  const stops = () => [...host.querySelectorAll<HTMLElement>("[data-day]")].filter((b) => b.tabIndex === 0).map((b) => b.dataset.day);
+  const on = (key: string) => { press(document.activeElement!, key); return (document.activeElement as HTMLElement).dataset.day; };
+  expect(stops()).toEqual(["2026-12-15"]);
+  act(() => day(15).focus());
+  expect(on("ArrowRight")).toBe("2026-12-16");
+  expect(on("ArrowDown")).toBe("2026-12-23");
+  expect(on("ArrowLeft")).toBe("2026-12-22");
+  expect(on("ArrowUp")).toBe("2026-12-15");
+  expect(stops()).toEqual(["2026-12-15"]);
+  on("ArrowDown"); on("ArrowDown");
+  expect(on("ArrowDown")).toBe("2027-01-05");
+  expect(stops()).toEqual(["2027-01-05"]);
+  expect(on("PageUp")).toBe("2026-12-05");
+  expect(stops()).toEqual(["2026-12-05"]);
+  expect(press(document.activeElement!, "a").defaultPrevented).toBe(false);
+});
+
 const button = (text: string) => [...host.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === text);
 const header = () => host.querySelector<HTMLSelectElement>("[aria-label='Month']")!.value;
 

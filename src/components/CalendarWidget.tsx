@@ -4,6 +4,7 @@ import { useAppStore } from "../store/useAppStore";
 import { dayName, fullDay, useLocalToday } from "../utils/date";
 import { lateCompletionDates, lateItemLabel, taskTiming } from "../utils/taskTiming";
 import { ChevronLeft, ChevronRight, Check, X, Clock, type LucideIcon } from "lucide-react";
+import { stepDay } from "../utils/popup";
 import { useSheet } from "./Overlay";
 import { IconButton, QUIET, RING, Select, SMALL } from "./ui";
 import WidgetFrame from "./WidgetFrame";
@@ -58,6 +59,8 @@ function CalendarWidget() {
   const [month, setMonth] = useState(now.getMonth());
   /** The day whose card is open, else "". Its lists come from the tasks as they are now. */
   const [shown, setShown] = useState("");
+  /** The day that had the keyboard last. */
+  const [cursor, setCursor] = useState(today);
   const popupRef = useRef<HTMLDivElement>(null);
   const weeksRef = useRef<HTMLDivElement>(null);
 
@@ -131,6 +134,18 @@ function CalendarWidget() {
     closeCard();
   };
 
+  const onArrow = (e: React.KeyboardEvent) => {
+    const from = (e.target as HTMLElement).dataset.day, to = from && stepDay(from, e.key);
+    if (!to) return;
+    e.preventDefault();
+    flushSync(() => {
+      setCursor(to); // the same number in another month is the same button, which gets no new focus
+      setYear(Number(to.slice(0, 4)));
+      setMonth(Number(to.slice(5, 7)) - 1);
+    });
+    weeksRef.current?.querySelector<HTMLElement>(`[data-day='${to}']`)?.focus();
+  };
+
   const handleDateClick = (day: number, byKeyboard: boolean) => {
     const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     // Drive the To-Do widget to focus this date (opens it + clears category filter),
@@ -141,6 +156,9 @@ function CalendarWidget() {
     if (byKeyboard) (popupRef.current?.querySelector<HTMLElement>("[data-row]") ?? popupRef.current?.querySelector("button"))?.focus();
   };
 
+  // One day of the month is a Tab stop, the arrows reach the others.
+  const inMonth = `${year}-${String(month + 1).padStart(2, "0")}-`;
+  const stop = [cursor, activeDateFilter, today].find((day) => day?.startsWith(inMonth)) ?? `${inMonth}01`;
   const cells: React.ReactNode[] = [];
 
   for (let i = 0; i < firstDay; i++) {
@@ -164,6 +182,7 @@ function CalendarWidget() {
         // Not the second press of a double click: the card has moved the weeks by then.
         onClick={(e) => { if (e.detail < 2) handleDateClick(day, e.detail === 0); }}
         data-day={dateStr}
+        tabIndex={dateStr === stop ? 0 : -1}
         aria-label={[`${day} ${MONTHS[month]} ${year}`, ...marks].join(", ")}
         aria-pressed={isSelected}
         aria-current={isToday ? "date" : undefined}
@@ -185,7 +204,7 @@ function CalendarWidget() {
     );
   }
 
-  const viewingToday = today.startsWith(`${year}-${String(month + 1).padStart(2, "0")}-`);
+  const viewingToday = today.startsWith(inMonth);
   const showToday = () => {
     flushSync(() => {
       setYear(Number(today.slice(0, 4)));
@@ -224,7 +243,7 @@ function CalendarWidget() {
             ))}
           </div>
           <div className="flex-1 min-h-0" onKeyDown={onEscape}>
-            <div ref={weeksRef} style={{ "--weeks": Math.ceil(cells.length / 7) } as React.CSSProperties}
+            <div ref={weeksRef} onKeyDown={onArrow} onFocus={(e) => setCursor(e.target.dataset.day ?? cursor)} style={{ "--weeks": Math.ceil(cells.length / 7) } as React.CSSProperties}
               className={`relative h-full grid grid-cols-7 auto-rows-fr gap-0.5 ${shown ? "calendar-weeks" : ""}`}>{cells}</div>
           </div>
         </div>
