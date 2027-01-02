@@ -12,9 +12,9 @@ Vellum adalah aplikasi desktop Windows 10/11 (x64) yang menyatukan to-do, notes,
 |---|---|
 | Pengguna | Satu orang di satu PC. Tidak ada akun, sinkronisasi, atau multi-user. |
 | Data | Hanya tersimpan di PC pengguna. Tidak ada telemetry. |
-| Akses internet | Hanya saat pengguna mengunduh lagu atau menekan **Check for updates**. Isi note tidak pernah mengambil apa pun dari internet; gambar dari web ditampilkan sebagai penanda, dan alamatnya tetap tersimpan. |
+| Akses internet | Saat pengguna mengunduh lagu, menekan **Check for updates** atau **Update now**, serta saat mulai dan satu kali sehari untuk menanyakan versi terbaru ke GitHub. Pertanyaan itu tidak mengirim data pengguna dan berhenti jika **Tell me about new versions** dimatikan. Isi note tidak pernah mengambil apa pun dari internet; gambar dari web ditampilkan sebagai penanda, dan alamatnya tetap tersimpan. |
 | Bahasa UI | Inggris, singkat. |
-| Di luar cakupan | macOS, Linux, mobile, cloud, dan update otomatis. |
+| Di luar cakupan | macOS, Linux, mobile, cloud, dan update yang terpasang tanpa persetujuan pengguna. |
 
 ### Fitur dan kriteria selesai
 
@@ -28,6 +28,7 @@ Vellum adalah aplikasi desktop Windows 10/11 (x64) yang menyatukan to-do, notes,
 | Keyboard | Semua dialog dan pilihan tanggal dapat dipakai tanpa mouse. Di Dashboard, widget dipindah dengan panah saat header-nya difokus dan diubah ukurannya dengan Shift+panah; bar Sound juga, hanya lebarnya yang berubah. Di Calendar, panah memindah hari dan Page Up/Page Down memindah bulan. |
 | Floating | Tiap widget memiliki window sendiri, dan semuanya memakai data yang sama. |
 | Pengingat | Ringkasan harian dan **Remind on** muncul satu kali. Keduanya tetap muncul setelah Quit jika **Also remind when Vellum is closed** aktif. |
+| Update | Versi baru diberitahukan saat Vellum mulai dan satu kali sehari, di kartu Dashboard atau melalui notifikasi di mode Floating. Pengguna memilih **Update now**, diingatkan lagi besok, 3 hari, atau seminggu lagi, atau mematikannya. Installer hanya dijalankan jika SHA-256-nya sama dengan yang diumumkan GitHub, dan hanya untuk versi yang lebih baru. |
 | Undo | Task, note, dan tag yang dihapus dapat dikembalikan utuh selama 8 detik dengan tombol **Undo** atau Ctrl+Z di widget yang sama. Waktunya berhenti selama Undo difokus atau ditunjuk pointer. Satu task atau note dihapus tanpa pertanyaan. |
 | Backup | Copy dibuat otomatis setiap hari (7 terakhir), sebelum import, dan sebelum Factory Reset (masing-masing 5 terakhir). Salinan harian juga dapat disimpan di folder kedua, misalnya USB drive atau OneDrive. |
 | Import dan Factory Reset | Berhasil seluruhnya atau tidak mengubah apa pun. |
@@ -57,6 +58,7 @@ Vellum adalah aplikasi desktop Windows 10/11 (x64) yang menyatukan to-do, notes,
 | `src-tauri/src/lib.rs` | Window, tray, shortcut, autostart, notifikasi, dan scheduled task. |
 | `src-tauri/src/database.rs` | `run_transaction`: beberapa perintah SQL sebagai satu kesatuan. `replace_damaged`: menukar database yang rusak dengan salinan. |
 | `src-tauri/src/second_copy.rs` | Salinan harian di folder kedua. |
+| `src-tauri/src/update.rs` | Mengunduh installer versi baru, memeriksanya, lalu menjalankannya. |
 | `src-tauri/src/albums.rs`, `music.rs`, `tags.rs` | Unduhan lagu gratis dan pembacaan lagu milik pengguna. |
 | `src-tauri/src/switcher.rs`, `icon.rs` | Alt+Tab dan taskbar di mode Floating, serta ukuran ikon window. |
 | `scripts/` | Pembuat ikon, daftar album, lisensi, panduan ini, dan desktop tersembunyi untuk tes. |
@@ -138,7 +140,7 @@ Urutan kerja untuk setiap perubahan:
 5. Catat bug yang diketahui, hal yang belum diperbaiki, dan hal yang belum dites. Rilis dilakukan setelah pemilik proyek menyetujui daftar tersebut.
 6. Push `main` beserta tag `vX.Y.Z`. Tag dengan awalan `v` menjalankan workflow **Release** di GitHub, yang mencocokkan tag dengan ketiga nomor versi, menjalankan tes page dan tes Rust, membangun installer, dan membuat draft release.
 7. Unduh installer dari draft, cocokkan SHA-256, buat backup data, lalu pasang di atas versi lama dan bandingkan datanya. Uji dua cara: silent, dan dengan mengklik installer seperti pengguna, karena halaman bawaannya dapat menjalankan uninstaller versi lama. `src-tauri/installer.nsh` mengganti halaman itu dengan satu pertanyaan, sehingga Start with Windows, pengingat, dan shortcut tetap ada.
-8. Isi judul dan catatan rilis, lalu publish sebagai **Latest**. Tombol **Check for updates** membaca rilis tersebut.
+8. Isi judul dan catatan rilis, lalu publish sebagai **Latest**. Vellum di PC pengguna membaca rilis tersebut, sehingga pemberitahuan versi baru muncul dalam satu hari. Nama file installer harus `Vellum_X.Y.Z_x64-setup.exe`, dan filenya tidak boleh diganti setelah dipublikasikan.
 
 Rilis `music-v1` berisi 136 lagu yang diunduh oleh aplikasi. Rilis itu tidak boleh dihapus dan tidak boleh ditandai sebagai Latest.
 
@@ -156,7 +158,6 @@ Rilis `music-v1` berisi 136 lagu yang diunduh oleh aplikasi. Rilis itu tidak bol
 
 - Pengingat setelah PC bangun dari sleep.
 - Setelan startup yang ditolak oleh Windows.
-- Tombol **Open download page**, yang baru tampil jika ada versi lebih baru.
 - Monitor yang dicabut saat mode Floating aktif.
 
 ### Perlu keputusan

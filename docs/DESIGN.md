@@ -108,6 +108,8 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Empty.** `EMPTY`: one short line, in the place of the list. No icon. Only when `loaded` is true: data that could not be opened gets `DataFailed` from `WidgetFrame`, never an empty text. It also gives the reason, and for a damaged file the newest copy with Put back a copy.
 
+**New version.** `UpdateOffer`: in a card at the top of the Dashboard until one of its buttons is pressed, and first in Settings → General. One filled button (Update now), everything else `PLAIN`.
+
 **Message.** `Message`: one line of 11 px about the last change in a window, under its header or in its dialog, red (`wrong`) for "Could not save.", with one `SMALL` button at the right if something can be done about it. `WidgetFrame` shows the one in `saveFailed` of To-Do and Notes by itself; the next change that is saved takes it away. What was typed stays where it is. After deleting a task or a note it shows "Task deleted" with "Undo" for 8 seconds in the same place. Ctrl+Z in that window does the same, and the time stands still while the line has the keyboard or the pointer.
 
 **Dialog.** `Dialog`, or `ConfirmModal` for a question. 380 px wide, title, content, buttons at the bottom right with the filled one last. Never a dialog in a dialog, except a question. It keeps Tab inside, closes on Escape (`onClose`), starts on what has `autoFocus` and gives the keyboard back to what opened it. A press beside it closes it only when nothing was changed. An answer that deletes a lot starts on Cancel (`careful`). A question comes before deleting a tag or more than one thing, not before one task or note.

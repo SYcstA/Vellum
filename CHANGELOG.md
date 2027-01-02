@@ -4,6 +4,30 @@ What was new in the older versions of Vellum. The newest ones are in the [README
 
 ---
 
+## What's New in v0.5.3
+
+### Your Data Is Safer
+- Vellum saves a copy of all data by itself once a day (the last 7 are kept) and before a Factory Reset, in `%APPDATA%\com.osvaldo.vellum\backups\`. **Settings → Data** shows when the last daily one was made; **Open folder** shows them, and **Import…** puts one back.
+- An import or a Factory Reset now happens as a whole or not at all. If it fails, nothing has changed.
+- When a change cannot be saved, To-Do and Notes say so. The form stays open with what you typed, and the text of a note is kept and tried again.
+- If your data cannot be opened, Vellum says that and offers **Try again** instead of showing empty lists.
+
+### Undo
+For 8 seconds after you delete a task, a note or a tag, **Undo** brings it back with its tags and links. A tag also brings back the tasks that were deleted with it, and its question says how many those are.
+
+### Reminders on Their Own Day
+A **Remind on** day now also works with the daily summary off, and one that passed while Vellum or the PC was off is made up for once. With **Settings → Reminders → Also remind when Vellum is closed** it comes after Quit too, also without the summary. The task form says when the reminder comes, and tells you if Windows has notifications of Vellum turned off.
+
+### Check for Updates
+**Settings → General** ends with the version you have and a **Check for updates** button. Vellum asks GitHub only when you press it, never by itself.
+
+### Fixed
+- A new note with only a title is saved empty, not with a placeholder text in it.
+- Renaming a tag to a name that is taken says so, instead of doing nothing.
+- **Launch on System Startup** says when it could not be switched, and why.
+
+---
+
 ## What's New in v0.5.2
 
 ### New Icon

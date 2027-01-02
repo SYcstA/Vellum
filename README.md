@@ -30,11 +30,11 @@ Vellum is a free desktop app for Windows that keeps your tasks, notes, calendar,
 
 **Windows 10/11, x64 · [Download the latest version](https://github.com/SYcstA/Vellum/releases/latest)**
 
-1. On that page, under **Assets**, download `Vellum_0.5.3_x64-setup.exe` (or a newer one).
+1. On that page, under **Assets**, download `Vellum_0.6.1_x64-setup.exe` (or a newer one).
 2. Run the installer (NSIS). Windows may warn you, because it is not signed with a trusted certificate: click **More info → Run anyway**. If there is no such button, see [Unsigned installer](#unsigned-installer-and-windows-warnings) below.
 3. Launch Vellum from the Start menu or pin it to the taskbar.
 
-An update installs over the old version and keeps your data. All versions are on the [Releases page](https://github.com/SYcstA/Vellum/releases).
+From v0.6.1 on, Vellum tells you about a new version and installs it when you press **Update now**. To update an older one, run the new installer over it. Your data stays. All versions are on the [Releases page](https://github.com/SYcstA/Vellum/releases).
 
 ---
 
@@ -51,6 +51,24 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 *The Vellum dashboard — frameless, centered, glass.*
 
 </div>
+
+---
+
+## What's New in v0.6.1
+
+### Updates
+- When there is a new version, Vellum tells you. **Update now** downloads it from GitHub, checks it, installs it and opens Vellum again.
+- Not now? Be reminded tomorrow, in 3 days or in a week, or turn it off with **Don't remind me**. **Settings → General → Tell me about new versions** turns it on again.
+- To know about a new version, Vellum asks GitHub when it starts and once a day. None of your data is sent; GitHub sees what any website sees, such as your IP address. While this is off, it asks nothing by itself. **Check for updates** always works.
+- **Fixed:** updating by opening the installer turned **Launch on System Startup** off. If you came from an older version that way, please check that setting once.
+
+### Keyboard
+- In Calendar, the arrows move from day to day and Page Up and Page Down from month to month.
+- Sound's bar in the Dashboard can be moved with the arrows and made wider with Shift and an arrow.
+
+### Fixed
+- Settings shows a new backup copy right away, also when it is made while the window is open.
+- Tags, dates and buttons are easier to read, most of all on a see-through widget.
 
 ---
 
@@ -79,30 +97,6 @@ One task or note is deleted right away, without a question. **Undo** stands for 
 - Every dialog and the date picker work without a mouse, and the picker has **Today** and **Tomorrow**. On the Dashboard, arrows move a widget by its header and `Shift` with arrows resizes it.
 - Settings has four pages: Look, General, Reminders and Data.
 - With a Windows contrast theme, focus and switches are visible.
-
----
-
-## What's New in v0.5.3
-
-### Your Data Is Safer
-- Vellum saves a copy of all data by itself once a day (the last 7 are kept) and before a Factory Reset, in `%APPDATA%\com.osvaldo.vellum\backups\`. **Settings → Data** shows when the last daily one was made; **Open folder** shows them, and **Import…** puts one back.
-- An import or a Factory Reset now happens as a whole or not at all. If it fails, nothing has changed.
-- When a change cannot be saved, To-Do and Notes say so. The form stays open with what you typed, and the text of a note is kept and tried again.
-- If your data cannot be opened, Vellum says that and offers **Try again** instead of showing empty lists.
-
-### Undo
-For 8 seconds after you delete a task, a note or a tag, **Undo** brings it back with its tags and links. A tag also brings back the tasks that were deleted with it, and its question says how many those are.
-
-### Reminders on Their Own Day
-A **Remind on** day now also works with the daily summary off, and one that passed while Vellum or the PC was off is made up for once. With **Settings → Reminders → Also remind when Vellum is closed** it comes after Quit too, also without the summary. The task form says when the reminder comes, and tells you if Windows has notifications of Vellum turned off.
-
-### Check for Updates
-**Settings → General** ends with the version you have and a **Check for updates** button. Vellum asks GitHub only when you press it, never by itself.
-
-### Fixed
-- A new note with only a title is saved empty, not with a placeholder text in it.
-- Renaming a tag to a name that is taken says so, instead of doing nothing.
-- **Launch on System Startup** says when it could not be switched, and why.
 
 ---
 
@@ -171,7 +165,7 @@ npm install
 npm run tauri dev
 
 # Build a production installer (.exe + NSIS bundle)
-# Output: src-tauri/target/release/bundle/nsis/Vellum_0.5.3_x64-setup.exe
+# Output: src-tauri/target/release/bundle/nsis/Vellum_0.6.1_x64-setup.exe
 npm run tauri build
 ```
 
