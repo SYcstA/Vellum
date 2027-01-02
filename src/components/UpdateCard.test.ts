@@ -14,8 +14,11 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 vi.mock("../utils/notify", async (original) => ({ ...(await original<object>()), notify }));
 vi.mock("../utils/quit", () => ({ beforeQuit }));
 
+const visible = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("@tauri-apps/api/window", async (original) => ({ ...(await original<object>()), getCurrentWindow: () => ({ isVisible: visible }) }));
+
 import { useAppStore } from "../store/useAppStore";
-import { useUpdateStore } from "../store/useUpdateStore";
+import { lookForUpdate, useUpdateStore } from "../store/useUpdateStore";
 import { useUpdateReminder } from "../utils/useUpdateReminder";
 import UpdateCard from "./UpdateCard";
 
@@ -38,7 +41,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetched.mockReset().mockResolvedValue(release("0.7.0")));
   for (const f of [invoke, notify, openUrl, beforeQuit, on.off]) f.mockClear();
   invoke.mockImplementation(async () => undefined);
-  useUpdateStore.setState({ found: null, done: null, failed: "" });
+  useUpdateStore.setState({ found: null, done: null, ready: false, failed: "" });
+  visible.mockResolvedValue(true);
   useAppStore.setState({ loaded: true, displayMode: "dashboard", tellUpdates: true, updatesQuietUntil: "", updateTold: "" });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -53,6 +57,7 @@ describe("looking for a new version", () => {
     expect(fetched).toHaveBeenCalledOnce();
     expect(host.textContent).toContain("Version 0.7.0 is available.");
     expect(host.textContent).toContain("Settings → General");
+    expect(notify).not.toHaveBeenCalled();
     await later(DAY);
     expect(fetched).toHaveBeenCalledTimes(2);
   });
@@ -90,6 +95,13 @@ describe("looking for a new version", () => {
     await later(DAY);
     expect(notify).toHaveBeenCalledTimes(2);
   });
+
+  it("tells it with a notification while the Dashboard is in the tray", async () => {
+    visible.mockResolvedValue(false);
+    await start();
+    await later(30_000);
+    expect(notify.mock.calls).toEqual([["Vellum 0.7.0 is available", "Open Vellum to update it, or to be reminded later."]]);
+  });
 });
 
 describe("the choices", () => {
@@ -124,20 +136,90 @@ describe("the choices", () => {
     expect(useAppStore.getState()).toMatchObject({ tellUpdates: true, updatesQuietUntil: "" });
   });
 
-  it("now: downloads what GitHub announced, saves what is open, and only then starts the installer", async () => {
-    let finish = () => {};
-    invoke.mockImplementation((name) => name === "download_update" ? new Promise<void>((done) => { finish = done; }) : Promise.resolve());
+  const downloading = () => {
+    let finish = () => {}, fail = (_why: string) => {};
+    invoke.mockImplementation((name) => name === "download_update" ? new Promise<void>((done, no) => { finish = done; fail = no; }) : Promise.resolve());
+    return { finish: () => act(async () => finish()), fail: (why: string) => act(async () => fail(why)) };
+  };
+  const buttons = () => [...host.querySelectorAll("button")].map((b) => b.textContent);
+
+  it("now: downloads what GitHub announced, and closes Vellum only when the user says so", async () => {
+    const { finish } = downloading();
     await shown();
+    [...host.querySelectorAll("button")].find((b) => b.textContent === "Update now")!.focus();
     await press("Update now");
     expect(invoke.mock.calls).toEqual([["download_update", { version: "0.7.0", bytes: 1000, sha256: sha }]]);
+    expect(host.contains(document.activeElement)).toBe(true);
     act(() => on.progress!({ payload: 420 }));
-    expect(host.querySelector("[role=status]")!.textContent).toBe("Downloading version 0.7.0… 42%");
-    expect([...host.querySelectorAll("button")]).toHaveLength(0);
-    expect(beforeQuit).not.toHaveBeenCalled();
-    await act(async () => finish());
+    expect(host.querySelector("[role=status]")!.textContent).toBe("Downloading version 0.7.0…");
+    expect(host.querySelector("[role=progressbar]")!.getAttribute("aria-valuenow")).toBe("42");
+    expect(buttons()).toEqual(["Cancel"]);
+    await finish();
+    expect(on.off).toHaveBeenCalledOnce();
+    expect(host.querySelector("[role=status]")!.textContent).toBe("Version 0.7.0 is ready.");
+    expect([invoke.mock.calls.length, beforeQuit.mock.calls.length]).toEqual([1, 0]);
+    await press("Restart now");
     expect(invoke).toHaveBeenLastCalledWith("run_update");
     expect(beforeQuit.mock.invocationCallOrder[0]).toBeLessThan(invoke.mock.invocationCallOrder[1]);
-    expect(on.off).toHaveBeenCalledOnce();
+  });
+
+  it("a ready one can wait until tomorrow", async () => {
+    const { finish } = downloading();
+    await shown();
+    await press("Update now");
+    await finish();
+    await press("Later");
+    expect(host.textContent).toBe("");
+    expect(useAppStore.getState().updatesQuietUntil).toBe("2027-01-03");
+  });
+
+  it("Cancel stops the download without a complaint", async () => {
+    const { fail } = downloading();
+    await shown();
+    await press("Update now");
+    await press("Cancel");
+    expect(invoke).toHaveBeenLastCalledWith("cancel_update");
+    await fail("Cancelled");
+    expect(host.querySelector("[role=alert]")).toBeNull();
+    expect(buttons()).toContain("Update now");
+  });
+
+  it("another look at GitHub leaves a running download and a ready update alone", async () => {
+    const { finish } = downloading();
+    await shown();
+    await press("Update now");
+    fetched.mockResolvedValue(release("0.6.1"));
+    await act(async () => { await lookForUpdate(); });
+    expect(host.textContent).toContain("Downloading version 0.7.0");
+    await finish();
+    await act(async () => { await lookForUpdate(); });
+    expect(host.textContent).toContain("Version 0.7.0 is ready.");
+  });
+
+  it("a failure is shown although nothing is told by itself, and can be closed", async () => {
+    const { fail } = downloading();
+    await shown();
+    await press("Update now");
+    act(() => useAppStore.getState().setTellUpdates(false));
+    await fail("No connection");
+    expect(host.querySelector("[role=alert]")!.textContent).toBe("Could not update: No connection");
+    await press("Close");
+    expect(host.textContent).toBe("");
+  });
+
+  it("in Floating mode Windows tells how the download ended, as Settings may be closed", async () => {
+    useAppStore.setState({ displayMode: "floating" });
+    const { finish } = downloading();
+    await shown();
+    await press("Update now");
+    notify.mockClear();
+    await finish();
+    expect(notify.mock.calls).toEqual([["Vellum 0.7.0 is ready", "Restart Vellum in Settings → General."]]);
+    act(() => useUpdateStore.setState({ ready: false }));
+    const again = downloading();
+    await press("Update now");
+    await again.fail("No connection");
+    expect(notify).toHaveBeenLastCalledWith("Vellum could not be updated", "No connection. Try again in Settings → General.");
   });
 
   it("a failed download is told, can be tried again, and offers the page", async () => {
@@ -149,7 +231,7 @@ describe("the choices", () => {
     await press("Open download page");
     expect(openUrl).toHaveBeenCalledWith("https://github.com/SYcstA/Vellum/releases/latest");
     await press("Try again");
-    expect(invoke.mock.calls.map((c) => c[0])).toEqual(["download_update", "download_update", "run_update"]);
+    expect(invoke.mock.calls.map((c) => c[0])).toEqual(["download_update", "download_update"]);
   });
 
   it("a release that cannot be checked only offers its page", async () => {

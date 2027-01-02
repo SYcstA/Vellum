@@ -313,6 +313,7 @@ pub fn run() {
             albums::remove_songs,
             albums::album_folder,
             update::download_update,
+            update::cancel_update,
             update::run_update,
             music::song_tags,
             music::song_picture,

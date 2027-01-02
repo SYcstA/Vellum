@@ -4,7 +4,7 @@
 use crate::albums::{fetch_track, http, io_message, FreeTrack, Meter};
 use crate::owns_windows_entries;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::{fs, process::Command};
 use tauri::{AppHandle, Emitter, Manager};
@@ -16,6 +16,9 @@ const MOST_BYTES: u64 = 200 * 1024 * 1024;
 /// The installer that was downloaded and is whole.
 #[derive(Default)]
 pub struct Ready(Mutex<Option<PathBuf>>);
+
+/// Ends the running download. The page starts only one at a time.
+static CANCEL: AtomicBool = AtomicBool::new(false);
 
 /// "0.10.0" as numbers; nothing else becomes part of an address.
 fn numbers(version: &str) -> Option<[u32; 3]> {
@@ -36,6 +39,7 @@ fn fetch_installer(
     bytes: u64,
     sha256: &str,
     dir: &Path,
+    cancel: &AtomicBool,
     report: &mut dyn FnMut(u64),
 ) -> Result<PathBuf, String> {
     if numbers(version).is_none()
@@ -57,16 +61,7 @@ fn fetch_installer(
     meter.add(0);
     let url = format!("{base}/v{version}/{}", file.file);
     http::Client::new()
-        .and_then(|client| {
-            fetch_track(
-                &client,
-                &url,
-                &file,
-                &part,
-                &AtomicBool::new(false),
-                &mut meter,
-            )
-        })
+        .and_then(|client| fetch_track(&client, &url, &file, &part, cancel, &mut meter))
         .and_then(|()| fs::rename(&part, &path).map_err(|e| io_message(&e)))
         .inspect_err(|_| {
             let _ = fs::remove_file(&part);
@@ -106,12 +101,13 @@ pub async fn download_update(
         .filter(|_| !cfg!(debug_assertions))
         .ok_or("Only available in the installed app")?;
     let dir = folder(&app)?;
+    CANCEL.store(false, Ordering::SeqCst);
     let sender = app.clone();
     let path = tauri::async_runtime::spawn_blocking(move || {
         let mut report = |done: u64| {
             let _ = sender.emit("update-progress", done);
         };
-        fetch_installer(&base, &version, bytes, &sha256, &dir, &mut report)
+        fetch_installer(&base, &version, bytes, &sha256, &dir, &CANCEL, &mut report)
     })
     .await
     .map_err(|_| "Download failed")??;
@@ -119,18 +115,28 @@ pub async fn download_update(
     Ok(())
 }
 
+/// The running `download_update` call then ends with "Cancelled".
+#[tauri::command]
+pub fn cancel_update() {
+    CANCEL.store(true, Ordering::SeqCst);
+}
+
+/// Without questions, and Vellum opens again. Not a test copy: it would open on the user's own desktop.
+fn arguments(installed: bool) -> Vec<&'static str> {
+    let mut all = vec!["/P", "/UPDATE"];
+    if installed {
+        all.push("/R");
+    }
+    all
+}
+
 /// Starts what `download_update` brought and ends Vellum. The installer opens it again (see installer.nsh).
 #[tauri::command]
 pub fn run_update(app: AppHandle) -> Result<(), String> {
     let path = app.state::<Ready>().0.lock().unwrap().take();
     let path = path.ok_or("There is no update to install")?;
-    let mut setup = Command::new(path);
-    setup.args(["/P", "/UPDATE"]);
-    // A test copy stays closed: it would open on the user's own desktop.
-    if owns_windows_entries(&app.config().identifier) {
-        setup.arg("/R");
-    }
-    setup
+    Command::new(path)
+        .args(arguments(owns_windows_entries(&app.config().identifier)))
         .spawn()
         .map_err(|e| format!("The installer did not start: {e}"))?;
     crate::kill_app(app);
@@ -165,6 +171,7 @@ mod tests {
             300_000,
             &sha(&content),
             &dir.0,
+            &AtomicBool::new(false),
             &mut |n| seen.push(n),
         )
         .unwrap();
@@ -185,9 +192,16 @@ mod tests {
         ] {
             let dir = TempDir::new("update");
             let server = Server::new(&[(FILE, reply)]);
-            assert!(
-                fetch_installer(&server.base, NEWER, bytes, &sum, &dir.0, &mut |_| {}).is_err()
-            );
+            assert!(fetch_installer(
+                &server.base,
+                NEWER,
+                bytes,
+                &sum,
+                &dir.0,
+                &AtomicBool::new(false),
+                &mut |_| {}
+            )
+            .is_err());
             assert_eq!(files(&dir.0), 0);
         }
     }
@@ -212,6 +226,7 @@ mod tests {
                     bytes,
                     &sha(b"x"),
                     &dir.0,
+                    &AtomicBool::new(false),
                     &mut |_| {}
                 )
                 .is_err(),
@@ -219,6 +234,30 @@ mod tests {
             );
         }
         assert!(server.asked().is_empty());
+    }
+
+    #[test]
+    fn a_cancelled_download_leaves_nothing() {
+        let (dir, content) = (TempDir::new("update"), vec![7u8; 1000]);
+        let server = Server::new(&[(FILE, Reply::File(content.clone()))]);
+        let stop = AtomicBool::new(true);
+        let end = fetch_installer(
+            &server.base,
+            NEWER,
+            1000,
+            &sha(&content),
+            &dir.0,
+            &stop,
+            &mut |_| {},
+        );
+        assert_eq!(end.unwrap_err(), "Cancelled"); // the page knows it by this word
+        assert_eq!(files(&dir.0), 0);
+    }
+
+    #[test]
+    fn the_installer_updates_without_questions_and_opens_vellum_again() {
+        assert_eq!(arguments(true), ["/P", "/UPDATE", "/R"]);
+        assert_eq!(arguments(false), ["/P", "/UPDATE"]);
     }
 
     #[test]

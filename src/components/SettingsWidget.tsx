@@ -426,8 +426,8 @@ function SettingsWidget() {
               </>}
               {page === "general" && <>
                 <Group name={`Vellum ${version}`} aside={<button onClick={handleCheckUpdate} disabled={!version || update === "checking"} className={`${QUIET} ${SMALL}`}>Check for updates</button>}>
-                  {update === "failed" ? <Message wrong>Could not check for updates. Try again later.</Message>
-                    : found ? <UpdateOffer /> : update === "answered" && <Message>You have the latest version.</Message>}
+                  {update === "failed" && <Message wrong>Could not check for updates. Try again later.</Message>}
+                  {found ? <UpdateOffer /> : update === "answered" && <Message>You have the latest version.</Message>}
                   <Switch on={tellUpdates} onChange={setTellUpdates} title="Vellum asks GitHub when it starts and once a day, and sends none of your data" row>Tell me about new versions</Switch>
                   {tellUpdates && today < quietUntil && <p className={NOTE}>{`No reminder until ${dayName(quietUntil, today)}.`}</p>}
                 </Group>

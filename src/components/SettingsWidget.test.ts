@@ -248,7 +248,7 @@ describe("updates", () => {
   const fetched = vi.fn();
   beforeEach(async () => {
     vi.stubGlobal("fetch", fetched.mockReset());
-    useUpdateStore.setState({ found: null, done: null, failed: "" });
+    useUpdateStore.setState({ found: null, done: null, ready: false, failed: "" });
     useAppStore.getState().setTellUpdates(true);
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
@@ -281,6 +281,17 @@ describe("updates", () => {
     await act(async () => host.querySelector<HTMLElement>("[role=switch]")!.click());
     expect(useAppStore.getState().tellUpdates).toBe(true);
     expect(offer()!.textContent).toContain("Remind me");
+  });
+
+  it("a check that fails leaves the offer where it is", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    latest("v0.10.0");
+    await press("Check for updates");
+    fetched.mockRejectedValue(new TypeError("Failed to fetch"));
+    await press("Check for updates");
+    expect(host.querySelector("[role=alert]")?.textContent).toBe("Could not check for updates. Try again later.");
+    expect(offer()!.textContent).toContain("Version 0.10.0 is available.");
+    vi.mocked(console.error).mockRestore();
   });
 
   it("says until when it is quiet", async () => {

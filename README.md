@@ -34,7 +34,7 @@ Vellum is a free desktop app for Windows that keeps your tasks, notes, calendar,
 2. Run the installer (NSIS). Windows may warn you, because it is not signed with a trusted certificate: click **More info → Run anyway**. If there is no such button, see [Unsigned installer](#unsigned-installer-and-windows-warnings) below.
 3. Launch Vellum from the Start menu or pin it to the taskbar.
 
-From v0.6.1 on, Vellum tells you about a new version and installs it when you press **Update now**. To update an older one, run the new installer over it. Your data stays. All versions are on the [Releases page](https://github.com/SYcstA/Vellum/releases).
+From v0.6.1 on, Vellum tells you about a new version and installs it after **Update now** and **Restart now**. To update an older one, run the new installer over it. Your data stays. All versions are on the [Releases page](https://github.com/SYcstA/Vellum/releases).
 
 ---
 
@@ -57,7 +57,7 @@ Built on **Tauri 2** (a native Rust shell + a React/TypeScript frontend), Vellum
 ## What's New in v0.6.1
 
 ### Updates
-- When there is a new version, Vellum tells you. **Update now** downloads it from GitHub, checks it, installs it and opens Vellum again.
+- When there is a new version, Vellum tells you. **Update now** downloads it from GitHub and checks it while you go on. Press **Restart now** when it suits you: Vellum closes, updates and opens again.
 - Not now? Be reminded tomorrow, in 3 days or in a week, or turn it off with **Don't remind me**. **Settings → General → Tell me about new versions** turns it on again.
 - To know about a new version, Vellum asks GitHub when it starts and once a day. None of your data is sent; GitHub sees what any website sees, such as your IP address. While this is off, it asks nothing by itself. **Check for updates** always works.
 - **Fixed:** updating by opening the installer turned **Launch on System Startup** off. If you came from an older version that way, please check that setting once.
