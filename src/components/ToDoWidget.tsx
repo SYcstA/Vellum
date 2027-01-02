@@ -21,7 +21,7 @@ import TagField from "./TagField";
 import WidgetFrame from "./WidgetFrame";
 
 const INPUT = `${FIELD} text-ellipsis`;
-const HINT = "text-white/60 bg-white/5";
+const HINT = "text-white/70 bg-white/5";
 
 function ToDoWidget() {
   const tasks = useAppStore((s) => s.tasks);

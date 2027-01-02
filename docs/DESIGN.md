@@ -29,7 +29,7 @@ One family (`--font-sans`), three weights: 400, 500, 600. No monospace, no capit
 | `text-white/60` | Second lines, placeholders, icons, what is off | black 64% |
 | `text-white/50` | Icons only, never text | black 50% |
 
-`text-white/60` is the faintest text: fainter fails 4.5:1. On a window whose opacity is set below 70% it gets stronger by itself (`--more`, from `glassStyle`). Write the dark classes only; the light map in `App.css` turns them round, hover included. No `isLight`, no `tw()`, no `gray-*`. White that must stay white (on a filled button it does by itself) needs an inline style. A `!` in front of a colour class stops the light map.
+`text-white/60` is the faintest text: fainter fails 4.5:1. On a window whose opacity is set below 70% it gets stronger by itself (`--more`, from `glassStyle`), and so do `text-indigo-300` and `text-red-300`, which stand on a tint of their own colour. Write the dark classes only; the light map in `App.css` turns them round, hover included. No `isLight`, no `tw()`, no `gray-*`. White that must stay white (on a filled button it does by itself) needs an inline style. A `!` in front of a colour class stops the light map.
 
 ## Colour
 
@@ -104,7 +104,7 @@ Themes differ in surface and ink, never in layout, size or wording.
 
 **Log.** One quiet heading per day (`dayName`), then the text with its time on the right and the kind below it. The newest 300 rows, with Show older below. Only done (emerald) and deleted (red) have a colour.
 
-**Tags.** `TAG` with a tint: tag `text-indigo-300 bg-indigo-500/15`, date `text-white/60 bg-white/5`, due `amber`, overdue `red`, done `emerald`. Days are written with `dayName` (Today, Tomorrow, Tue 15 Dec), the whole date (`fullDay`) in the tooltip; overdue and late are also said in words. `TagField` is the field for the tags of a task, in every form. One that takes a click is 24 px high.
+**Tags.** `TAG` with a tint: tag `text-indigo-300 bg-indigo-500/15`, date `text-white/70 bg-white/5` (60% fails on a hovered row), due `amber`, overdue `red`, done `emerald`. Days are written with `dayName` (Today, Tomorrow, Tue 15 Dec), the whole date (`fullDay`) in the tooltip; overdue and late are also said in words. `TagField` is the field for the tags of a task, in every form. One that takes a click is 24 px high.
 
 **Empty.** `EMPTY`: one short line, in the place of the list. No icon. Only when `loaded` is true: data that could not be opened gets `DataFailed` from `WidgetFrame`, never an empty text. It also gives the reason, and for a damaged file the newest copy with Put back a copy.
 

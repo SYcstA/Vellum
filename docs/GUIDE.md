@@ -25,7 +25,7 @@ Vellum adalah aplikasi desktop Windows 10/11 (x64) yang menyatukan to-do, notes,
 | Calendar | Deadline dan task yang selesai tampil pada harinya, termasuk yang terlambat. Task di card hari itu dapat diklik untuk dibuka di To-Do. |
 | Focus timer | Timer mengecil menjadi pil dan berbunyi saat sesi atau break selesai. |
 | Sound | 136 lagu gratis dapat diunduh, folder lagu sendiri dapat dibuka, dan tersedia 19 suara ambient. |
-| Keyboard | Semua dialog dan pilihan tanggal dapat dipakai tanpa mouse. Di Dashboard, widget dipindah dengan panah saat header-nya difokus dan diubah ukurannya dengan Shift+panah. |
+| Keyboard | Semua dialog dan pilihan tanggal dapat dipakai tanpa mouse. Di Dashboard, widget dipindah dengan panah saat header-nya difokus dan diubah ukurannya dengan Shift+panah; bar Sound juga, hanya lebarnya yang berubah. Di Calendar, panah memindah hari dan Page Up/Page Down memindah bulan. |
 | Floating | Tiap widget memiliki window sendiri, dan semuanya memakai data yang sama. |
 | Pengingat | Ringkasan harian dan **Remind on** muncul satu kali. Keduanya tetap muncul setelah Quit jika **Also remind when Vellum is closed** aktif. |
 | Undo | Task, note, dan tag yang dihapus dapat dikembalikan utuh selama 8 detik dengan tombol **Undo** atau Ctrl+Z di widget yang sama. Waktunya berhenti selama Undo difokus atau ditunjuk pointer. Satu task atau note dihapus tanpa pertanyaan. |
