@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSqlite } from "../store/testSqlite";
 import { initSchema } from "../store/db";
 import { useAppStore } from "../store/useAppStore";
+import { useUpdateStore } from "../store/useUpdateStore";
+import { addDays, localDateStr } from "../utils/date";
 import SettingsWidget from "./SettingsWidget";
 
 const calls = vi.hoisted(() => [] as string[]);
@@ -56,7 +58,7 @@ it("has its settings on four pages, and keeps the open one while the app runs", 
   const display = host.querySelector("section")!;
   expect(display.textContent).toContain("Tidy up widgets");
   expect(display.textContent).toContain("Activity Log");
-  expect(await shows("General")).toEqual(["Startup", "Focus", "Notes", "Shortcuts", "Vellum 0.5.3"]);
+  expect(await shows("General")).toEqual(["Vellum 0.5.3", "Startup", "Focus", "Notes", "Shortcuts"]);
   expect(await shows("Reminders")).toEqual(["Deadline Reminder"]);
   expect(await shows("Data")).toEqual(["Backup", "Danger Zone"]);
   act(() => root.unmount());
@@ -246,6 +248,8 @@ describe("updates", () => {
   const fetched = vi.fn();
   beforeEach(async () => {
     vi.stubGlobal("fetch", fetched.mockReset());
+    useUpdateStore.setState({ found: null, done: null, failed: "" });
+    useAppStore.getState().setTellUpdates(true);
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
     await act(async () => root.render(createElement(SettingsWidget)));
@@ -253,31 +257,36 @@ describe("updates", () => {
   });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const latest = (tag_name: string) => fetched.mockResolvedValue({ ok: true, json: async () => ({ tag_name }) });
+  const offer = () => host.querySelector("[data-update]");
 
-  it("shows the version at the end, and asks nobody by itself", () => {
-    expect([...host.querySelectorAll("h3")].pop()!.textContent).toBe("Vellum 0.5.3");
+  it("shows the version first, and asks nobody by itself", () => {
+    expect(host.querySelector("h3")!.textContent).toBe("Vellum 0.5.3");
     expect(fetched).not.toHaveBeenCalled();
   });
 
   it("says that this is the latest version", async () => {
     latest("v0.5.3");
-    const shown: (string | null)[] = [];
-    Element.prototype.scrollIntoView = function () { shown.push(this.textContent); };
     await press("Check for updates");
-    // The button is the last line of Settings, so its answer comes below the edge.
-    expect(shown).toEqual(["You have the latest version."]);
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
     expect(host.querySelector("[role=status]")?.textContent).toBe("You have the latest version.");
     expect(fetched).toHaveBeenCalledOnce();
+    expect(offer()).toBeNull();
   });
 
-  it("names a newer version and opens its page in the browser", async () => {
+  it("offers a newer version, also while nothing is told by itself", async () => {
+    act(() => useAppStore.getState().setTellUpdates(false));
     latest("v0.10.0");
     await press("Check for updates");
     expect(host.querySelector("[role=status]")?.textContent).toBe("Version 0.10.0 is available.");
-    expect(openUrl).not.toHaveBeenCalled();
-    await press("Open download page");
-    expect(openUrl.mock.calls).toEqual([["https://github.com/SYcstA/Vellum/releases/latest"]]);
+    expect(offer()!.textContent).not.toContain("Remind me");
+    await act(async () => host.querySelector<HTMLElement>("[role=switch]")!.click());
+    expect(useAppStore.getState().tellUpdates).toBe(true);
+    expect(offer()!.textContent).toContain("Remind me");
+  });
+
+  it("says until when it is quiet", async () => {
+    expect(host.textContent).not.toContain("No reminder until");
+    act(() => useAppStore.setState({ updatesQuietUntil: addDays(localDateStr(), 1) }));
+    expect(host.textContent).toContain("No reminder until Tomorrow.");
   });
 
   it("says when it could not be checked, until it can", async () => {

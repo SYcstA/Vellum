@@ -35,11 +35,11 @@ struct FreeAlbum {
 }
 
 #[derive(Deserialize)]
-struct FreeTrack {
-    title: String,
-    file: String,
-    bytes: u64,
-    sha256: String,
+pub(crate) struct FreeTrack {
+    pub(crate) title: String,
+    pub(crate) file: String,
+    pub(crate) bytes: u64,
+    pub(crate) sha256: String,
 }
 
 fn free_albums() -> &'static [FreeAlbum] {
@@ -165,7 +165,7 @@ fn own_files<'a>(album: &'a FreeAlbum, dir: &Path, ending: &str) -> Vec<(&'a str
         .collect()
 }
 
-fn io_message(e: &std::io::Error) -> String {
+pub(crate) fn io_message(e: &std::io::Error) -> String {
     match e.kind() {
         ErrorKind::StorageFull | ErrorKind::QuotaExceeded => DISK_FULL,
         _ => "Could not save the file",
@@ -191,15 +191,24 @@ fn hex(hash: Sha256) -> String {
 }
 
 /// Reports the first progress at once and then at most ten times a second.
-struct Meter<'a> {
+pub(crate) struct Meter<'a> {
     done: u64,
     total: u64,
     sent: Option<Instant>,
     report: &'a mut dyn FnMut(u64),
 }
 
-impl Meter<'_> {
-    fn add(&mut self, bytes: u64) {
+impl<'a> Meter<'a> {
+    pub(crate) fn new(total: u64, report: &'a mut dyn FnMut(u64)) -> Self {
+        Meter {
+            done: 0,
+            total,
+            sent: None,
+            report,
+        }
+    }
+
+    pub(crate) fn add(&mut self, bytes: u64) {
         self.done += bytes;
         if self.done == self.total
             || self
@@ -227,12 +236,7 @@ fn fetch_song(
         .ok_or(UNKNOWN_SONG)?;
     let dir = music.join(safe_name(&album.name));
     fs::create_dir_all(&dir).map_err(|e| io_message(&e))?;
-    let mut meter = Meter {
-        done: 0,
-        total: track.bytes,
-        sent: None,
-        report,
-    };
+    let mut meter = Meter::new(track.bytes, report);
     meter.add(0);
     // A damaged one keeps its name: the page knows its star and its box by the path.
     let there = own_files(album, &dir, SONG)
@@ -264,7 +268,7 @@ fn fetch_song(
     })
 }
 
-fn fetch_track(
+pub(crate) fn fetch_track(
     client: &http::Client,
     url: &str,
     track: &FreeTrack,
@@ -416,7 +420,7 @@ pub fn album_folder(app: AppHandle, id: String) -> Result<String, String> {
 
 /// GET through WinHTTP, the HTTP client of Windows itself: its TLS, its certificates
 /// and the user's proxy settings, with nothing added to the app.
-mod http {
+pub(crate) mod http {
     use super::{FAILED, NO_CONNECTION};
     use std::ffi::c_void;
     use std::ptr::{null, null_mut};
@@ -593,14 +597,14 @@ mod http {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::tests::TempDir;
     use std::io::{BufRead, BufReader, Read};
     use std::net::{Shutdown, TcpListener, TcpStream};
 
     #[derive(Clone)]
-    enum Reply {
+    pub(crate) enum Reply {
         File(Vec<u8>),
         /// Promises the whole file, sends half and closes the connection.
         Half(Vec<u8>),
@@ -613,13 +617,13 @@ mod tests {
     }
 
     /// A tiny HTTP server; every path without a reply is a 404.
-    struct Server {
-        base: String,
+    pub(crate) struct Server {
+        pub(crate) base: String,
         asked: Arc<Mutex<Vec<String>>>,
     }
 
     impl Server {
-        fn new(replies: &[(&'static str, Reply)]) -> Self {
+        pub(crate) fn new(replies: &[(&'static str, Reply)]) -> Self {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let base = format!("http://{}/music", listener.local_addr().unwrap());
             let asked = Arc::new(Mutex::new(Vec::new()));
@@ -633,7 +637,7 @@ mod tests {
             Server { base, asked }
         }
 
-        fn asked(&self) -> Vec<String> {
+        pub(crate) fn asked(&self) -> Vec<String> {
             self.asked.lock().unwrap().clone()
         }
     }

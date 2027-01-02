@@ -14,6 +14,7 @@ import SongChoice from "./components/sound/SongChoice";
 import SettingsWidget from "./components/SettingsWidget";
 import WindowControls from "./components/WindowControls";
 import { quitApp } from "./components/QuitModal";
+import UpdateCard from "./components/UpdateCard";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useAlbumStore } from "./store/useAlbumStore";
@@ -29,6 +30,7 @@ import { useDisplayMode } from "./utils/useDisplayMode";
 import { useMiniSync } from "./utils/useMiniSync";
 import { useNoteHotkeys } from "./utils/useNoteHotkeys";
 import { useSoundSync } from "./utils/useSoundSync";
+import { useUpdateReminder } from "./utils/useUpdateReminder";
 import "./App.css";
 
 /** Typed by name, so that the compiler asks for a new widget here. */
@@ -41,6 +43,7 @@ function App() {
   useWindowBoundaryGuard();
   useDeadlineReminders();
   useDailyCopy();
+  useUpdateReminder();
   useFocusTimer();
   useMiniSync();
   useSoundSync();
@@ -206,6 +209,7 @@ function App() {
       <div className="z-50">
         <MasterDock />
       </div>
+      <UpdateCard />
       <SongChoice />
     </div>
   );

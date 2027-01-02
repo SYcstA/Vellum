@@ -42,6 +42,7 @@ import {
   type LoadError,
   type Statement,
 } from "./db";
+import { addDays, localDateStr } from "../utils/date";
 import { unsaved } from "../utils/draft";
 import { stripHtml } from "../utils/notes";
 import { lastReminderDay } from "../utils/reminders";
@@ -166,6 +167,14 @@ export interface AppState {
   setNotesDone: (what: "ask" | "archive" | "keep") => void;
   /** To-Do sorted by deadline instead of by hand. */
   todoByDue: boolean;
+  /** Vellum looks for a new version by itself and tells it. */
+  tellUpdates: boolean;
+  setTellUpdates: (on: boolean) => void;
+  /** Not before this day, "" for no pause. */
+  updatesQuietUntil: string;
+  remindUpdate: (days: number) => void;
+  /** The day of the last notification about one. */
+  updateTold: string;
   setTodoByDue: (on: boolean) => void;
   setRemindersEnabled: (on: boolean) => void;
   setReminderWhenClosed: (on: boolean) => void;
@@ -553,6 +562,9 @@ const SAVED = {
   noteSearchKey: DEFAULT_NOTE_SEARCH_KEY,
   notesDone: "ask",
   todoByDue: false,
+  tellUpdates: true,
+  updatesQuietUntil: "",
+  updateTold: "",
   remindersEnabled: false,
   reminderWhenClosed: false,
   reminderTime: "09:00",
@@ -594,6 +606,8 @@ export const useAppStore = shared("useAppStore", () => create<AppState>()(
       setNoteSearchKey: (accelerator) => set({ noteSearchKey: accelerator }),
       setNotesDone: (what) => set({ notesDone: what }),
       setTodoByDue: (on) => set({ todoByDue: on }),
+      setTellUpdates: (on) => set({ tellUpdates: on, updatesQuietUntil: "" }),
+      remindUpdate: (days) => set({ updatesQuietUntil: addDays(localDateStr(), days) }),
       setRemindersEnabled: (on) => set({ remindersEnabled: on }),
       setReminderWhenClosed: (on) => set({ reminderWhenClosed: on }),
       setReminderTime: (time) => set({ reminderTime: time }),

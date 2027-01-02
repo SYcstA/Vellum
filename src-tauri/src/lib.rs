@@ -21,6 +21,7 @@ mod second_copy;
 #[cfg(windows)]
 mod switcher;
 mod tags;
+mod update;
 
 struct ToggleMenuItem(Mutex<MenuItem<Wry>>);
 struct GhostMenuItem(Mutex<MenuItem<Wry>>);
@@ -150,6 +151,8 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&toggle_item, &ghost_item, &quit_item])?;
 
             albums::remove_leftovers(app.handle());
+            app.manage(update::Ready::default());
+            update::remove_old(app.handle());
             app.manage(music::Music::default());
 
             app.manage(ToggleMenuItem(Mutex::new(toggle_item.clone())));
@@ -309,6 +312,8 @@ pub fn run() {
             albums::cancel_download,
             albums::remove_songs,
             albums::album_folder,
+            update::download_update,
+            update::run_update,
             music::song_tags,
             music::song_picture,
             music::image_file,
@@ -735,7 +740,7 @@ fn launched_at_sign_in() -> bool {
 
 /// The sign-in entry and the scheduled task go by name, not by identifier: a test copy
 /// built with another identifier must leave the installed app's alone.
-fn owns_windows_entries(identifier: &str) -> bool {
+pub(crate) fn owns_windows_entries(identifier: &str) -> bool {
     identifier == "com.osvaldo.vellum"
 }
 

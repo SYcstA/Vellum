@@ -1,7 +1,6 @@
-import { useState, useEffect, type ReactNode, useRef } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { open } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { create } from "zustand";
 import { shared } from "../store/shared";
@@ -19,7 +18,8 @@ import { acceleratorFromEvent, describeShortcut, DEFAULT_GHOST_SHORTCUT, DEFAULT
 import { tidyFloating } from "../utils/floatWindows";
 import { tidyDashboard } from "../utils/widgets";
 import { dayName, useLocalToday } from "../utils/date";
-import { newerVersion, RELEASE_PAGE } from "../utils/update";
+import { UpdateOffer } from "./UpdateCard";
+import { lookForUpdate, useUpdateStore } from "../store/useUpdateStore";
 import { SIZES } from "../utils/zoom";
 import SecondCopy from "./SecondCopy";
 import { HEADING, IconButton, Message, NUMBER, percent, PLAIN, QUIET, Slider, SMALL, SOFT, SOFT_DANGER, Switch, Tabs } from "./ui";
@@ -363,15 +363,16 @@ function SettingsWidget() {
 
   const [version, setVersion] = useState("");
   useEffect(() => { getVersion().then(setVersion, (err) => console.error("getVersion failed:", err)); }, []);
-  /** What the last check said: a newer version, or null for none. */
-  const [update, setUpdate] = useState<"not asked" | "checking" | "failed" | { newer: string | null }>("not asked");
-  const answer = useRef<HTMLDivElement>(null);
-  // It comes below the last line, out of sight.
-  useEffect(() => { if (update !== "not asked" && update !== "checking") answer.current?.scrollIntoView?.({ block: "nearest" }); }, [update]);
+  const found = useUpdateStore((s) => s.found);
+  const tellUpdates = useAppStore((s) => s.tellUpdates);
+  const setTellUpdates = useAppStore((s) => s.setTellUpdates);
+  const quietUntil = useAppStore((s) => s.updatesQuietUntil);
+  const [update, setUpdate] = useState<"not asked" | "checking" | "failed" | "answered">("not asked");
   const handleCheckUpdate = async () => {
     setUpdate("checking");
     try {
-      setUpdate({ newer: await newerVersion(version) });
+      await lookForUpdate();
+      setUpdate("answered");
     } catch (err) {
       console.error("Update check failed:", err);
       setUpdate("failed");
@@ -424,6 +425,12 @@ function SettingsWidget() {
                 )}
               </>}
               {page === "general" && <>
+                <Group name={`Vellum ${version}`} aside={<button onClick={handleCheckUpdate} disabled={!version || update === "checking"} className={`${QUIET} ${SMALL}`}>Check for updates</button>}>
+                  {update === "failed" ? <Message wrong>Could not check for updates. Try again later.</Message>
+                    : found ? <UpdateOffer /> : update === "answered" && <Message>You have the latest version.</Message>}
+                  <Switch on={tellUpdates} onChange={setTellUpdates} title="Vellum asks GitHub when it starts and once a day, and sends none of your data" row>Tell me about new versions</Switch>
+                  {tellUpdates && today < quietUntil && <p className={NOTE}>{`No reminder until ${dayName(quietUntil, today)}.`}</p>}
+                </Group>
                 <Group name="Startup">
                   <Switch on={autoStartEnabled} onChange={handleToggleAutoStart} row>Launch on System Startup</Switch>
                   {autoStartError && <p role="alert" className={ERROR}>{autoStartError}</p>}
@@ -442,11 +449,6 @@ function SettingsWidget() {
                     <ShortcutRow label="Search notes" hint="While Notes is open" value={noteSearchKey} defaultValue={DEFAULT_NOTE_SEARCH_KEY} apply={(acc) => applyNoteKey(acc, noteNewKey, setNoteSearchKey, "New note")} />
                   </div>
                   <p className={NOTE}>Click a key box, then press the new combo. Esc cancels.</p>
-                </Group>
-                <Group name={`Vellum ${version}`} aside={<button onClick={handleCheckUpdate} disabled={!version || update === "checking"} className={`${QUIET} ${SMALL}`}>Check for updates</button>}>
-                  {update !== "not asked" && update !== "checking" && <div ref={answer}>{update === "failed" ? <Message wrong>Could not check for updates. Try again later.</Message>
-                    : update.newer ? <Message action={["Open download page", () => { openUrl(RELEASE_PAGE).catch((err) => console.error("openUrl failed:", err)); }]}>{`Version ${update.newer} is available.`}</Message>
-                    : <Message>You have the latest version.</Message>}</div>}
                 </Group>
               </>}
               {page === "reminders" && <>
