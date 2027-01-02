@@ -66,32 +66,39 @@ export const dailyCopy = fromMain("dailyCopy", () => async (): Promise<void> => 
   const { tasks, notes } = useAppStore.getState();
   if (tasks.length === 0 && notes.length === 0) return;
   const last = lastCopy(await copyNames().catch(() => []), "daily");
+  let made = false;
   try {
-    if (last?.day !== localDateStr()) await saveCopy("daily");
+    if (last?.day !== localDateStr()) { await saveCopy("daily"); made = true; }
     useAppStore.setState({ copyFailed: undefined });
   } catch (err) {
     useAppStore.setState({ copyFailed: String(err) });
     throw err;
   } finally {
-    await secondCopy();
+    if (await secondCopy()) made = true;
+    if (made) useAppStore.setState((s) => ({ copiesMade: s.copiesMade + 1 }));
   }
 });
 
 /** The newest daily copy also in the folder the user chose, if it is not there yet. Goes through src-tauri/src/second_copy.rs,
- *  which writes nothing else there and keeps the last 7. Never a reason for the copy above to fail. */
-async function secondCopy(): Promise<void> {
+ *  which writes nothing else there and keeps the last 7. Never a reason for the copy above to fail. True if it wrote one. */
+async function secondCopy(): Promise<boolean> {
   const folder = useAppStore.getState().copyFolder;
-  if (!folder) return;
+  if (!folder) return false;
+  let made = false;
   let secondCopyFailed: { missing: boolean; text: string } | undefined;
   try {
     const there = await invoke<string[]>("second_copies", { folder });
     const newest = lastCopy(await copyNames(), "daily");
-    if (newest && !there.includes(newest.name)) await invoke("save_second_copy", { folder, name: newest.name, text: await readTextFile(`${COPIES}/${newest.name}`, APP_DATA) });
+    if (newest && !there.includes(newest.name)) {
+      await invoke("save_second_copy", { folder, name: newest.name, text: await readTextFile(`${COPIES}/${newest.name}`, APP_DATA) });
+      made = true;
+    }
   } catch (err) {
     secondCopyFailed = { missing: err === "missing", text: String(err) };
     if (!secondCopyFailed.missing) console.error("The second copy failed:", err);
   }
   if (useAppStore.getState().copyFolder === folder) useAppStore.setState({ secondCopyFailed });
+  return made;
 }
 /** Where the daily copy goes as well from now on, null for nowhere else. The first one is made at once. */
 export const chooseCopyFolder = fromMain("chooseCopyFolder", () => async (folder: string | null): Promise<void> => {

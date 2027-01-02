@@ -213,7 +213,8 @@ function SettingsWidget() {
   const today = useLocalToday();
   const [lastCopy, setLastCopy] = useState<string | null>(null);
   const copyFailed = useAppStore((s) => s.copyFailed);
-  useEffect(() => { void lastDailyCopy().then(setLastCopy); }, [copyFailed]);
+  const copiesMade = useAppStore((s) => s.copiesMade);
+  useEffect(() => { void lastDailyCopy().then(setLastCopy); }, [copyFailed, copiesMade]);
   /** The question before a factory reset, and the second one if there can be no copy. */
   const [resetAsk, setResetAsk] = useState<"first" | "no copy" | null>(null);
   const [resetError, setResetError] = useState("");

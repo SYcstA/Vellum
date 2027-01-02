@@ -218,6 +218,8 @@ export interface AppState {
   copyFolder: string | null;
   /** Why it is not there, until it is. */
   secondCopyFailed?: { missing: boolean; text: string };
+  /** Goes up with every daily copy, here or in that folder, so that what shows the last one looks again. */
+  copiesMade: number;
   /** Why the last automatic copy could not be saved, until one is. */
   copyFailed?: string;
   /** What was deleted in the last seconds, for Undo. WidgetFrame shows it. */
@@ -557,6 +559,7 @@ const SAVED = {
   reminderLeadDays: 0,
   reminderSoundInDnd: false,
   copyFolder: null,
+  copiesMade: 0,
 } satisfies Partial<AppState>;
 
 export const useAppStore = shared("useAppStore", () => create<AppState>()(

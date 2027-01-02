@@ -212,6 +212,9 @@ describe("copies", () => {
     io.lastDailyCopy.mockResolvedValue(`${new Date().toLocaleDateString("sv")} 09:05`);
     await show();
     expect(host.textContent).toContain("Last automatic copy: Today, 09:05");
+    io.lastDailyCopy.mockResolvedValue(`${new Date().toLocaleDateString("sv")} 10:30`);
+    await act(async () => useAppStore.setState((s) => ({ copiesMade: s.copiesMade + 1 })));
+    expect(host.textContent).toContain("Last automatic copy: Today, 10:30");
     await press("Open folder");
     expect(io.showBackups).toHaveBeenCalledOnce();
   });

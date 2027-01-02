@@ -11,13 +11,14 @@ const NOTE = "text-[11px] leading-snug text-white/60 break-words";
 export default function SecondCopy() {
   const folder = useAppStore((s) => s.copyFolder);
   const failed = useAppStore((s) => s.secondCopyFailed);
+  const made = useAppStore((s) => s.copiesMade);
   const today = useLocalToday();
   const [last, setLast] = useState<{ day: string; time: string } | null>(null);
   const [refused, setRefused] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!busy) void lastSecondCopy().then(setLast);
-  }, [folder, failed, busy, today]);
+  }, [folder, failed, busy, made]);
 
   const choose = async (to: string | null) => {
     setRefused("");

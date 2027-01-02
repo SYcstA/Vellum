@@ -41,6 +41,10 @@ it("is off until a folder is chosen, shows that folder and its last copy, and is
   expect(io.chooseCopyFolder).toHaveBeenCalledWith("E:\\Vellum");
   expect(host.textContent).toContain("E:\\Vellum");
   expect(host.textContent).toContain("Last copy there: Today, 09:05");
+  // The next one is made while Settings is open.
+  io.lastSecondCopy.mockResolvedValue({ day: "2027-01-02", time: "10:30" });
+  await act(async () => useAppStore.setState((s) => ({ copiesMade: s.copiesMade + 1 })));
+  expect(host.textContent).toContain("Last copy there: Today, 10:30");
   expect(buttons()).toEqual(["Change…", "Turn off"]);
   await press("Turn off");
   expect(io.chooseCopyFolder).toHaveBeenLastCalledWith(null);

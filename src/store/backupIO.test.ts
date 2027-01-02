@@ -118,6 +118,18 @@ describe("the copy of every day", () => {
     expect(named("daily")).toHaveLength(2);
   });
 
+  it("is told to who shows when the last one was made, once it is there", async () => {
+    const before = s().copiesMade, seen: (string | null)[] = [];
+    const off = useAppStore.subscribe((now, was) => { if (now.copiesMade !== was.copiesMade) void lastDailyCopy().then((last) => seen.push(last)); });
+    await dailyCopy();
+    await dailyCopy();
+    expect(s().copiesMade).toBe(before + 1);
+    vi.setSystemTime(new Date("2026-12-27T00:30:00"));
+    await dailyCopy();
+    await vi.waitFor(() => expect(seen).toEqual(["2026-12-26 09:05", "2026-12-27 00:30"]));
+    off();
+  });
+
   it("keeps the newest 7, and leaves every other file alone", async () => {
     await dailyCopy();
     const dir = named("daily")[0].replace(/vellum-daily.*/, "");
